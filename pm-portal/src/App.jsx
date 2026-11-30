@@ -113,7 +113,7 @@ export default function App() {
     //   사용자가 바뀐 경우에만 반영한다.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === 'TOKEN_REFRESHED') return
-      if (event === 'SIGNED_OUT') clearOauthResult()   // 지난 구글 · 카카오 안내가 로그인 화면에 다시 뜨지 않게
+      if (event === 'SIGNED_OUT') clearOauthResult()   // 지난 카카오 안내가 로그인 화면에 다시 뜨지 않게
       // 로그아웃 · 다른 사람으로 로그인 → 앞 사람 데이터(내 프로필 · 권한 · 메뉴 숫자 · 할 일 …)를 비운다 (v4.115.1)
       //   같은 탭에서 다른 계정으로 들어가면 5분 동안 앞 사람 권한 · 이름이 남아 있던 것
       const uid = next?.user?.id || null
@@ -126,7 +126,7 @@ export default function App() {
 
   const { data: profile, isLoading: profileLoading } = useProfile(session)
 
-  // 설정에서 구글 · 카카오 연결을 하고 돌아옴 (v4.254.0) — 주소에 값이 왔다고 성공으로 보지 않고, 실제로 연결됐는지 확인해 알린다
+  // 설정에서 카카오 연결을 하고 돌아옴 (v4.254.0) — 주소에 값이 왔다고 성공으로 보지 않고, 실제로 연결됐는지 확인해 알린다
   const uid = session?.user?.id
   useEffect(() => {
     if (!uid) return
@@ -157,8 +157,10 @@ export default function App() {
   )
 
   // 로그인했지만 승인 안 됨 (pending/rejected) → 대기 화면
-  //   포털 계정 줄이 아예 없는 로그인(profile === null)도 대기 화면 — 구글 · 카카오로 생긴 계정이 화면에 들어오지 않게 (v4.254.0)
-  if (session && (profile === null || (profile && profile.status !== 'approved'))) {
+  //   카카오로만 생긴, 포털 계정 줄이 없는 로그인(profile === null)도 막는다 (v4.254.1)
+  const ids = session?.user?.identities || []
+  const oauthOnly = ids.length > 0 && !ids.some((x) => x.provider === 'email')   // 비밀번호 계정 · 연결해 쓰는 계정은 해당 없음
+  if (session && ((profile === null && oauthOnly) || (profile && profile.status !== 'approved'))) {
     return <PendingApproval profile={profile} />
   }
 

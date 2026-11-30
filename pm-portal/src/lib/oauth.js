@@ -1,10 +1,9 @@
-// 구글 · 카카오 로그인 (v4.254.0)
-//   기존 계정(비밀번호)에 구글 · 카카오를 「연결」해 두고, 다음부터 그걸로 로그인한다.
+// 카카오 로그인 (v4.254.1) — 다른 로그인을 더할 때는 PROVIDERS 에 한 줄
+//   기존 계정(비밀번호)에 카카오를 「연결」해 두고, 다음부터 그걸로 로그인한다.
 //   버튼은 Supabase 에서 그 로그인을 켰을 때만 보인다 (/auth/v1/settings — 누구나 읽을 수 있는 공개 설정).
 import { supabase, OAUTH_RETURN } from './supabase'
 
 export const PROVIDERS = [
-  { id: 'google', label: '구글', cls: 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50' },
   { id: 'kakao', label: '카카오', cls: 'bg-[#FEE500] border-[#FEE500] text-[#191919] hover:brightness-95' },
 ]
 export const providerLabel = (id) => PROVIDERS.find((p) => p.id === id)?.label || id
@@ -25,17 +24,17 @@ const redirectTo = () => `${window.location.origin}${import.meta.env.BASE_URL ||
 const mark = (mode, provider) => { try { sessionStorage.setItem(FLAG, JSON.stringify({ mode, provider })) } catch { /* 표시만 못 할 뿐 */ } }
 const unmark = () => { try { sessionStorage.removeItem(FLAG) } catch { /* */ } }
 
-// 로그인 화면 — 구글 · 카카오로 로그인 (누르면 그 사이트로 넘어간다)
+// 로그인 화면 — 카카오로 로그인 (누르면 그 사이트로 넘어간다)
 export async function startOauthLogin(provider) {
   mark('login', provider)
-  const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo(), queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined } })
+  const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo() } })
   if (error) { unmark(); throw new Error(oauthMsg(error, 'login', provider)) }
 }
 
 // 설정 — 지금 계정에 연결
 export async function startOauthLink(provider) {
   mark('link', provider)
-  const { error } = await supabase.auth.linkIdentity({ provider, options: { redirectTo: redirectTo(), queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined } })
+  const { error } = await supabase.auth.linkIdentity({ provider, options: { redirectTo: redirectTo() } })
   if (error) { unmark(); throw new Error(oauthMsg(error, 'link', provider)) }
 }
 
@@ -54,7 +53,8 @@ export async function unlinkProvider(identity) {
 export function oauthMsg(e, mode, provider) {
   const code = e?.code || '', msg = `${code} ${e?.message || ''}`, p = providerLabel(provider)
   if (/identity_already_exists|already linked/i.test(msg)) return `이 ${p} 계정은 이미 다른 포털 계정에 연결돼 있습니다 — 관리자에게 알려 주세요`
-  if (/signup_disabled|signups? not allowed/i.test(msg)) return `이 ${p} 계정에 연결된 포털 계정이 없습니다 — 비밀번호로 로그인한 뒤 설정(⚙)에서 먼저 연결해 주세요`
+  // kakao_not_linked — 연결 안 된 카카오로 새 계정이 생기는 것을 서버가 막음 (카카오로그인_가입막기 SQL · Auth Hook)
+  if (/kakao_not_linked|signup_disabled|signups? not allowed/i.test(msg)) return `이 ${p} 계정에 연결된 포털 계정이 없습니다 — 비밀번호로 로그인한 뒤 설정(⚙)에서 먼저 연결해 주세요`
   if (/manual_linking_disabled|manual linking/i.test(msg)) return '아직 연결 기능이 켜져 있지 않습니다 — 관리자에게 알려 주세요 (Supabase 설정)'
   if (/single_identity_not_deletable/i.test(msg)) return '로그인 방법이 이것 하나뿐이라 끊을 수 없습니다'
   if (/provider_disabled|provider is not enabled|unsupported provider/i.test(msg)) return `${p} 로그인이 아직 켜져 있지 않습니다`

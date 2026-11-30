@@ -1,4 +1,4 @@
-// 설정(⚙) — 로그인 연결 (v4.254.0): 지금 계정에 구글 · 카카오를 연결해 다음부터 그걸로 로그인
+// 설정(⚙) — 로그인 연결 (v4.254.0): 지금 계정에 카카오를 연결해 다음부터 그걸로 로그인
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { PROVIDERS, fetchProviders, fetchIdentities, startOauthLink, unlinkProvider } from '../lib/oauth'

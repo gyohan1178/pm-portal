@@ -7,7 +7,7 @@ if (!url || !key) {
   throw new Error('Supabase 환경변수가 설정되지 않았습니다. .env.local을 확인하세요.')
 }
 
-// 구글 · 카카오 로그인에서 돌아온 주소의 값 (v4.254.0) — 로그인 라이브러리가 주소를 지우기 전에 먼저 읽어 둔다 (lib/oauth 가 씀)
+// 카카오 로그인에서 돌아온 주소의 값 (v4.254.0) — 로그인 라이브러리가 주소를 지우기 전에 먼저 읽어 둔다 (lib/oauth 가 씀)
 //   ⚠ /kakao/callback 은 「카톡 아침 알림」 연결이 쓰는 주소 — 그쪽 code 를 로그인이 가로채지 않게 뺀다
 const KAKAO_BRIEF = typeof window !== 'undefined' && /\/kakao\/callback\/?$/.test(window.location?.pathname || '')
 function readOauthReturn() {
