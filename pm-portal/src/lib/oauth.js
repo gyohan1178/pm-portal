@@ -20,6 +20,9 @@ export async function fetchProviders() {
 }
 
 const FLAG = 'pm_oauth'   // 이 탭에서 시작한 것 — { mode: 'login'|'link', provider }
+// Supabase 가 카카오에 이메일(account_email)까지 요청하는데 앱에 이메일 권한이 없어 KOE205 로 막힌다
+//   → 닉네임 · 프로필 사진만 요청하게 덮어쓴다 (이메일을 안 받으니 이메일로 계정이 합쳐질 일도 없음 · v4.254.2)
+const SCOPE = { kakao: { scope: 'profile_nickname profile_image' } }
 const redirectTo = () => `${window.location.origin}${import.meta.env.BASE_URL || '/'}`
 const mark = (mode, provider) => { try { sessionStorage.setItem(FLAG, JSON.stringify({ mode, provider })) } catch { /* 표시만 못 할 뿐 */ } }
 const unmark = () => { try { sessionStorage.removeItem(FLAG) } catch { /* */ } }
@@ -27,14 +30,14 @@ const unmark = () => { try { sessionStorage.removeItem(FLAG) } catch { /* */ } }
 // 로그인 화면 — 카카오로 로그인 (누르면 그 사이트로 넘어간다)
 export async function startOauthLogin(provider) {
   mark('login', provider)
-  const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo() } })
+  const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo(), queryParams: SCOPE[provider] } })
   if (error) { unmark(); throw new Error(oauthMsg(error, 'login', provider)) }
 }
 
 // 설정 — 지금 계정에 연결
 export async function startOauthLink(provider) {
   mark('link', provider)
-  const { error } = await supabase.auth.linkIdentity({ provider, options: { redirectTo: redirectTo() } })
+  const { error } = await supabase.auth.linkIdentity({ provider, options: { redirectTo: redirectTo(), queryParams: SCOPE[provider] } })
   if (error) { unmark(); throw new Error(oauthMsg(error, 'link', provider)) }
 }
 
