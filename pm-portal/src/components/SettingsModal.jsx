@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { CUSTOMERS, orderedCustomers } from '../lib/customers'
 import { SCALE_OPTS, getScalePref, setScalePref, scalePct } from '../lib/viewPrefs'
 import KakaoBriefBox from './KakaoBriefBox'
+import LoginLinkBox from './LoginLinkBox'
 
 // 우측 상단 ⚙️에서 열리는 개인 설정. profile = 현재 사용자 pm_profiles row.
 export default function SettingsModal({ profile, onClose }) {
@@ -79,6 +80,8 @@ export default function SettingsModal({ profile, onClose }) {
             ))}
           </div>
         </div>
+
+        <LoginLinkBox />
 
         <KakaoBriefBox />
 

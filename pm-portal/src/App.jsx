@@ -5,6 +5,8 @@ import { supabase } from './lib/supabase'
 import { useProfile, hasRole, isFieldOnly, canAccessPath, landingPath, allowedSections } from './hooks/useProfile'
 import Layout from './components/layout/Layout'
 import Login from './pages/Login'
+import { takeOauthResult, clearOauthResult, providerLabel } from './lib/oauth'
+import { toastError, toastSuccess } from './lib/toast'
 import PendingApproval from './pages/PendingApproval'
 
 const ControlTower = lazy(() => import('./pages/control-tower/ControlTower'))
@@ -111,6 +113,7 @@ export default function App() {
     //   사용자가 바뀐 경우에만 반영한다.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === 'TOKEN_REFRESHED') return
+      if (event === 'SIGNED_OUT') clearOauthResult()   // 지난 구글 · 카카오 안내가 로그인 화면에 다시 뜨지 않게
       // 로그아웃 · 다른 사람으로 로그인 → 앞 사람 데이터(내 프로필 · 권한 · 메뉴 숫자 · 할 일 …)를 비운다 (v4.115.1)
       //   같은 탭에서 다른 계정으로 들어가면 5분 동안 앞 사람 권한 · 이름이 남아 있던 것
       const uid = next?.user?.id || null
@@ -122,6 +125,22 @@ export default function App() {
   }, [])
 
   const { data: profile, isLoading: profileLoading } = useProfile(session)
+
+  // 설정에서 구글 · 카카오 연결을 하고 돌아옴 (v4.254.0) — 주소에 값이 왔다고 성공으로 보지 않고, 실제로 연결됐는지 확인해 알린다
+  const uid = session?.user?.id
+  useEffect(() => {
+    if (!uid) return
+    const r = takeOauthResult()
+    if (!r) return
+    clearOauthResult()
+    if (r.mode !== 'link') return
+    if (r.error) { toastError(r.error); return }
+    supabase.auth.getUserIdentities().then(({ data, error }) => {
+      if (error) toastError('연결됐는지 확인하지 못했습니다 — 설정(⚙)에서 봐 주세요')
+      else if ((data?.identities || []).some((x) => x.provider === r.provider)) toastSuccess(`${providerLabel(r.provider)} 로그인을 연결했습니다 — 다음부터 ${providerLabel(r.provider)}로 로그인할 수 있습니다`)
+      else toastError(`${providerLabel(r.provider)} 연결이 되지 않았습니다 — 설정(⚙)에서 다시 해 주세요`)
+    })
+  }, [uid])
 
   // 세션 확인 중
   if (session === undefined) return (
@@ -138,7 +157,8 @@ export default function App() {
   )
 
   // 로그인했지만 승인 안 됨 (pending/rejected) → 대기 화면
-  if (session && profile && profile.status !== 'approved') {
+  //   포털 계정 줄이 아예 없는 로그인(profile === null)도 대기 화면 — 구글 · 카카오로 생긴 계정이 화면에 들어오지 않게 (v4.254.0)
+  if (session && (profile === null || (profile && profile.status !== 'approved'))) {
     return <PendingApproval profile={profile} />
   }
 

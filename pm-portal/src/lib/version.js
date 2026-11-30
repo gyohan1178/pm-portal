@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.253.7'
+export const APP_VERSION = 'v4.254.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.253.7'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.254.0',
+    date: '2026-11-30',
+    changes: [
+      '🔑 구글 · 카카오 로그인 — 설정(⚙) 「로그인 연결」에서 지금 계정에 연결해 두면 다음부터 비밀번호 없이 로그인 (관리자가 켠 로그인만 보임)',
+    ],
+  },
   {
     version: 'v4.253.7',
     date: '2026-11-30',

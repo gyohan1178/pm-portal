@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import BrandMark from '../components/BrandMark'
+import { fetchProviders, startOauthLogin, takeOauthResult, clearOauthResult, providerLabel } from '../lib/oauth'
 
 export default function Login() {
   const [mode, setMode] = useState('login')   // login | signup
@@ -9,7 +10,23 @@ export default function Login() {
   const [remember, setRemember] = useState(() => { try { return localStorage.getItem('pm_remember') === '1' } catch { return false } })
   const [name, setName] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => {   // 구글 · 카카오에서 돌아왔는데 로그인이 안 된 경우
+    const r = takeOauthResult()
+    return !r ? '' : r.error || `${providerLabel(r.provider)} 로그인을 마치지 못했습니다 — 다시 눌러 주세요`
+  })
+  // 구글 · 카카오 로그인 (v4.254.0) — Supabase 에서 켠 것만 보인다
+  const [providers, setProviders] = useState([])
+  useEffect(() => { let alive = true; fetchProviders().then((p) => { if (alive) setProviders(p) }); return () => { alive = false } }, [])
+  useEffect(() => {
+    clearOauthResult()   // 안내는 한 번만
+    const back = (e) => { if (e.persisted) setLoading(false) }   // 구글 · 카카오 화면에서 뒤로 가기 — 버튼이 「처리 중」으로 잠기지 않게
+    window.addEventListener('pageshow', back)
+    return () => window.removeEventListener('pageshow', back)
+  }, [])
+  async function handleOauth(id) {
+    setLoading(true); setError('')
+    try { await startOauthLogin(id) } catch (e) { setError(e.message); setLoading(false) }
+  }
   const [done, setDone] = useState(false)
 
   async function handleLogin(e) {
@@ -115,6 +132,16 @@ export default function Login() {
               {loading ? '처리 중...' : (mode==='login' ? '로그인' : '가입 신청')}
             </button>
           </form>
+
+          {mode === 'login' && providers.length > 0 && (
+            <div className="mt-5 pt-5 border-t border-slate-100 space-y-2" data-oauth-login>
+              {providers.map((p) => (
+                <button key={p.id} type="button" data-oauth={p.id} disabled={loading} onClick={() => handleOauth(p.id)}
+                  className={`w-full py-2.5 text-sm font-bold rounded-lg border disabled:opacity-40 ${p.cls}`}>{p.label}로 로그인</button>
+              ))}
+              <p className="text-[11px] text-slate-400 break-keep text-center">처음이면 먼저 비밀번호로 로그인한 뒤 <b>설정(⚙) → 로그인 연결</b>을 해 주세요. 연결하지 않고 누르면 새 계정으로 가입 신청될 수 있습니다.</p>
+            </div>
+          )}
         </div>
         <p className="text-center text-xs text-slate-400 mt-4">
           {mode==='login' ? '계정이 없으신가요? 회원가입 신청 후 관리자 승인을 받으세요.' : '가입 신청 후 관리자 승인이 필요합니다.'}
