@@ -8,6 +8,7 @@ import { holidayCoverageWarning } from '../../lib/bizdays'
 import { supabase } from '../../lib/supabase'
 import Sidebar from './Sidebar'
 import SettingsModal from '../SettingsModal'
+import KakaoLinkPrompt from '../KakaoLinkPrompt'
 import PageHelp from '../PageHelp'
 import CommandPalette from '../CommandPalette'
 import NetBanner from '../NetBanner'
@@ -230,6 +231,7 @@ export default function Layout({ profile }) {
         {settingsOpen && <SettingsModal profile={profile} onClose={() => setSettingsOpen(false)} />}
       </div>
       <CommandPalette />
+      <KakaoLinkPrompt profile={profile} />
     </div>
   )
 }

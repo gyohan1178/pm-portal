@@ -22,7 +22,8 @@ export async function fetchProviders() {
 const FLAG = 'pm_oauth'   // 이 탭에서 시작한 것 — { mode: 'login'|'link', provider }
 // Supabase 가 카카오에 이메일(account_email)까지 요청하는데 앱에 이메일 권한이 없어 KOE205 로 막힌다
 //   → 닉네임 · 프로필 사진만 요청하게 덮어쓴다 (이메일을 안 받으니 이메일로 계정이 합쳐질 일도 없음 · v4.254.2)
-const SCOPE = { kakao: { scope: 'profile_nickname profile_image' } }
+//   prompt: 계정 고르기 — 같이 쓰는 PC 에서 앞 사람 카카오로 바로 들어가지 않게 (누가 했나 기록 · v4.255.0)
+const SCOPE = { kakao: { scope: 'profile_nickname profile_image', prompt: 'select_account' } }
 const redirectTo = () => `${window.location.origin}${import.meta.env.BASE_URL || '/'}`
 const mark = (mode, provider) => { try { sessionStorage.setItem(FLAG, JSON.stringify({ mode, provider })) } catch { /* 표시만 못 할 뿐 */ } }
 const unmark = () => { try { sessionStorage.removeItem(FLAG) } catch { /* */ } }
@@ -39,6 +40,23 @@ export async function startOauthLink(provider) {
   mark('link', provider)
   const { error } = await supabase.auth.linkIdentity({ provider, options: { redirectTo: redirectTo(), queryParams: SCOPE[provider] } })
   if (error) { unmark(); throw new Error(oauthMsg(error, 'link', provider)) }
+}
+
+// 카카오 연결 대상인가 — 승인된 사람. 현장 전용 계정 · 「현장 …」 공용 계정은 뺀다 (v4.255.0)
+export function kakaoTarget(p) {
+  if (!p || p.status !== 'approved') return false
+  if (p.role === 'field_edit' || p.role === 'field_view') return false
+  return !/^현장(\s|$)/.test(String(p.name || '').trim())
+}
+
+// 누가 연결했나 (관리자만) — Map(user_id → { linked_at, last_at }). 함수가 없으면(SQL 전) null
+export async function fetchKakaoStatus() {
+  const { data, error } = await supabase.rpc('pm_kakao_login_status')
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null
+    throw error
+  }
+  return new Map((data || []).map((x) => [x.user_id, x]))
 }
 
 export async function fetchIdentities() {

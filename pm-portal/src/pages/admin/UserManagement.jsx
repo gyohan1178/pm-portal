@@ -9,6 +9,7 @@ import { ResizableTable } from '../../components/ResizableTable'
 import { useTableSort } from '../../hooks/useTableSort'
 import { SkeletonRows, SkeletonCards } from '../../components/ux/Skeleton'
 import { kstYmd } from '../../lib/utils'
+import { fetchKakaoStatus, kakaoTarget } from '../../lib/oauth'
 
 const USER_COLS = [
   { key:'name',       label:'이름',   defaultWidth:120 },
@@ -16,6 +17,7 @@ const USER_COLS = [
   { key:'dept',       label:'부서',   defaultWidth:110, style:{textAlign:'center'} },
   { key:'is_lead',    label:'팀장급', defaultWidth:80,  style:{textAlign:'center'} },
   { key:'role',       label:'권한',   defaultWidth:140, style:{textAlign:'center'}, sortable:false },
+  { key:'_kakao',     label:'카카오', defaultWidth:110, style:{textAlign:'center'}, sortable:false },
   { key:'created_at', label:'신청일', defaultWidth:110, style:{textAlign:'center'} },
   { key:'_act',       label:'관리',   defaultWidth:130, style:{textAlign:'center'}, sortable:false },
 ]
@@ -39,6 +41,10 @@ export default function UserManagement() {
   const [scopeEdit, setScopeEdit] = useState(null) // 메뉴권한 편집 중인 프로필
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setMyId(data?.user?.id)) }, [])
   const { data: profiles = [], isLoading } = useQuery({ queryKey: ['profiles'], queryFn: fetchProfiles })
+
+  // 카카오 로그인 연결 현황 (v4.255.0) — 함수가 없으면(SQL 전) null 이라 진행률 칸이 안 보인다
+  const { data: kakao = null } = useQuery({ queryKey: ['kakaoLoginStatus'], queryFn: fetchKakaoStatus, staleTime: 60 * 1000 })
+  const [onlyUnlinked, setOnlyUnlinked] = useState(false)
 
   const mut = useMutation({
     mutationFn: async ({ id, patch }) => {
@@ -81,7 +87,18 @@ export default function UserManagement() {
   const pending = profiles.filter(p => p.status === 'pending')
   const active = profiles.filter(p => p.status === 'approved')
   const rejected = profiles.filter(p => p.status === 'rejected')
-  const list = tab === 'pending' ? pending : tab === 'active' ? active : rejected
+  const targets = active.filter(kakaoTarget)
+  const linkedN = kakao ? targets.filter(p => kakao.has(p.id)).length : 0
+  const unlinked = kakao ? targets.filter(p => !kakao.has(p.id)) : []
+  const pct = targets.length ? Math.round((linkedN / targets.length) * 100) : 0
+  const list = tab === 'pending' ? pending : tab === 'active' ? (kakao && onlyUnlinked ? unlinked : active) : rejected
+  const KakaoTag = ({ p }) => {
+    if (!kakao || tab !== 'active') return <span className="text-slate-300">-</span>
+    const k = kakao.get(p.id)
+    if (k) return <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold whitespace-nowrap" title={`연결 ${kstYmd(k.linked_at)}${k.last_at ? ` · 마지막 카카오 로그인 ${kstYmd(k.last_at)}` : ''}`}>연결됨</span>
+    if (!kakaoTarget(p)) return <span className="text-[10px] text-slate-400">대상 아님</span>
+    return <span className="px-1.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold whitespace-nowrap">미연결</span>
+  }
   const { sorted, sortKey, sortDir, onSort } = useTableSort(list, { defaultKey:'created_at', defaultDir:'desc' })
 
   return (
@@ -96,13 +113,27 @@ export default function UserManagement() {
         ))}
       </div>
 
+      {kakao && tab === 'active' && targets.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 space-y-2" data-kakao-progress>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <b className="text-slate-800">카카오 로그인 연결</b>
+            <span className="text-slate-500"><b className="text-slate-900" data-kakao-n>{linkedN}</b> / {targets.length}명 · {pct}%</span>
+            <label className="sm:ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer">
+              <input type="checkbox" data-kakao-unlinked checked={onlyUnlinked} onChange={e => setOnlyUnlinked(e.target.checked)} /> 미연결만 보기 ({unlinked.length})
+            </label>
+          </div>
+          <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
+          <p className="text-[11px] text-slate-400 break-keep">현장 계정은 빠집니다. 연결 안 한 사람은 포털을 열 때 안내 창이 뜹니다 (미루면 그 기기에서는 그날 안 뜸).</p>
+        </div>
+      )}
+
       {isLoading ? (
         <div data-users-loading>
           <div className="sm:hidden space-y-2"><SkeletonCards n={4} /></div>
           <div className="hidden sm:block rounded-xl border border-slate-200 bg-white overflow-hidden"><table className="w-full"><tbody><SkeletonRows cols={USER_COLS.length} rows={6} /></tbody></table></div>
         </div>
       ) :
-        list.length === 0 ? <EmptyState title="해당 회원이 없습니다" /> : (
+        list.length === 0 ? <EmptyState title={tab === 'active' && onlyUnlinked && kakao ? '모두 연결했습니다' : '해당 회원이 없습니다'} /> : (
         <>
           {/* 모바일: 카드 */}
           <div className="sm:hidden space-y-2">
@@ -113,6 +144,7 @@ export default function UserManagement() {
                     <p className="text-sm font-bold text-slate-800 truncate">{p.name || '(이름 없음)'}
                       {isNew(p) && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">새 가입</span>}</p>
                     <p className="text-xs text-slate-400 truncate">{p.email}</p>
+                    {tab === 'active' && kakao && <p className="mt-1"><KakaoTag p={p} /></p>}
                   </div>
                   {tab === 'pending' ? (
                     <div className="flex gap-1 flex-shrink-0">
@@ -172,6 +204,7 @@ export default function UserManagement() {
                         </div>
                       )}
                     </td>
+                    <td className="px-3 py-2 text-center" data-kakao-tag={p.email}><KakaoTag p={p} /></td>
                     <td className="px-3 py-2 text-center text-slate-400 whitespace-nowrap">{kstYmd(p.created_at)}</td>
                     <td className="px-3 py-2 text-center whitespace-nowrap">
                       {tab === 'pending' ? (
