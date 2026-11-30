@@ -4,8 +4,8 @@ import TopScroll from '../../components/ui/TopScroll'
 // 📥 견적 접수 현황 — 영업 › 매출견적 첫 탭 (v4.92.0)
 //   고객사 견적 요청을 접수해 두고 BOM 확인 → 단가(구매자재) → 견적 작성 → 📤 발송 완료까지 한 줄로 따라간다 (v4.119.0 — 수주 · 실주는 안 물음)
 //   BOM 이 없는 품목은 영업이 고객 BOM 을 먼저 올린다 (기초자료 › BOM). 단가 없는 부품은 구매자재에 요청한다.
-import { useState, useMemo, useDeferredValue } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMyProfile, canEdit, isPurchasing } from '../../hooks/useProfile'
 import { useCustomers } from '../../hooks/useCustomers'
@@ -59,7 +59,10 @@ export default function RfqBoard({ customers = [], onWrite }) {
   const [cs, setCs] = useState('all')
   const [q, setQ] = useState('')
   const qd = useDeferredValue(q).trim().toUpperCase()
-  const [open, setOpen] = useState(null)          // 품목 펼친 접수 id
+  // 상세로 들어간 접수 (v4.258.0) — 주소(?rfq=)에 두어 브라우저 · 휴대폰의 뒤로 가기로 목록에 돌아온다
+  const [sp, setSp] = useSearchParams()
+  const openId = sp.get('rfq')
+  const [lastId, setLastId] = useState(null)      // 방금 보고 나온 줄 — 목록에서 그 자리로
   const [send, setSend] = useState(null)          // 📤 발송 완료 확인 창 { r, pick, rest, split } (v4.119.0 — 「결과 입력」 대신)
   const [form, setForm] = useState(null)          // 새 접수
   const [busy, setBusy] = useState(null)
@@ -76,6 +79,25 @@ export default function RfqBoard({ customers = [], onWrite }) {
   const count = (k) => scoped.filter((r) => r.stage === k).length
   const shown = scoped.filter((r) => (stage === 'all' ? true : stage === 'live' ? r.status === '진행' : r.stage === stage))
     .sort((a, b) => (a.status === '진행' ? 0 : 1) - (b.status === '진행' ? 0 : 1) || String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')) || String(b.created_at).localeCompare(String(a.created_at)))
+  const openRow = openId ? rows.find((r) => String(r.id) === openId) || null : null
+  const loadingOpen = !!openId && isLoading
+  const rootRef = useRef(null)
+  const pushed = useRef(false)   // 목록에서 들어왔나 — 「← 목록」이 뒤로 가기와 같게 (주소 기록에 목록이 두 번 쌓이지 않게)
+  const goList = () => { if (pushed.current) { pushed.current = false; nav(-1) } else closeDetail() }
+  const write = (x) => { if (openId) closeDetail(); onWrite?.(x) }   // 작성 탭에서 뒤로 가기가 보이지 않는 상세를 닫는 데 쓰이지 않게
+  const openDetail = (id) => { const p = new URLSearchParams(sp); p.set('rfq', String(id)); pushed.current = true; setSp(p) }
+  const closeDetail = () => { const p = new URLSearchParams(sp); p.delete('rfq'); setSp(p, { replace: true }) }
+  // 들어가면 맨 위로 · 나오면 보던 줄로
+  const wasOpen = useRef(null)
+  const openKey = openRow ? String(openRow.id) : null
+  useEffect(() => {
+    const was = wasOpen.current
+    wasOpen.current = openKey
+    if (was !== openKey) setForm((f) => (f?.id && String(f.id) !== openKey ? null : f))   // 다른 건으로 옮기면 앞 건의 수정 창을 닫는다
+    if (!openKey) pushed.current = false
+    if (openKey) { setLastId(openKey); rootRef.current?.scrollIntoView?.({ block: 'start' }) }
+    else if (was) rootRef.current?.querySelector?.(`[data-rfq-id="${CSS.escape(was)}"]`)?.scrollIntoView?.({ block: 'center' })
+  }, [openKey])
   const month = today.slice(0, 7)
   const kpi = {
     due: scoped.filter((r) => r.d !== null && r.d <= 3).length,
@@ -130,7 +152,6 @@ export default function RfqBoard({ customers = [], onWrite }) {
     setForm({ id: r.id, customer_code: known ? r.customer_code : '__etc', etc_name: known ? '' : r.customer_code, title: r.title || '', cust_ref: r.cust_ref || '', due_date: r.due_date || '',
       owner_name: r.owner_name || '', memo: r.memo || '', paste: '',
       lines: r.lines.map((l) => ({ id: l.id, pn: l.pn || '', name: l.name || '', rev: l.rev || '', qty: l.qty ?? 1, locked: !!l.quoted_at })), removed: [] })
-    setOpen(null)
     setTimeout(() => document.querySelector('[data-rfq-form]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 30)
   }
   async function saveEdit() {
@@ -144,7 +165,7 @@ export default function RfqBoard({ customers = [], onWrite }) {
     const keep = form.lines.filter((l) => !form.removed.includes(l.id))
     if (!code || !form.title.trim()) { setFerr({ etc: !code ? '고객사 이름을 넣어 주세요' : '', title: !form.title.trim() ? '건명을 넣어 주세요' : '' }); return }
     if (keep.some((l) => !String(l.pn || '').trim())) { toastError('품번이 빈 줄이 있습니다'); return }
-    if (!keep.length && !added.length) { toastError('품목이 하나는 있어야 합니다 — 접수 자체를 지우려면 품목 칸의 「이 접수 지우기」'); return }
+    if (!keep.length && !added.length) { toastError('품목이 하나는 있어야 합니다 — 접수 자체를 지우려면 상세 아래 「이 접수 지우기」'); return }
     const c = csRows.find((x) => String(x.code).toLowerCase() === code)
     setBusy('new')
     try {
@@ -239,6 +260,37 @@ export default function RfqBoard({ customers = [], onWrite }) {
     return <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">견적 접수 표가 아직 없습니다. Supabase SQL Editor 에서 <b>견적접수_반영_261023.sql</b> 을 먼저 실행해 주세요.<div className="text-xs mt-1 text-amber-600">{error.message}</div></div>
   }
 
+  // 접수 하나의 품목 셈 (목록 · 상세 같이)
+  function infoOf(r) {
+    const ls = r.lines
+    const openLs = ls.filter(isOpenLine)
+    return {
+      ls, openLs, ready: readyLines(r),
+      none: openLs.filter((l) => (l.kind || 'none') === 'none' && l.checked_at),
+      miss: openLs.reduce((a, l) => a + missCount(l), 0),
+      nqLs: openLs.filter((l) => nqBlockers(l).length),
+      held: ls.filter((l) => l.hold && !l.quoted_at), quoted: ls.filter((l) => l.quoted_at),
+    }
+  }
+  // 목록 줄의 단추 — 지금 단계의 일 하나만 (나머지는 상세)
+  function mainAct(r, b) {
+    const ready = readyLines(r)
+    const more = (label, tone) => <Btn wide tone={tone} onClick={() => openDetail(r.id)} data="open">{label}</Btn>
+    if (r.status === '진행') {
+      if (editable && r.stage === 'new') return <Btn wide tone="primary" onClick={() => check(r)} busy={b} data="check">🔍 점검</Btn>
+      if (r.stage === 'bom') {
+        const code = isEtc(r.customer_code) ? refOf(r.customer_code) : r.customer_code
+        return code ? <Btn wide tone="red" onClick={() => nav(`/customer/${code}/bom`)} data="bom">🧬 BOM 올리기</Btn> : <Btn wide tone="red" onClick={() => nav('/master/items')} data="bom">📦 품목 등록 →</Btn>
+      }
+      if (editable && r.stage === 'noprice') return <Btn wide tone="amber" onClick={() => askPrice(r)} busy={b} data="ask">💲 단가 요청</Btn>
+      if (r.stage === 'price') return isBuy ? <Btn wide tone="amber" onClick={() => nav('/quote')} data="quote">💲 단가 등록 →</Btn> : <span className="block py-1.5 text-center text-[11.5px] font-bold text-amber-700">⏳ 구매자재</span>
+      if (r.stage === 'nqp') return more('🚫 품목 정리', 'red')
+      if (editable && r.stage === 'nq') return more('🚫 불가로 닫기', 'red')
+      if (ready.length > 0) return <Btn wide tone="primary" onClick={() => write({ ...r, lines: ready })} data="write">✏ 견적 작성 →</Btn>
+    }
+    return more('상세 보기')
+  }
+
   // 공용 지표 카드로 (v4.168.0)
   const Kpi = ({ tone, label, v, sub }) => (
     <KpiCard tone={/red/.test(tone) ? 'red' : /amber/.test(tone) ? 'amber' : /violet/.test(tone) ? 'pr' : ''} label={label} value={Number(v) || 0} note={sub} />
@@ -251,7 +303,7 @@ export default function RfqBoard({ customers = [], onWrite }) {
   )
 
   return (
-    <div className="space-y-3" data-rfq-board>
+    <div className="space-y-3 scroll-mt-4" data-rfq-board ref={rootRef}>
       {confirmEl}
       {pasteFor && <QuotePartsModal customerId={pasteFor.r.customer_id} lock title={`📋 부품표 — ${pasteFor.l.pn}`} addLabel="부품표 저장 · 점검"
         initial={{ code: pasteFor.l.pn, name: pasteFor.l.name || pasteFor.l.pn, qty: pasteFor.l.qty, labor: pasteFor.l.paste_parts?.labor || '', text: pasteFor.l.paste_parts ? pasteToText(pasteFor.l.paste_parts) : '' }}
@@ -276,6 +328,7 @@ export default function RfqBoard({ customers = [], onWrite }) {
           </div>
         </div>
       )}
+      {!openRow && !loadingOpen && <>
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Kpi tone="bg-red-50/70 border-red-100 text-red-600" label="회신 기한 D-3 이내" v={kpi.due} sub="고객사에 견적 낼 날이 3일 안 (지난 것 포함)" />
         <Kpi tone="bg-red-50/70 border-red-100 text-red-600" label="BOM 필요" v={kpi.bom} sub="포털에 BOM · 품목이 없어 견적을 못 시작" />
@@ -312,6 +365,8 @@ export default function RfqBoard({ customers = [], onWrite }) {
             className="ml-auto px-4 py-2 rounded-lg text-xs font-bold bg-violet-600 text-white hover:bg-violet-700">＋ 견적 접수</button>}
         </div>
       </div>
+      </>}
+      {loadingOpen && <div className="p-10 text-center text-sm text-slate-400">불러오는 중…</div>}
 
       {form && (
         <div className="bg-white border border-violet-200 rounded-xl p-4 space-y-3" data-rfq-form>
@@ -380,215 +435,254 @@ export default function RfqBoard({ customers = [], onWrite }) {
         </div>
       )}
 
-      {/* 노트북 폭에 맞춤 + 그래도 넘치면 표 위에도 가로 스크롤 (v4.246.0 — 오른쪽 「다음 할 일」 버튼이 아래 막대까지 내려야만 보였다) */}
+      {/* 한 줄 = 한 건 (v4.258.0) — 사유 · 보조 버튼 · 품목 표는 줄을 눌러 상세에서. 예전엔 한 건이 여러 줄 · 버튼 5~6개라 훑어보기 어려웠다 */}
+      {!openRow && !loadingOpen && (
       <TopScroll className="bg-white border border-slate-200 rounded-xl">
-        <table className="w-full min-w-[980px] text-xs">
-          <thead className="bg-slate-50 text-slate-500 border-b-2 border-slate-200"><tr className="text-left">
-            <th className="px-3 py-2.5 font-bold">접수 · 회신 기한</th><th className="px-3 font-bold">고객사 · 건명</th><th className="px-3 font-bold">품목</th>
-            <th className="px-3 font-bold">BOM</th><th className="px-3 font-bold">단가 (구매자재)</th><th className="px-3 font-bold">상태</th><th className="px-3 font-bold">다음 할 일</th>
+        <table className="w-full min-w-[860px] text-[12.5px] table-fixed" data-rfq-list>
+          <colgroup><col style={{ width: 104 }} /><col style={{ width: 112 }} /><col /><col style={{ width: 218 }} /><col style={{ width: 78 }} /><col style={{ width: 84 }} /><col style={{ width: 148 }} /></colgroup>
+          <thead className="bg-slate-50 text-slate-500 border-b-2 border-slate-200 text-xs"><tr className="text-left">
+            <th className="px-3 py-2.5 font-bold">회신 기한</th><th className="px-2 font-bold">고객사</th><th className="px-2 font-bold">건명 · 품번</th>
+            <th className="px-2 font-bold">상태</th><th className="px-2 font-bold">담당</th><th className="px-2 font-bold">접수</th><th className="px-2 font-bold">다음 할 일</th>
           </tr></thead>
           <tbody>
-            {isLoading && <SkeletonRows cols={7} rows={6} two={[0, 1]} />}
+            {isLoading && <SkeletonRows cols={7} rows={8} />}
             {!isLoading && !shown.length && <tr><td colSpan={7} className="p-10 text-center text-slate-400">{rfqs.length ? '조건에 맞는 접수가 없습니다' : '아직 접수한 견적이 없습니다 — 「＋ 견적 접수」로 시작하세요'}</td></tr>}
             {shown.map((r) => {
-              const ls = r.lines
-              const openLs = ls.filter(isOpenLine)
-              const none = openLs.filter((l) => (l.kind || 'none') === 'none' && l.checked_at)
-              const miss = openLs.reduce((a, l) => a + missCount(l), 0)   // 구매자재가 견적 불가로 표시한 부품은 뺌 (v4.128.0)
-              const nqLs = openLs.filter((l) => nqBlockers(l).length)    // 부품 견적 불가로 막힌 품목
-              const held = ls.filter((l) => l.hold && !l.quoted_at)
-              const quoted = ls.filter((l) => l.quoted_at)
-              const ready = readyLines(r)
-              // 단가 없는 부품을 둔 채로도 견적 작성 (v4.179.0) — 사급 · 고객 지급 · 사양 미확정처럼 단가가 안 나오는 부품이 남아도
-              //   BOM 이 확인된 품목은 견적 작성으로 넘어갈 수 있게. 견적서에서 그 부품은 「단가 없음」으로 보이고 금액에 안 들어간다
-              const writable = openLs.filter((l) => !!l.checked_at && (l.kind || 'none') !== 'none')
-              const nqMiss = openLs.reduce((a, l) => a + nqBlockers(l).length, 0)
-              const partial = ready.length > 0 && ready.length < ls.filter((l) => !l.quoted_at && !l.noquote).length
-              const parts = ls.reduce((a, l) => a + (+l.part_count || 0), 0)
+              const { ls, none, miss, nqLs, held, quoted, ready, openLs } = infoOf(r)
               const b = busy === r.id
               const late = r.d !== null && r.d < 0
-              return [
-                <tr key={r.id} className={`border-t border-slate-100 align-top ${r.stage === 'bom' ? 'bg-red-50/30' : ''}`} data-rfq={r.title}>
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    <div className="font-mono text-slate-600">{md(r.created_at)} <span className="text-[10.5px] text-slate-400">#{r.seq}</span></div>
-                    {r.due_date && <span className={`inline-block mt-1 px-1.5 py-[1px] rounded text-[10.5px] font-bold ${r.d === null ? 'text-slate-500' : late ? 'bg-red-50 text-red-600' : r.d <= 3 ? 'bg-amber-50 text-amber-700' : 'text-slate-500'}`}>
-                      회신 {md(r.due_date)}{r.d !== null ? ` · ${late ? `${-r.d}일 지남` : r.d === 0 ? '오늘' : `D-${r.d}`}` : ''}</span>}
+              const nqs = ls.filter((l) => l.noquote && !l.quoted_at)
+              // 상태 옆 짧은 말 — 가장 급한 것 하나 · 나머지는 「외 n」 (모두 보기는 상세 · 마우스 올리면 글로)
+              const live = r.status === '진행'
+              const marks = [
+                live && none.length && r.stage !== 'new' && `BOM 없음 ${n(none.length)}`, live && miss && `단가 없음 ${n(miss)}`, live && nqLs.length && `부품 견적 불가 ${n(nqLs.length)}`, live && nqs.length && `견적 불가 ${n(nqs.length)}`,
+                live && held.length && `보류 ${n(held.length)}`, r.status === '진행' && ready.length > 0 && ready.length < openLs.length && `준비됨 ${n(ready.length)}`, quoted.length && r.status === '진행' && `발송 ${n(quoted.length)}`,
+                r.stage === 'sent' && [r.submitted_at ? md(r.submitted_at) : '', sentBy(r)].filter(Boolean).join(' '), r.status === '수주' && r.po_no && `PO ${r.po_no}`,
+                ['취소', '불가'].includes(r.status) && r.result_memo,
+              ].filter(Boolean)
+              return (
+                <tr key={r.id} data-rfq={r.title} data-rfq-id={r.id} onClick={() => openDetail(r.id)}
+                  className={`border-t border-slate-100 cursor-pointer hover:bg-violet-50/40 ${String(lastId) === String(r.id) ? 'bg-violet-50/60' : r.stage === 'bom' ? 'bg-red-50/30' : ''}`}>
+                  <td className="px-3 py-2 whitespace-nowrap overflow-hidden">
+                    {r.due_date ? <span className={`font-bold ${r.d === null ? 'text-slate-500' : late ? 'text-red-600' : r.d <= 3 ? 'text-amber-700' : 'text-slate-600'}`}>{md(r.due_date)}{r.d !== null ? <span className="ml-1 text-[11px]">{late ? `${-r.d}일 지남` : r.d === 0 ? '오늘' : `D-${r.d}`}</span> : null}</span> : <span className="text-slate-300">—</span>}
                   </td>
-                  <td className="px-3 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${CS_BADGE[r.customer_code] || 'bg-slate-100 text-slate-600'}`}>{csName(r.customer_code)}</span>
-                    <div className="font-bold text-slate-800 mt-1">{r.title}</div>
-                    <div className="text-[11px] text-slate-400">{[r.cust_ref && `요청 ${r.cust_ref}`, r.owner_name].filter(Boolean).join(' · ')}</div>
-                    {r.memo && <div className="text-[11px] text-sky-700 truncate max-w-[260px]" title={r.memo}>💬 {r.memo}</div>}
-                  </td>
-                  <td className="px-3 py-3">
-                    <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} data-rfq-lines={r.title} className="text-left">
-                      <div className="font-mono font-bold text-[#5b6ee8]">{ls[0]?.pn || '—'}{ls.length > 1 ? ` 외 ${ls.length - 1}종` : ''}</div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-[180px]">{ls[0]?.name || ''}{ls[0] ? ` · ${n(ls[0].qty)}EA` : ''} {open === r.id ? '▴' : '▾'}</div>
-                    </button>
-                  </td>
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    {r.stage === 'new' ? <span className="text-slate-400">점검 전</span>
-                      : none.length ? <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-red-600" data-rfq-bom>⚠ {none.length}종 없음</span>
-                      : <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">✓ 등록됨</span>}
-                  </td>
-                  <td className="px-3 py-3">
-                    {r.stage === 'new' || none.length ? <span className="text-slate-400">—</span>
-                      : miss ? <><span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700" data-rfq-miss>단가 없음 {n(miss)}</span><div className="text-[10.5px] text-slate-400 mt-0.5">부품 {n(parts)}개 중</div>
-                        {r.price_req_at && !r.price_done_at && <div className="text-[10.5px] text-amber-700 mt-0.5">요청 {md(r.price_req_at)} · {r.price_req_by || ''}</div>}</>
-                      : nqLs.length ? null : <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">✓ {n(parts)}/{n(parts)}</span>}
-                    {nqLs.length > 0 && (
-                      // 구매자재가 부품 견적 불가로 표시 — 품목마다 부품 · 사유가 펼치지 않아도 보이게 (v4.128.0)
-                      <div className="mt-1 space-y-0.5" data-rfq-nqp title={nqLs.map((l) => `${l.pn}: ${nqSummary(l)}`).join('\n')}>
-                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-600 border border-rose-200">🚫 부품 견적 불가 · {n(nqLs.length)}품목</span>
-                        {nqLs.slice(0, 2).map((l) => (
-                          <div key={l.id} className="text-[10.5px] text-rose-700 truncate max-w-[320px]" data-rfq-nqp-line={l.pn}><b className="font-mono">{l.pn}</b> {nqSummary(l)}
-                            {(() => { const by = [...new Set(nqParts(l).map((x) => x.by).filter(Boolean))].join(', '); return by ? <span className="text-rose-400"> · {by}</span> : null })()}</div>
-                        ))}
-                        {nqLs.length > 2 && <div className="text-[10.5px] text-rose-400">외 {n(nqLs.length - 2)}품목 — 펼쳐서 보기</div>}
-                      </div>
-                    )}
-                    {held.length > 0 && <div className="mt-1"><span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600 border border-slate-300" data-rfq-held title={held.map((l) => `${l.pn}: ${l.hold}${l.hold_memo ? ` (${l.hold_memo})` : ''}`).join('\n')}>보류 {n(held.length)}품목</span></div>}
-                    {quoted.length > 0 && <div className="mt-1 text-[10.5px] text-slate-500">발송 {n(quoted.length)}품목</div>}
-                    {ls.some((l) => l.noquote && !l.quoted_at) && (() => {
-                      // 견적 불가 품목 — 사유 · 내용을 펼치지 않아도 보이게 (v4.127.1 · 구매자재가 부품 견적 불가로 표시한 것 포함)
-                      const nqs = ls.filter((l) => l.noquote && !l.quoted_at)
-                      return (
-                        <div className="mt-1 space-y-0.5" data-rfq-nq title={nqs.map((l) => `${l.pn}: ${l.noquote}${l.noquote_memo ? ` (${l.noquote_memo})` : ''}${l.noquote_by ? ` · ${l.noquote_by}` : ''}`).join('\n')}>
-                          <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-600 border border-rose-200">🚫 견적 불가 {n(nqs.length)}품목</span>
-                          {nqs.slice(0, 2).map((l) => (
-                            <div key={l.id} className="text-[10.5px] text-rose-700 truncate max-w-[320px]" data-rfq-nq-line={l.pn}>
-                              <b className="font-mono">{l.pn}</b> {l.noquote}{l.noquote_memo ? ` — ${l.noquote_memo}` : ''}{l.noquote_by ? <span className="text-rose-400"> · {l.noquote_by}</span> : null}
-                            </div>
-                          ))}
-                          {nqs.length > 2 && <div className="text-[10.5px] text-rose-400">외 {n(nqs.length - 2)}품목 — 펼쳐서 보기</div>}
-                        </div>
-                      )
-                    })()}
-                  </td>
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${STAGE_TONE[r.stage] || ''}`} data-rfq-stage-of={r.stage}>{stageLabel(r.stage)}</span>
-                    {r.stage === 'sent' && <div className="text-[11px] text-slate-500 mt-1" data-rfq-sent>{r.submitted_at ? md(r.submitted_at) : ''}{sentBy(r) ? ` · ${sentBy(r)}` : ''}</div>}
-                    {r.status === '수주' && r.po_no && <button type="button" onClick={() => nav('/orders')} className="block text-[11px] font-bold text-[#5b6ee8] mt-1">📨 PO {r.po_no} →</button>}
-                    {r.status === '취소' && r.result_memo && <div className="text-[11px] text-slate-400 mt-1 truncate max-w-[180px]" title={r.result_memo}>{r.result_memo}</div>}
-                  </td>
-                  <td className="px-3 py-3">
-                    {/* 다음 할 일 — 주 동작은 한 줄 전체 · 보조 동작은 같은 폭 3칸 (v4.99.0 · 버튼 길이가 제각각이라 들쭉날쭉했음) */}
-                    <div className="grid grid-cols-3 gap-1.5 w-[270px]" data-rfq-next>
-                      {editable && r.stage === 'new' && <Btn wide tone="primary" onClick={() => check(r)} busy={b} data="check">🔍 점검</Btn>}
-                      {r.stage === 'bom' && (isEtc(r.customer_code)
-                        ? (refOf(r.customer_code)
-                          ? <Btn wide tone="red" onClick={() => nav(`/customer/${refOf(r.customer_code)}/bom`)} data="bom">🧬 BOM 올리기 ({String(refOf(r.customer_code)).toUpperCase()})</Btn>
-                          : <Btn wide tone="red" onClick={() => nav('/master/items')} data="bom">📦 품목 등록 →</Btn>)
-                        : <Btn wide tone="red" onClick={() => nav(`/customer/${r.customer_code}/bom`)} data="bom">🧬 BOM 올리기</Btn>)}
-                      {editable && r.stage === 'bom' && tempTargets(r).length > 0 && <Btn wide onClick={() => tempIssue(r)} busy={b} data="tmp-issue">🏷 단품 부품 — 임시코드로 단가 요청 ({tempTargets(r).length})</Btn>}
-                      {editable && r.stage === 'bom' && <Btn wide onClick={() => setOpen(r.id)} data="paste-open">📋 코드 전이면 — 품목에 부품표 붙이기</Btn>}
-                      {editable && r.stage === 'noprice' && <Btn wide tone="amber" onClick={() => askPrice(r)} busy={b} data="ask">💲 구매자재에 단가 요청</Btn>}
-                      {r.stage === 'price' && (isBuy
-                        ? <Btn wide tone="amber" onClick={() => nav('/quote')} data="quote">💲 품목 단가 등록 →</Btn>
-                        : <span className="col-span-3 py-1.5 rounded-lg bg-amber-50/60 text-center text-[11.5px] font-bold text-amber-700">⏳ 구매자재 처리 중</span>)}
-                      {r.status === '진행' && ready.length > 0 && <Btn wide tone="primary" onClick={() => onWrite?.({ ...r, lines: ready })} data="write">{partial ? `✏ 준비된 ${ready.length}품목만 견적 작성 →` : '✏ 견적 작성 →'}</Btn>}
-                      {r.status === '진행' && writable.length > ready.length && (miss + nqMiss) > 0 && <Btn wide tone={ready.length ? undefined : 'primary'} busy={b} data="write-anyway" onClick={async () => {
-                        const ok = await ask({ title: `${r.title} — 단가 없는 부품을 둔 채로 견적 작성할까요?`,
-                          desc: `단가 없는 부품 ${n(miss)}개${nqMiss ? ` · 견적 불가 표시 부품 ${n(nqMiss)}개` : ''}가 남아 있습니다. 사급 · 고객 지급처럼 단가가 안 나오는 부품이면 그대로 진행하세요. 견적서에서 이 부품들은 「단가 없음」으로 보이고 재료비에 안 들어갑니다 — 필요하면 견적서에서 단가를 넣거나 제외하세요.`,
-                          okText: '✏ 견적 작성으로' })
-                        if (ok) onWrite?.({ ...r, lines: writable })
-                      }}>{`✏ 단가 없는 부품 ${n(miss + nqMiss)}개 두고 견적 작성 →`}</Btn>}
-                      {editable && ['bom', 'noprice', 'price', 'ready', 'nqp'].includes(r.stage) && <Btn onClick={() => check(r)} busy={b} data="recheck">🔍 다시 점검</Btn>}
-                      {r.stage === 'nqp' && <Btn wide tone="red" onClick={() => setOpen(r.id)} data="nqp-open">🚫 부품 견적 불가 — 품목 정리</Btn>}
-                      {editable && r.stage === 'nq' && <Btn wide tone="red" onClick={async () => {
-                        const m = await ask({ title: `${r.title} — 견적 불가로 닫을까요?`, desc: '접수가 「견적 불가」로 끝납니다. 고객사에 알린 내용 · 사유를 남기세요 (비우면 품목 사유를 모아 적음).', okText: '견적 불가로 닫기', danger: true,
-                          input: { label: '고객사에 알린 내용 · 사유', value: [...new Set(ls.filter((l) => l.noquote).map((l) => l.noquote))].join(' · '), rows: 2 } })
-                        if (m) run(r.id, () => closeNoquote(r, m.value), '견적 불가로 닫았습니다') }} busy={b} data="nq-close">🚫 견적 불가로 닫기</Btn>}
-                      {editable && isBuy && r.stage === 'price' && <Btn onClick={() => priceDone(r)} busy={b} data="done">단가 요청 끝</Btn>}
-                      {editable && r.status === '진행' && r.stage !== 'nq' && <Btn tone="green" onClick={() => openSend(r)} busy={b} data="send">📤 발송 완료</Btn>}
-                      {editable && r.status === '제출' && <Btn onClick={() => unsend(r)} busy={b} data="unsend">↩ 발송 취소</Btn>}
-                      {editable && r.status === '불가' && <Btn onClick={() => reopenNq(r)} busy={b} data="nq-reopen">↩ 다시 진행</Btn>}
-                      {editable && r.status === '진행' && <Btn onClick={() => openEdit(r)} busy={b} data="edit">✏ 수정</Btn>}
+                  <td className="px-2 py-2"><div className="truncate" title={csName(r.customer_code)}><span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${CS_BADGE[r.customer_code] || 'bg-slate-100 text-slate-600'}`}>{csName(r.customer_code)}</span></div></td>
+                  <td className="px-2 py-2">
+                    <div className="truncate" title={[r.title, r.cust_ref && `요청 ${r.cust_ref}`, ls.map((l) => l.pn).join(', '), r.memo && `메모: ${r.memo}`].filter(Boolean).join('\n')}>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); openDetail(r.id) }} data-rfq-lines={r.title} className="font-bold text-slate-800 hover:text-violet-700">{r.title}</button>
+                      <span className="ml-1.5 font-mono text-[11.5px] text-slate-400">{ls[0]?.pn || '—'}{ls.length > 1 ? ` 외 ${ls.length - 1}종` : ls[0] ? ` · ${n(ls[0].qty)}EA` : ''}</span>
+                      {r.memo && <span className="ml-1.5">💬</span>}
                     </div>
                   </td>
-                </tr>,
-                open === r.id && (
-                  <tr key={r.id + ':lines'} className="bg-slate-50/60"><td colSpan={7} className="px-4 py-3">
-                    <table className="w-full text-[11.5px]" data-rfq-line-table>
-                      <thead className="text-slate-400"><tr className="text-left"><th className="py-1 pr-3">#</th><th className="pr-3">품번</th><th className="pr-3">품명</th><th className="pr-3">Rev</th><th className="pr-3 text-right">수량</th><th className="pr-3">점검</th><th className="pr-3">단가 · 없는 부품</th><th>보류 (구매자재) · 제출</th><th className="pl-3">견적 불가</th></tr></thead>
-                      <tbody>
-                        {ls.map((l) => (
-                          <tr key={l.id} className="border-t border-slate-100 align-top">
-                            <td className="py-1.5 pr-3 font-mono text-slate-400">{l.line_no}</td>
-                            <td className="pr-3 font-mono font-bold text-slate-700">{l.pn}{l.std_code && l.std_code !== l.pn && <div className="text-[10px] text-slate-400 font-normal">{l.std_code}</div>}</td>
-                            <td className="pr-3 text-slate-600" data-rfq-line-name={l.pn}>{l.name || l.item?.name || '—'}
-                              {l.item?.name && l.name && l.item.name.trim().toUpperCase() !== String(l.name).trim().toUpperCase() && <div className="text-[10px] text-slate-400" title="포털 품목 기준정보의 품명 — 붙여넣은 품명과 다르면 매칭이 맞는지 확인하세요">기준정보: {l.item.name}</div>}</td>
-                            <td className="pr-3">{l.rev || '—'}</td>
-                            <td className="pr-3 text-right font-mono">{n(l.qty)}</td>
-                            <td className="pr-3 whitespace-nowrap">{l.noquote ? <span className="text-rose-600 font-bold">견적 불가</span> : !l.checked_at ? <span className="text-slate-400">점검 전</span> : l.kind === 'assy' && !l.project_id && l.paste_parts ? <span className="text-violet-700 font-bold" data-rfq-paste-kind={l.pn}>📋 부품표 · 부품 {n(l.part_count)}</span> : l.kind === 'assy' ? <span className="text-emerald-700 font-bold">BOM 있음 · 부품 {n(l.part_count)}</span> : l.kind === 'item' ? <span className="text-emerald-700 font-bold">단품</span> : <span className="text-red-600 font-bold">⚠ BOM · 품목 없음</span>}
-                              {editable && r.status === '진행' && !l.quoted_at && l.checked_at && !l.project_id && (l.kind || 'none') !== 'item' && (
-                                <button type="button" onClick={() => setPasteFor({ r, l })} data-rfq-paste={l.pn} disabled={busy === r.id}
-                                  title="코드 부여 전 · BOM 등록 전 — 고객사 부품표를 붙이면 그 부품으로 단가를 보고 구매자재에 단가 요청할 수 있습니다"
-                                  className="block mt-0.5 text-[10.5px] font-bold text-violet-600 hover:text-violet-800 underline disabled:opacity-40">{l.paste_parts ? '📋 부품표 고치기' : '📋 부품표 붙이기'}</button>
-                              )}</td>
-                            <td className="text-amber-700" data-rfq-line-price={l.pn}>{l.kind === 'item' && !(+l.noprice_count > 0) && l.item?.price > 0 ? (
-                              <span className="text-slate-600">매입가 <b className="font-mono">{n(l.item.price)}</b>원
-                                {l.item.vendor || l.item.last
-                                  ? <span className="text-slate-400"> · {[l.item.vendor, l.item.last ? `이력 ${md(l.item.last)}` : ''].filter(Boolean).join(' · ')}</span>
-                                  : <span className="ml-1 px-1.5 py-[1px] rounded-full bg-amber-50 text-amber-700 text-[10.5px] font-bold" title="품목 기준정보에 매입가만 있고 구매처 · 단가 이력이 없습니다 (처음 일괄 등록한 값일 수 있음) — 맞는 단가인지 확인하세요" data-rfq-price-nobasis>근거 없음 · 확인</span>}
-                              </span>
-                            ) : +l.noprice_count > 0 ? (() => {
-                              const mc = missCodes(l), bl = nqBlockers(l)
-                              return <>
-                                {missCount(l) > 0 && <span title={mc.map(keyLabel).join(', ')}><b>{n(missCount(l))}</b> · <span className="font-mono">{mc.slice(0, 6).map(keyLabel).join(', ')}{mc.length > 6 ? ` 외 ${mc.length - 6}` : ''}</span></span>}
-                                {bl.length > 0 && <div className="text-rose-600" data-rfq-line-nqp={l.pn}>🚫 {nqParts(l).filter((x) => bl.includes(x.code)).map((x) => `${keyLabel(x.code)} ${x.reason}${x.memo ? ` — ${x.memo}` : ''}`).join(' / ')}</div>}
-                              </>
-                            })() : <span className="text-slate-300">—</span>}</td>
-                            <td className="pl-3" data-rfq-hold-cell={l.pn}>
-                              {l.quoted_at ? <span className="text-emerald-700 font-bold">✓ 발송 {md(l.quoted_at)}</span>
-                                : isBuy && editable && r.status === '진행' ? (
-                                  <div className="flex items-center gap-1.5">
-                                    <select value={l.hold || ''} data-rfq-hold={l.pn} disabled={busy === r.id}
-                                      onChange={async (e) => {
-                                        const v = e.target.value
-                                        const m = v ? await ask({ title: `${l.pn} — 「${v}」 보류`, desc: '이 품목은 견적 작성 대상에서 빠집니다 (나머지 품목만 먼저 견적 가능).', okText: '보류로 표시', cancelText: '그만두기', input: { label: '사유 (선택)', value: l.hold_memo || '', placeholder: '예: 제조사 단종 확인 중 · 11/5 회신 예정' } }) : { value: '' }
-                                        if (!m) return
-                                        run(r.id, () => setLineHold(r, l, v || null, m.value, meName), v ? `${l.pn} 보류 — ${v}` : `${l.pn} 보류 해제`) }}
-                                      className="px-1.5 py-1 text-[11px] border border-slate-200 rounded bg-white">
-                                      <option value="">— 진행</option>{HOLDS.map((h) => <option key={h} value={h}>{h}</option>)}
-                                    </select>
-                                    {l.hold_memo && <span className="text-[10.5px] text-slate-500 truncate max-w-[160px]" title={l.hold_memo}>{l.hold_memo}</span>}
-                                  </div>
-                                ) : l.hold ? <span className="px-1.5 py-[1px] rounded bg-slate-100 text-slate-600 font-bold" title={[l.hold_memo, l.hold_by].filter(Boolean).join(' · ')}>보류 · {l.hold}{l.hold_memo ? ` — ${l.hold_memo}` : ''}</span> : <span className="text-slate-300">—</span>}
-                            </td>
-                            <td className="pl-3" data-rfq-nq-cell={l.pn}>
-                              {l.quoted_at ? <span className="text-slate-300">—</span>
-                                : editable && r.status === '진행' ? (
-                                  <div className="flex items-center gap-1.5">
-                                    <select value={l.noquote || ''} data-rfq-nq-sel={l.pn} disabled={busy === r.id}
-                                      onChange={async (e) => {
-                                        const v = e.target.value
-                                        const m = v ? await ask({ title: `${l.pn} — 견적 불가 (${v})`, desc: '이 품목은 견적에서 빠지고 영업이 고객사에 알릴 사유로 보입니다.', okText: '견적 불가로 표시', cancelText: '그만두기', danger: true, input: { label: '자세한 내용 (선택)', value: l.noquote_memo || nqSummary(l) || '' } }) : { value: '' }
-                                        if (!m) return
-                                        run(r.id, () => setLineNoquote(r, l, v || null, m.value, meName), v ? `${l.pn} 견적 불가 — ${v}` : `${l.pn} 견적 불가 해제`) }}
-                                      className={`px-1.5 py-1 text-[11px] border rounded bg-white ${l.noquote ? 'border-rose-300 text-rose-600 font-bold' : 'border-slate-200'}`}>
-                                      <option value="">— 견적 가능</option>{NOQUOTES.map((h) => <option key={h} value={h}>{h}</option>)}
-                                    </select>
-                                    {l.noquote_memo && <span className="text-[10.5px] text-slate-500 truncate max-w-[160px]" title={l.noquote_memo}>{l.noquote_memo}</span>}
-                                  </div>
-                                ) : l.noquote ? <span className="px-1.5 py-[1px] rounded bg-rose-50 text-rose-600 font-bold" title={[l.noquote_memo, l.noquote_by].filter(Boolean).join(' · ')}>{l.noquote}{l.noquote_memo ? ` — ${l.noquote_memo}` : ''}</span> : <span className="text-slate-300">—</span>}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {editable && <button type="button" onClick={async () => {
-                      const ok = await ask({ title: `${r.title} 접수를 지울까요?`, desc: `품목 ${ls.length}줄도 함께 지워지고 되돌릴 수 없습니다. 견적을 낼 수 없는 건이면 지우지 말고 품목 표의 「견적 불가」로 닫아 기록을 남기세요.`,
-                        items: ls.slice(0, 5).map((l) => `${l.pn}${l.name ? ` · ${l.name}` : ''} · ${n(l.qty)}개`), more: Math.max(0, ls.length - 5), okText: '접수 삭제', danger: true })
-                      if (ok) run(r.id, () => deleteRfq(r.id), '지웠습니다') }} className="mt-2 text-[11px] text-red-500 hover:underline" data-rfq-del>이 접수 지우기</button>}
-                  </td></tr>
-                ),
-              ]
+                  <td className="px-2 py-2"><div className="truncate" title={marks.join('\n')}>
+                    <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${STAGE_TONE[r.stage] || ''}`} data-rfq-stage-of={r.stage}>{stageLabel(r.stage)}</span>
+                    {marks.length > 0 && <span className="ml-1.5 text-[11px] text-slate-500" data-rfq-mark>{marks[0]}{marks.length > 1 ? ` 외 ${marks.length - 1}` : ''}</span>}
+                  </div></td>
+                  <td className="px-2 py-2"><div className="truncate text-slate-600" title={r.owner_name || ''}>{r.owner_name || '—'}</div></td>
+                  <td className="px-2 py-2 whitespace-nowrap overflow-hidden text-slate-400"><span className="font-mono text-[11.5px]">{md(r.created_at)}</span> <span className="text-[10.5px]">#{r.seq}</span></td>
+                  <td className="px-2 py-1.5" data-rfq-next onClick={(e) => e.stopPropagation()}>{mainAct(r, b)}</td>
+                </tr>
+              )
             })}
           </tbody>
         </table>
       </TopScroll>
-      <p className="text-[11px] text-slate-400 px-1">한 줄 = 고객사 견적 요청 한 건. 품목 칸을 누르면 품목마다 점검 결과(BOM · 단가 없는 부품)가 나옵니다. BOM 을 올리거나 단가를 등록한 뒤 「🔍 다시 점검」을 누르세요. 구매자재가 「수급 어려움 · 단가 대기」로 보류한 품목은 빼고 준비된 품목부터 견적 · 발송할 수 있습니다. 고객사에 보냈으면 「📤 발송 완료」 — 견적번호 · 금액은 다시 적지 않습니다. 단종 · 제작 불가처럼 견적을 낼 수 없는 품목은 품목 표의 「견적 불가」에서 사유를 고르세요 — 모든 품목이 불가면 「🚫 견적 불가로 닫기」.</p>
+      )}
+      {!openRow && !loadingOpen && <p className="text-[11px] text-slate-400 px-1">한 줄 = 고객사 견적 요청 한 건. 줄을 누르면 품목마다 점검 결과(BOM · 단가 없는 부품) · 보류 · 견적 불가 · 발송 완료 · 수정이 나옵니다. BOM 을 올리거나 단가를 등록한 뒤에는 상세의 「🔍 다시 점검」을 누르세요.</p>}
+      {openRow && !form?.id && (() => {
+        const r = openRow
+        const ls = r.lines
+        const openLs = ls.filter(isOpenLine)
+        const none = openLs.filter((l) => (l.kind || 'none') === 'none' && l.checked_at)
+        const miss = openLs.reduce((a, l) => a + missCount(l), 0)   // 구매자재가 견적 불가로 표시한 부품은 뺌 (v4.128.0)
+        const nqLs = openLs.filter((l) => nqBlockers(l).length)    // 부품 견적 불가로 막힌 품목
+        const held = ls.filter((l) => l.hold && !l.quoted_at)
+        const quoted = ls.filter((l) => l.quoted_at)
+        const ready = readyLines(r)
+        // 단가 없는 부품을 둔 채로도 견적 작성 (v4.179.0) — 사급 · 고객 지급 · 사양 미확정처럼 단가가 안 나오는 부품이 남아도
+        //   BOM 이 확인된 품목은 견적 작성으로 넘어갈 수 있게. 견적서에서 그 부품은 「단가 없음」으로 보이고 금액에 안 들어간다
+        const writable = openLs.filter((l) => !!l.checked_at && (l.kind || 'none') !== 'none')
+        const nqMiss = openLs.reduce((a, l) => a + nqBlockers(l).length, 0)
+        const partial = ready.length > 0 && ready.length < ls.filter((l) => !l.quoted_at && !l.noquote).length
+        const parts = ls.reduce((a, l) => a + (+l.part_count || 0), 0)
+        const b = busy === r.id
+        const late = r.d !== null && r.d < 0
+        const toLines = () => document.querySelector('[data-rfq-line-table]')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+        return (
+          <div className="space-y-3" data-rfq-detail={r.title}>
+            <button type="button" onClick={goList} data-rfq-back className="px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50">← 목록</button>
+            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                <span className={`mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${CS_BADGE[r.customer_code] || 'bg-slate-100 text-slate-600'}`}>{csName(r.customer_code)}</span>
+                <b className="text-[15px] text-slate-800 break-words min-w-0">{r.title}</b>
+                <div className="text-xs">
+                  <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${STAGE_TONE[r.stage] || ''}`} data-rfq-stage-of={r.stage}>{stageLabel(r.stage)}</span>
+                  {r.stage === 'sent' && <div className="text-[11px] text-slate-500 mt-1" data-rfq-sent>{r.submitted_at ? md(r.submitted_at) : ''}{sentBy(r) ? ` · ${sentBy(r)}` : ''}</div>}
+                  {r.status === '수주' && r.po_no && <button type="button" onClick={() => nav('/orders')} className="block text-[11px] font-bold text-[#5b6ee8] mt-1">📨 PO {r.po_no} →</button>}
+                  {['취소', '불가'].includes(r.status) && r.result_memo && <div className="text-[11px] text-slate-500 mt-1 break-words" title={r.result_memo}>{r.result_memo}</div>}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                <span>접수 <b className="font-mono text-slate-700">{md(r.created_at)}</b> #{r.seq}</span>
+                {r.due_date && <span>회신 기한 <b className={late ? 'text-red-600' : r.d !== null && r.d <= 3 ? 'text-amber-700' : 'text-slate-700'}>{md(r.due_date)}{r.d !== null ? ` · ${late ? `${-r.d}일 지남` : r.d === 0 ? '오늘' : `D-${r.d}`}` : ''}</b></span>}
+                {r.owner_name && <span>담당 <b className="text-slate-700">{r.owner_name}</b></span>}
+                {r.cust_ref && <span>고객 요청번호 <b className="text-slate-700">{r.cust_ref}</b></span>}
+                <span>품목 <b className="text-slate-700">{n(ls.length)}종</b></span>
+              </div>
+              {r.memo && <div className="text-xs text-sky-700 whitespace-pre-wrap break-words">💬 {r.memo}</div>}
+              <div className="grid grid-cols-1 md:grid-cols-[160px_minmax(0,1fr)] gap-3 text-xs bg-slate-50/70 rounded-lg p-3">
+                <div><div className="text-[11px] font-bold text-slate-400 mb-1">BOM</div>
+                  {r.stage === 'new' ? <span className="text-slate-400">점검 전</span>
+                    : none.length ? <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-red-600" data-rfq-bom>⚠ {none.length}종 없음</span>
+                    : <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">✓ 등록됨</span>}
+                </div>
+                <div className="min-w-0"><div className="text-[11px] font-bold text-slate-400 mb-1">단가 (구매자재)</div>
+                  {r.stage === 'new' || none.length ? <span className="text-slate-400">—</span>
+                    : miss ? <><span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700" data-rfq-miss>단가 없음 {n(miss)}</span><div className="text-[10.5px] text-slate-400 mt-0.5">부품 {n(parts)}개 중</div>
+                      {r.price_req_at && !r.price_done_at && <div className="text-[10.5px] text-amber-700 mt-0.5">요청 {md(r.price_req_at)} · {r.price_req_by || ''}</div>}</>
+                    : nqLs.length ? null : <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">✓ {n(parts)}/{n(parts)}</span>}
+                  {nqLs.length > 0 && (
+                    // 구매자재가 부품 견적 불가로 표시 — 품목마다 부품 · 사유가 펼치지 않아도 보이게 (v4.128.0)
+                    <div className="mt-1 space-y-0.5" data-rfq-nqp title={nqLs.map((l) => `${l.pn}: ${nqSummary(l)}`).join('\n')}>
+                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-600 border border-rose-200">🚫 부품 견적 불가 · {n(nqLs.length)}품목</span>
+                      {nqLs.map((l) => (
+                        <div key={l.id} className="text-[11px] text-rose-700 break-words" data-rfq-nqp-line={l.pn}><b className="font-mono">{l.pn}</b> {nqSummary(l)}
+                          {(() => { const by = [...new Set(nqParts(l).map((x) => x.by).filter(Boolean))].join(', '); return by ? <span className="text-rose-400"> · {by}</span> : null })()}</div>
+                      ))}
+                    </div>
+                  )}
+                  {held.length > 0 && <div className="mt-1"><span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600 border border-slate-300" data-rfq-held title={held.map((l) => `${l.pn}: ${l.hold}${l.hold_memo ? ` (${l.hold_memo})` : ''}`).join('\n')}>보류 {n(held.length)}품목</span></div>}
+                  {quoted.length > 0 && <div className="mt-1 text-[10.5px] text-slate-500">발송 {n(quoted.length)}품목</div>}
+                  {ls.some((l) => l.noquote && !l.quoted_at) && (() => {
+                    // 견적 불가 품목 — 사유 · 내용을 펼치지 않아도 보이게 (v4.127.1 · 구매자재가 부품 견적 불가로 표시한 것 포함)
+                    const nqs = ls.filter((l) => l.noquote && !l.quoted_at)
+                    return (
+                      <div className="mt-1 space-y-0.5" data-rfq-nq title={nqs.map((l) => `${l.pn}: ${l.noquote}${l.noquote_memo ? ` (${l.noquote_memo})` : ''}${l.noquote_by ? ` · ${l.noquote_by}` : ''}`).join('\n')}>
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-600 border border-rose-200">🚫 견적 불가 {n(nqs.length)}품목</span>
+                        {nqs.map((l) => (
+                          <div key={l.id} className="text-[11px] text-rose-700 break-words" data-rfq-nq-line={l.pn}>
+                            <b className="font-mono">{l.pn}</b> {l.noquote}{l.noquote_memo ? ` — ${l.noquote_memo}` : ''}{l.noquote_by ? <span className="text-rose-400"> · {l.noquote_by}</span> : null}
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  })()}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:px-3.5 [&>span]:px-3.5" data-rfq-acts>
+                {editable && r.stage === 'new' && <Btn wide tone="primary" onClick={() => check(r)} busy={b} data="check">🔍 점검</Btn>}
+                {r.stage === 'bom' && (isEtc(r.customer_code)
+                  ? (refOf(r.customer_code)
+                    ? <Btn wide tone="red" onClick={() => nav(`/customer/${refOf(r.customer_code)}/bom`)} data="bom">🧬 BOM 올리기 ({String(refOf(r.customer_code)).toUpperCase()})</Btn>
+                    : <Btn wide tone="red" onClick={() => nav('/master/items')} data="bom">📦 품목 등록 →</Btn>)
+                  : <Btn wide tone="red" onClick={() => nav(`/customer/${r.customer_code}/bom`)} data="bom">🧬 BOM 올리기</Btn>)}
+                {editable && r.stage === 'bom' && tempTargets(r).length > 0 && <Btn wide onClick={() => tempIssue(r)} busy={b} data="tmp-issue">🏷 단품 부품 — 임시코드로 단가 요청 ({tempTargets(r).length})</Btn>}
+                {editable && r.stage === 'bom' && <Btn wide onClick={toLines} data="paste-open">📋 코드 전이면 — 품목에 부품표 붙이기</Btn>}
+                {editable && r.stage === 'noprice' && <Btn wide tone="amber" onClick={() => askPrice(r)} busy={b} data="ask">💲 구매자재에 단가 요청</Btn>}
+                {r.stage === 'price' && (isBuy
+                  ? <Btn wide tone="amber" onClick={() => nav('/quote')} data="quote">💲 품목 단가 등록 →</Btn>
+                  : <span className="col-span-3 py-1.5 rounded-lg bg-amber-50/60 text-center text-[11.5px] font-bold text-amber-700">⏳ 구매자재 처리 중</span>)}
+                {r.status === '진행' && ready.length > 0 && <Btn wide tone="primary" onClick={() => write({ ...r, lines: ready })} data="write">{partial ? `✏ 준비된 ${ready.length}품목만 견적 작성 →` : '✏ 견적 작성 →'}</Btn>}
+                {r.status === '진행' && writable.length > ready.length && (miss + nqMiss) > 0 && <Btn wide tone={ready.length ? undefined : 'primary'} busy={b} data="write-anyway" onClick={async () => {
+                  const ok = await ask({ title: `${r.title} — 단가 없는 부품을 둔 채로 견적 작성할까요?`,
+                    desc: `단가 없는 부품 ${n(miss)}개${nqMiss ? ` · 견적 불가 표시 부품 ${n(nqMiss)}개` : ''}가 남아 있습니다. 사급 · 고객 지급처럼 단가가 안 나오는 부품이면 그대로 진행하세요. 견적서에서 이 부품들은 「단가 없음」으로 보이고 재료비에 안 들어갑니다 — 필요하면 견적서에서 단가를 넣거나 제외하세요.`,
+                    okText: '✏ 견적 작성으로' })
+                  if (ok) write({ ...r, lines: writable })
+                }}>{`✏ 단가 없는 부품 ${n(miss + nqMiss)}개 두고 견적 작성 →`}</Btn>}
+                {editable && ['bom', 'noprice', 'price', 'ready', 'nqp'].includes(r.stage) && <Btn onClick={() => check(r)} busy={b} data="recheck">🔍 다시 점검</Btn>}
+                {r.stage === 'nqp' && <Btn wide tone="red" onClick={toLines} data="nqp-open">🚫 부품 견적 불가 — 품목 정리</Btn>}
+                {editable && r.stage === 'nq' && <Btn wide tone="red" onClick={async () => {
+                  const m = await ask({ title: `${r.title} — 견적 불가로 닫을까요?`, desc: '접수가 「견적 불가」로 끝납니다. 고객사에 알린 내용 · 사유를 남기세요 (비우면 품목 사유를 모아 적음).', okText: '견적 불가로 닫기', danger: true,
+                    input: { label: '고객사에 알린 내용 · 사유', value: [...new Set(ls.filter((l) => l.noquote).map((l) => l.noquote))].join(' · '), rows: 2 } })
+                  if (m) run(r.id, () => closeNoquote(r, m.value), '견적 불가로 닫았습니다') }} busy={b} data="nq-close">🚫 견적 불가로 닫기</Btn>}
+                {editable && isBuy && r.stage === 'price' && <Btn onClick={() => priceDone(r)} busy={b} data="done">단가 요청 끝</Btn>}
+                {editable && r.status === '진행' && r.stage !== 'nq' && <Btn tone="green" onClick={() => openSend(r)} busy={b} data="send">📤 발송 완료</Btn>}
+                {editable && r.status === '제출' && <Btn onClick={() => unsend(r)} busy={b} data="unsend">↩ 발송 취소</Btn>}
+                {editable && r.status === '불가' && <Btn onClick={() => reopenNq(r)} busy={b} data="nq-reopen">↩ 다시 진행</Btn>}
+                {editable && r.status === '진행' && <Btn onClick={() => openEdit(r)} busy={b} data="edit">✏ 수정</Btn>}
+              </div>
+            </div>
+            <TopScroll className="bg-white border border-slate-200 rounded-xl">
+              <div className="px-4 py-3 min-w-[980px]">
+                <table className="w-full text-[11.5px]" data-rfq-line-table>
+                  <thead className="text-slate-400"><tr className="text-left"><th className="py-1 pr-3">#</th><th className="pr-3">품번</th><th className="pr-3">품명</th><th className="pr-3">Rev</th><th className="pr-3 text-right">수량</th><th className="pr-3">점검</th><th className="pr-3">단가 · 없는 부품</th><th>보류 (구매자재) · 제출</th><th className="pl-3">견적 불가</th></tr></thead>
+                  <tbody>
+                    {ls.map((l) => (
+                      <tr key={l.id} className="border-t border-slate-100 align-top">
+                        <td className="py-1.5 pr-3 font-mono text-slate-400">{l.line_no}</td>
+                        <td className="pr-3 font-mono font-bold text-slate-700">{l.pn}{l.std_code && l.std_code !== l.pn && <div className="text-[10px] text-slate-400 font-normal">{l.std_code}</div>}</td>
+                        <td className="pr-3 text-slate-600" data-rfq-line-name={l.pn}>{l.name || l.item?.name || '—'}
+                          {l.item?.name && l.name && l.item.name.trim().toUpperCase() !== String(l.name).trim().toUpperCase() && <div className="text-[10px] text-slate-400" title="포털 품목 기준정보의 품명 — 붙여넣은 품명과 다르면 매칭이 맞는지 확인하세요">기준정보: {l.item.name}</div>}</td>
+                        <td className="pr-3">{l.rev || '—'}</td>
+                        <td className="pr-3 text-right font-mono">{n(l.qty)}</td>
+                        <td className="pr-3 whitespace-nowrap">{l.noquote ? <span className="text-rose-600 font-bold">견적 불가</span> : !l.checked_at ? <span className="text-slate-400">점검 전</span> : l.kind === 'assy' && !l.project_id && l.paste_parts ? <span className="text-violet-700 font-bold" data-rfq-paste-kind={l.pn}>📋 부품표 · 부품 {n(l.part_count)}</span> : l.kind === 'assy' ? <span className="text-emerald-700 font-bold">BOM 있음 · 부품 {n(l.part_count)}</span> : l.kind === 'item' ? <span className="text-emerald-700 font-bold">단품</span> : <span className="text-red-600 font-bold">⚠ BOM · 품목 없음</span>}
+                          {editable && r.status === '진행' && !l.quoted_at && l.checked_at && !l.project_id && (l.kind || 'none') !== 'item' && (
+                            <button type="button" onClick={() => setPasteFor({ r, l })} data-rfq-paste={l.pn} disabled={busy === r.id}
+                              title="코드 부여 전 · BOM 등록 전 — 고객사 부품표를 붙이면 그 부품으로 단가를 보고 구매자재에 단가 요청할 수 있습니다"
+                              className="block mt-0.5 text-[10.5px] font-bold text-violet-600 hover:text-violet-800 underline disabled:opacity-40">{l.paste_parts ? '📋 부품표 고치기' : '📋 부품표 붙이기'}</button>
+                          )}</td>
+                        <td className="text-amber-700" data-rfq-line-price={l.pn}>{l.kind === 'item' && !(+l.noprice_count > 0) && l.item?.price > 0 ? (
+                          <span className="text-slate-600">매입가 <b className="font-mono">{n(l.item.price)}</b>원
+                            {l.item.vendor || l.item.last
+                              ? <span className="text-slate-400"> · {[l.item.vendor, l.item.last ? `이력 ${md(l.item.last)}` : ''].filter(Boolean).join(' · ')}</span>
+                              : <span className="ml-1 px-1.5 py-[1px] rounded-full bg-amber-50 text-amber-700 text-[10.5px] font-bold" title="품목 기준정보에 매입가만 있고 구매처 · 단가 이력이 없습니다 (처음 일괄 등록한 값일 수 있음) — 맞는 단가인지 확인하세요" data-rfq-price-nobasis>근거 없음 · 확인</span>}
+                          </span>
+                        ) : +l.noprice_count > 0 ? (() => {
+                          const mc = missCodes(l), bl = nqBlockers(l)
+                          return <>
+                            {missCount(l) > 0 && <span title={mc.map(keyLabel).join(', ')}><b>{n(missCount(l))}</b> · <span className="font-mono">{mc.slice(0, 6).map(keyLabel).join(', ')}{mc.length > 6 ? ` 외 ${mc.length - 6}` : ''}</span></span>}
+                            {bl.length > 0 && <div className="text-rose-600" data-rfq-line-nqp={l.pn}>🚫 {nqParts(l).filter((x) => bl.includes(x.code)).map((x) => `${keyLabel(x.code)} ${x.reason}${x.memo ? ` — ${x.memo}` : ''}`).join(' / ')}</div>}
+                          </>
+                        })() : <span className="text-slate-300">—</span>}</td>
+                        <td className="pl-3" data-rfq-hold-cell={l.pn}>
+                          {l.quoted_at ? <span className="text-emerald-700 font-bold">✓ 발송 {md(l.quoted_at)}</span>
+                            : isBuy && editable && r.status === '진행' ? (
+                              <div className="flex items-center gap-1.5">
+                                <select value={l.hold || ''} data-rfq-hold={l.pn} disabled={busy === r.id}
+                                  onChange={async (e) => {
+                                    const v = e.target.value
+                                    const m = v ? await ask({ title: `${l.pn} — 「${v}」 보류`, desc: '이 품목은 견적 작성 대상에서 빠집니다 (나머지 품목만 먼저 견적 가능).', okText: '보류로 표시', cancelText: '그만두기', input: { label: '사유 (선택)', value: l.hold_memo || '', placeholder: '예: 제조사 단종 확인 중 · 11/5 회신 예정' } }) : { value: '' }
+                                    if (!m) return
+                                    run(r.id, () => setLineHold(r, l, v || null, m.value, meName), v ? `${l.pn} 보류 — ${v}` : `${l.pn} 보류 해제`) }}
+                                  className="px-1.5 py-1 text-[11px] border border-slate-200 rounded bg-white">
+                                  <option value="">— 진행</option>{HOLDS.map((h) => <option key={h} value={h}>{h}</option>)}
+                                </select>
+                                {l.hold_memo && <span className="text-[10.5px] text-slate-500 truncate max-w-[160px]" title={l.hold_memo}>{l.hold_memo}</span>}
+                              </div>
+                            ) : l.hold ? <span className="px-1.5 py-[1px] rounded bg-slate-100 text-slate-600 font-bold" title={[l.hold_memo, l.hold_by].filter(Boolean).join(' · ')}>보류 · {l.hold}{l.hold_memo ? ` — ${l.hold_memo}` : ''}</span> : <span className="text-slate-300">—</span>}
+                        </td>
+                        <td className="pl-3" data-rfq-nq-cell={l.pn}>
+                          {l.quoted_at ? <span className="text-slate-300">—</span>
+                            : editable && r.status === '진행' ? (
+                              <div className="flex items-center gap-1.5">
+                                <select value={l.noquote || ''} data-rfq-nq-sel={l.pn} disabled={busy === r.id}
+                                  onChange={async (e) => {
+                                    const v = e.target.value
+                                    const m = v ? await ask({ title: `${l.pn} — 견적 불가 (${v})`, desc: '이 품목은 견적에서 빠지고 영업이 고객사에 알릴 사유로 보입니다.', okText: '견적 불가로 표시', cancelText: '그만두기', danger: true, input: { label: '자세한 내용 (선택)', value: l.noquote_memo || nqSummary(l) || '' } }) : { value: '' }
+                                    if (!m) return
+                                    run(r.id, () => setLineNoquote(r, l, v || null, m.value, meName), v ? `${l.pn} 견적 불가 — ${v}` : `${l.pn} 견적 불가 해제`) }}
+                                  className={`px-1.5 py-1 text-[11px] border rounded bg-white ${l.noquote ? 'border-rose-300 text-rose-600 font-bold' : 'border-slate-200'}`}>
+                                  <option value="">— 견적 가능</option>{NOQUOTES.map((h) => <option key={h} value={h}>{h}</option>)}
+                                </select>
+                                {l.noquote_memo && <span className="text-[10.5px] text-slate-500 truncate max-w-[160px]" title={l.noquote_memo}>{l.noquote_memo}</span>}
+                              </div>
+                            ) : l.noquote ? <span className="px-1.5 py-[1px] rounded bg-rose-50 text-rose-600 font-bold" title={[l.noquote_memo, l.noquote_by].filter(Boolean).join(' · ')}>{l.noquote}{l.noquote_memo ? ` — ${l.noquote_memo}` : ''}</span> : <span className="text-slate-300">—</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </TopScroll>
+            <div className="px-1">
+              {editable && <button type="button" onClick={async () => {
+                const ok = await ask({ title: `${r.title} 접수를 지울까요?`, desc: `품목 ${ls.length}줄도 함께 지워지고 되돌릴 수 없습니다. 견적을 낼 수 없는 건이면 지우지 말고 품목 표의 「견적 불가」로 닫아 기록을 남기세요.`,
+                  items: ls.slice(0, 5).map((l) => `${l.pn}${l.name ? ` · ${l.name}` : ''} · ${n(l.qty)}개`), more: Math.max(0, ls.length - 5), okText: '접수 삭제', danger: true })
+                if (ok) run(r.id, async () => { await deleteRfq(r.id); closeDetail() }, '지웠습니다') }} className="text-[11px] text-red-500 hover:underline" data-rfq-del>이 접수 지우기</button>}
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }
