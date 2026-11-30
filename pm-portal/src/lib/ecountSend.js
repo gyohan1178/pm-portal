@@ -12,6 +12,7 @@ import { ecountSpec } from './bomProc'
 import { isEcountPoNo, ecountOrdOf } from './poNumber'
 import { ECOUNT_WH } from './ecountPurchaseInput'
 import { PROC_CATS, catOf } from './utils'
+import { ecountCodeOf, isOnlineVendor, onlineMemo } from './ecountOnline'
 
 const s = (v) => (v == null ? '' : String(v).trim())
 // 이카운트가 받는 글자만 (한글 · 영문 · 숫자 · 띄어쓰기 · 흔한 기호)
@@ -32,7 +33,7 @@ const uniqItems = (list) => [...new Map(list.filter((x) => x.PROD_CD).map((x) =>
  *   이미 이카운트 번호가 있는 줄은 빼고(두 번 보내지 않게) 알려 준다.
  * 돌려줌: { slips:[{ seq, refs, bulk, label }], skipped:[{ id, why }], issues:[문구] }
  */
-export function buildPoSlips(items, vendors, staffCode, revOf = {}) {
+export function buildPoSlips(items, vendors, staffCode, revOf = {}, custName = '') {
   const vendorMap = Object.fromEntries((vendors || []).map((v) => [v.id, v]))
   const skipped = [], issues = []
   const todo = []
@@ -44,7 +45,7 @@ export function buildPoSlips(items, vendors, staffCode, revOf = {}) {
   const groups = new Map()
   for (const po of todo) {
     const v = po.vendor_id ? vendorMap[po.vendor_id] : null
-    const key = `${v?.ecount_code || v?.name || ''}|${ymd(po.order_date)}|${ymd(po.promise_date)}`
+    const key = `${isOnlineVendor(v) ? v.name : v?.ecount_code || v?.name || ''}|${ymd(po.order_date)}|${ymd(po.promise_date)}`
     if (!groups.has(key)) groups.set(key, { v, date: ymd(po.order_date) || ymd(new Date().toISOString()), due: ymd(po.promise_date), lines: [] })
     groups.get(key).lines.push(po)
   }
@@ -52,20 +53,21 @@ export function buildPoSlips(items, vendors, staffCode, revOf = {}) {
     .map((g, i) => {
       const seq = String(i + 1)
       if (!g.v) issues.push(`${g.date} 업체 없는 발주 ${g.lines.length}줄 — 이카운트에서 거래처를 못 찾아 실패할 수 있음`)
-      else if (!g.v.ecount_code) issues.push(`${g.v.name} — 이카운트 거래처코드 없음 → 이름으로 보냄 (이카운트에 같은 이름이 없으면 실패)`)
+      else if (!ecountCodeOf(g.v)) issues.push(`${g.v.name} — 이카운트 거래처코드 없음 → 이카운트가 거절함 (협력사 화면에서 이카운트코드를 먼저 넣어 주세요)`)
+      const code = ecountCodeOf(g.v), memo = ecountText(onlineMemo(g.v, custName))
       if (!g.due) issues.push(`${g.v?.name || '업체 없음'} ${g.date} — 납기 없음`)
       const bulk = g.lines.map((po) => {
         const qty = Number(po.qty_ordered) || 0, price = Number(po.unit_price) || 0
         const supply = Math.round(qty * price), vat = Math.round(supply * 0.1)
         return {
-          UPLOAD_SER_NO: seq, IO_DATE: g.date, TIME_DATE: g.due, CUST: s(g.v?.ecount_code), CUST_DES: g.v?.ecount_code ? '' : s(g.v?.name),
-          EMP_CD: staffCode, WH_CD: ECOUNT_WH, PJT_CD: '00012',
+          UPLOAD_SER_NO: seq, IO_DATE: g.date, TIME_DATE: g.due, CUST: code, CUST_DES: code ? '' : s(g.v?.name),
+          EMP_CD: staffCode, WH_CD: ECOUNT_WH, PJT_CD: '00012', ...(memo ? { U_MEMO2: memo } : {}),
           PROD_CD: s(po.items?.std_code), PROD_DES: ecountText(po.items?.name, 100), SIZE_DES: ecountText(ecountSpec(po, po.item_rev || revOf[po.id] || ''), 100),
           QTY: String(qty), PRICE: String(price), SUPPLY_AMT: String(supply), VAT_AMT: String(vat), REMARKS: ecountText(po.memo),
         }
       })
       const items = uniqItems(g.lines.map((po) => itemMeta(po.items, ecountSpec(po, po.item_rev || revOf[po.id] || ''))))
-      return { seq, refs: g.lines.map((po) => po.id), bulk, items, label: `${g.v?.name || '업체 없음'} · 발주 ${g.date} · 납기 ${g.due || '-'} · ${g.lines.length}줄` }
+      return { seq, refs: g.lines.map((po) => po.id), bulk, items, label: `${g.v?.name || '업체 없음'} · 발주 ${g.date} · 납기 ${g.due || '-'} · ${g.lines.length}줄${memo ? ` · 인터넷구매(${code}) · 비고 「${memo}」` : ''}` }
     })
   return { slips, skipped, issues }
 }

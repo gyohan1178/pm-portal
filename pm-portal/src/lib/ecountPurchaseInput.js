@@ -10,6 +10,7 @@ export const ECOUNT_WH = '00009'
 export const ecountProject = (custCode) => (/^ax$/i.test(String(custCode || '').trim()) ? '00012' : '00005')
 
 import { mpnRev, isProcItem } from './bomProc'
+import { ecountCodeOf } from './ecountOnline'
 
 const s = (v) => (v == null ? '' : String(v).trim())
 const clip = (v, n) => { const t = s(v); return t.length > n ? t.slice(0, n) : t }
@@ -36,13 +37,13 @@ export function buildPurchase(rows, { custCodeOf = () => '', staff = '' } = {}) 
     const date = s(r.movement_date)
     const vkey = po?.vendor_id || (v?.name ? 'n:' + v.name : '')
     const key = `${date}|${vkey}|${project}`
-    if (!groups.has(key)) groups.set(key, { date, vendorName: s(v?.name), vendorCode: s(v?.ecount_code), project, custCode, lines: [] })
+    if (!groups.has(key)) groups.set(key, { date, vendorName: s(v?.name), vendorCode: ecountCodeOf(v), project, custCode, lines: [] })
     const qty = Number(r.qty) || 0, price = Number(r.unit_price) || 0
     const supply = Math.round(qty * price), vat = Math.round(supply * 0.1)
     groups.get(key).lines.push({ r, code: s(r.items?.std_code), name: clip(r.items?.name, 100), spec: purchaseSpec(r), qty, price, supply, vat, po: s(po?.po_number) })
     const tag = `${date} · ${s(r.items?.std_code) || '-'}`
     if (!r.po_id) issues.push({ id: r.id, kind: 'nopo', msg: `${tag} — 발주외 입고라 구매처가 없음 → 거래처 칸 비움 (이카운트에서 고르기)` })
-    else if (!s(v?.ecount_code)) issues.push({ id: r.id, kind: 'nocode', msg: `${tag} — ${s(v?.name) || '구매처'} 이카운트 거래처코드 없음 → 거래처명만 넣음 (이카운트가 이름으로 찾음)` })
+    else if (!ecountCodeOf(v)) issues.push({ id: r.id, kind: 'nocode', msg: `${tag} — ${s(v?.name) || '구매처'} 이카운트 거래처코드 없음 → 거래처명만 넣음 (이카운트가 이름으로 찾음)` })
     if (!price) issues.push({ id: r.id, kind: 'noprice', msg: `${tag} — 단가 0 → 공급가 0 으로 들어감` })
     if (!s(r.items?.std_code)) issues.push({ id: r.id, kind: 'noitem', msg: `${date} · ${s(r.items?.name) || '품목'} — 기준코드 없음 → 품목명만 넣음` })
     const fx = s(po?.fx_currency).toUpperCase()

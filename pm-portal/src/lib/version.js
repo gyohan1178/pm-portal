@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.256.0'
+export const APP_VERSION = 'v4.257.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,16 @@ export const APP_VERSION = 'v4.256.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.257.0',
+    date: '2026-11-30',
+    changes: [
+      '⚡ 이카운트 — MCMASTERCARR · ONLINECOMPONENT 는 「인터넷구매」(12395)로, 비고에 「구매처 / 법인카드 / 고객사」 (발주서 · 엑셀 · 구매입력은 거래처코드만)',
+      '📨 AXCELIS PO 엑셀 — 3rd party(동신 · 동원파츠)가 Received 에서 납품 완료면 수주대장 「기타」 업체 줄 · 생산관리도 자동으로 납품 처리',
+      '🚚 AXCELIS PO 엑셀 — Current Data AG열 「발송 완료」 하네스 줄은 HARN ASSY 배송중으로 자동 표시 (사람이 취소한 줄은 그대로)',
+      '🚀 수주대장 · 생산관리 빠르게 — 메뉴 숫자는 화면이 뜬 다음에 · 같은 계산을 두 번 하던 것 한 번으로 · 목록을 처음부터 같이 받기',
+    ],
+  },
   {
     version: 'v4.256.0',
     date: '2026-11-30',

@@ -78,6 +78,8 @@ export function parseAxPoWorkbook(XLSX, wb, from = `${new Date().getFullYear()}-
   const st = { cur: cur.length, rcv: 0, rcvDone: 0, rcvCancel: 0, rcvOther: 0, rcvOld: 0, rcvDup: 0, rcvSheet: !!rcvName }
   const seen = new Set()
   const rcv = []
+  // 납품 완료 수량 — PO|라인|분할|품번 → { qty, date } · 날짜로 거르지 않는다 (납기 없는 「선발주」 · 작년 납기도) — 3rd party 납품에 씀 (v4.257.0)
+  const rcvDone = new Map()
   for (const r of rowsOf(rcvName)) {
     const pn = n0(pick(r, ['item', '품번']))
     const po = s(pick(r, ['order number', 'ordernumber', 'po']))
@@ -90,16 +92,21 @@ export function parseAxPoWorkbook(XLSX, wb, from = `${new Date().getFullYear()}-
       order_date: dnorm(pick(r, ['dateplaced', 'orderdate', 'order date', '발주일'])),
     }
     const k = keyOf(row)
+    const stRaw = pickExact(r, ['현황'])
+    const state = stRaw === undefined ? 'done' : rcvStateOf(stRaw)   // 현황 칸이 없는 옛 양식은 Received = 납품
+    if (state === 'done') {
+      const dk = `${k}|${pn}`, d = rcvDone.get(dk) || { qty: 0, date: null }
+      d.qty += row.qty; if (row.promise_date && (!d.date || row.promise_date > d.date)) d.date = row.promise_date
+      rcvDone.set(dk, d)
+    }
     if (curKeys.has(k)) continue                       // 진행 중 시트에 있는 줄은 그쪽이 우선
     if (!row.promise_date || row.promise_date < from) { st.rcvOld++; continue }
     if (seen.has(k)) { st.rcvDup++; continue }
     seen.add(k)
-    const stRaw = pickExact(r, ['현황'])
-    const state = stRaw === undefined ? 'done' : rcvStateOf(stRaw)   // 현황 칸이 없는 옛 양식은 Received = 납품
     row.stText = s(stRaw)
     row.status = state === 'done' ? '완료' : state === 'cancel' ? '취소' : '진행중'
     st.rcv++; if (state === 'done') st.rcvDone++; else if (state === 'cancel') st.rcvCancel++; else st.rcvOther++
     rcv.push(row)
   }
-  return { rows: [...cur, ...rcv], stats: st, sheets: { cur: curName, rcv: rcvName || null } }
+  return { rows: [...cur, ...rcv], rcvDone, stats: st, sheets: { cur: curName, rcv: rcvName || null } }
 }

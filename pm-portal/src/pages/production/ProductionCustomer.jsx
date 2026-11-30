@@ -20,11 +20,8 @@ const STATUS_COLOR = {
 }
 
 async function fetchByCustomer(code) {
-  // 1000행씩 차례로 기다리던 것을 건수를 먼저 세고 동시에 받는다 (AX 는 수천 행)
-  const { count, error: cErr } = await supabase.from('production')
-    .select('id', { count: 'exact', head: true }).eq('customer_code', code)
-  if (cErr) throw cErr
-  const pages = Math.max(1, Math.ceil((count || 0) / 1000))
+  // v4.257.0 — 건수를 먼저 세지 않고 1쪽부터 받는다 (AX 650줄 — 세는 요청만큼 늦었다). 1쪽이 꽉 차면 아래에서 이어 받는다
+  const pages = 1
   const parts = await Promise.all(Array.from({ length: pages }, (_, i) => supabase.from('production')
     .select('*').eq('customer_code', code)
     .order('req_date', { ascending: true }).order('id')
@@ -49,13 +46,14 @@ async function fetchByCustomer(code) {
   const poMap = {}
   const chunks = []
   for (let i = 0; i < poIds.length; i += 200) chunks.push(poIds.slice(i, i + 200))
+  // PO 번호 · Plan Exc 는 서로 기다릴 필요가 없다 (v4.257.0)
+  const planP = (async () => { const plan = await fetchPlanByPo(supabase, poIds); return [plan, await fetchPlanChanges(supabase, Object.keys(plan))] })()
+  planP.catch(() => {})   // 아래에서 기다릴 때 오류를 올린다
   const poParts = await Promise.all(chunks.map(ids => supabase.from('purchase_orders')
     .select('id,po_number').in('id', ids)
     .then(({ data, error }) => { if (error) throw error; return data || [] })))   // 실패를 「PO 없음」으로 보이지 않게 (2026-10-08)
   poParts.flat().forEach(p => { poMap[p.id] = p.po_number })
   // HOT 등 Plan Exc — 붙은 PO 만 이력까지 받는다 (v4.59.0). _ 로 시작해 저장할 때 빠진다 (stripDerived)
-  const plan = await fetchPlanByPo(supabase, poIds)
-  const planChg = await fetchPlanChanges(supabase, Object.keys(plan))
   // 수주대장(직접 등록 · PDF)으로 미리 만든 호기 — 아직 PO 엑셀 PO 가 없어 po_id 가 비어 있다 (v4.155.0)
   //   pm_prod_order_link 의 PO 번호를 대신 보여 준다. 표가 없으면(SQL 전) 그냥 넘어간다
   const ordPo = {}
@@ -87,6 +85,7 @@ async function fetchByCustomer(code) {
     }
     lns.forEach(l => { if (oPo[l.order_id]) lnPo[l.id] = oPo[l.order_id] })
   }
+  const [plan, planChg] = await planP
   return all.map(r => ({ ...r, po_number: (r.po_id ? (poMap[r.po_id] || null) : null) || lnPo[r.order_line_id] || ordPo[r.id] || null,
     ...((lnPo[r.order_line_id] || ordPo[r.id]) && !(r.po_id && poMap[r.po_id]) ? { _po_src: 'order' } : {}),
 

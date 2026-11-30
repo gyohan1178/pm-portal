@@ -489,7 +489,8 @@ async function axRowsOfFile(fileRows) {
 }
 
 // fileRows: parseAxPoWorkbook(...).rows
-export async function axSyncPreview(fileRows) {
+// rcvDone: parseAxPoWorkbook(...).rcvDone — Received 납품 완료 수량 (없으면 3rd party 납품은 맞추지 않음)
+export async function axSyncPreview(fileRows, rcvDone = null) {
   if (!fileRows?.length) throw new Error('PO 엑셀에서 읽은 줄이 없습니다')
   const rows = await axRowsOfFile(fileRows)
   const brevReady = await brevColReady()   // BREV 칸(SQL 전이면 없음) — 없으면 BREV 는 건너뛴다
@@ -497,8 +498,10 @@ export async function axSyncPreview(fileRows) {
   // 3rd party (동신 · 동원파츠 …) PO 는 수주대장에서 「기타」 업체 — AXCELIS 로 다시 들이지 않는다 (v4.111.0)
   //   ① 기타로 등록된 PO 번호 ② 고객사 PO 의 3rd party 줄 PO 번호 — 이 엑셀에 섞여 있어도 건너뛴다
   const skipNos = new Set()
+  let etcHeads = []
   try {
-    const etc = await fetchAll(() => supabase.from('pm_order').select('id,po_no').eq('customer_code', 'ETC').order('id'))
+    const etc = await fetchAll(() => supabase.from('pm_order').select('id,po_no,cancelled,planned').eq('customer_code', 'ETC').order('id'))
+    etcHeads = etc
     etc.forEach((o) => skipNos.add(o.po_no))
     const tp = await fetchAll(() => supabase.from('purchase_orders').select('id,po_number').eq('order_type', 'customer_po').not('third_party', 'is', null).order('id'))
     tp.forEach((r) => r.po_number && skipNos.add(r.po_number))
@@ -561,6 +564,37 @@ export async function axSyncPreview(fileRows) {
     }
   }
   newPos.sort((a, b) => a.po_no.localeCompare(b.po_no))
+  // 3rd party (동신 · 동원파츠 …) — 납품되면 엑셀에서 「3rd party」 시트 → Received 로 옮겨진다.
+  //   수주대장 「기타」 업체 줄도 같이 납품 처리 (v4.257.0 — 예전엔 건너뛰기만 해서 고객사 PO 만 완료되고 수주대장 · 생산관리는 납품 대기로 남았다)
+  //   납품만 맞춘다 — 납기 · 수량 · 단가는 건드리지 않는다. PO · 라인 · 분할 · 품번이 다 같을 때만
+  const tpPos = new Set(); let tpDelivered = 0
+  if (rcvDone?.size) {
+    const noCnt = new Map()
+    const rcvPos = new Set([...rcvDone.keys()].map((k) => k.slice(0, k.indexOf('|'))))
+    etcHeads.forEach((o) => noCnt.set(o.po_no, (noCnt.get(o.po_no) || 0) + 1))
+    const targets = etcHeads.filter((o) => !o.cancelled && !o.planned && noCnt.get(o.po_no) === 1 && !headByNo.has(o.po_no) && rcvPos.has(o.po_no))
+    const today = kstYmd(new Date())
+    const pnOf = (v) => String(v || '').trim().toUpperCase().replace(/^AX-/, '')
+    for (let i = 0; i < targets.length; i += 200) {
+      const part = targets.slice(i, i + 200)
+      const ls = await fetchAll(() => supabase.from('pm_order_line').select('id,order_id,line_no,del_line,raw_pn,qty,delivered_qty,cancelled,items(std_code)').in('order_id', part.map((o) => o.id)).order('id'))
+      for (const o of part) {
+        for (const m of ls) {
+          if (m.order_id !== o.id || m.cancelled) continue
+          const key = `${m.line_no}/${m.del_line}`
+          let r = null
+          for (const pn of new Set([pnOf(m.items?.std_code), pnOf(m.raw_pn)])) r = r || (pn && rcvDone.get(`${o.po_no}|${m.line_no}|${m.del_line}|${pn}`)) || null
+          if (!r) continue
+          const q = +m.qty || 0, was = +m.delivered_qty || 0, now = Math.min(q, r.qty)
+          if (!(now > was)) continue
+          const day = kstYmd(r.date) || today
+          upd.push({ tp: true, id: m.id, order_id: o.id, po_no: o.po_no, key, patch: { delivered_qty: now, delivered_at: day > today ? today : day } })
+          hist.push({ po_no: o.po_no, order_id: o.id, line_key: key, field: 'delivered', before_val: String(was), after_val: String(now) })
+          tpPos.add(o.po_no); tpDelivered++
+        }
+      }
+    }
+  }
   // PO 엑셀 어디에도(진행 중 · 올해 Received) 없는 수주대장 진행 중 줄 — 바꾸지 않고 알려만 준다
   const fileKeys = new Set(rows.map((r) => `${r.po_number}|${keyOfPo(r)}`))
   const noByHead = new Map(heads.map((h) => [h.id, h.po_no]))
@@ -568,7 +602,7 @@ export async function axSyncPreview(fileRows) {
     .map((l) => ({ po_no: noByHead.get(l.order_id), key: `${l.line_no}/${l.del_line}`, due: l.due_date }))
   const cnt = (f) => hist.filter((x) => x.field === f).length
   return {
-    newPos, upd, add, headFill, hist, missing, brevReady,
+    newPos, upd, add, headFill, hist, missing, brevReady, tpPos: [...tpPos],
     summary: {
       newPos: newPos.length, newLines: newPos.reduce((a, p) => a + p.lines.length, 0),
       newLive: newPos.filter((p) => p.live).length, newDone: newPos.filter((p) => !p.live).length,
@@ -576,7 +610,7 @@ export async function axSyncPreview(fileRows) {
       missing: missing.length,
       changedPos: new Set([...upd, ...add].map((u) => u.order_id)).size, orderDate: headFill.length,
       due: cnt('due_date'), qty: cnt('qty'), rev: cnt('rev'), brev: cnt('brev'), price: cnt('unit_price'),
-      delivered: cnt('delivered'), cancelled: cnt('line_del'), added: add.length, resets, skippedTp,
+      delivered: cnt('delivered'), cancelled: cnt('line_del'), added: add.length, resets, skippedTp, tpDelivered,
     },
   }
 }
@@ -659,7 +693,9 @@ const LINE_LIST_COLS_OLD = LINE_LIST_COLS.replace(',odd_ok,odd_ok_name,odd_ok_at
 // 지난 줄은 특이사항 · PO 단계 계산에 쓰는 칸만 (수주대장_빠르게_반영_261026.sql 의 pm_order_line_hist_v)
 const HIST_COLS = 'id,order_id,line_no,del_line,item_id,raw_pn,rev,qty,unit_price,due_date,delivered_qty,cancelled,reply'
 const sortLines = (ls) => ls.sort((a, b) => (+a.line_no - +b.line_no) || (+a.del_line - +b.del_line) || String(a.line_no).localeCompare(String(b.line_no)))
-const fetchHeads = () => fetchAll(() => supabase.from('pm_order').select('*').order('registered_at', { ascending: false }).order('id'))
+// v4.257.0 — 2쪽을 처음부터 같이 받는다 (1쪽이 차야 다음 쪽을 부르던 왕복을 줄임) · 차례는 받은 뒤에 (등록 늦은 순 → id)
+const fetchHeads = () => fetchParallel('pm_order', '*', { first: 2 })
+  .then((r) => r.sort((a, b) => (a.registered_at < b.registered_at ? 1 : a.registered_at > b.registered_at ? -1 : a.id < b.id ? -1 : 1)))
 function assemble(heads, lines, extra = {}) {
   const by = new Map(heads.map((h) => [h.id, { ...h, ...extra, lines: [] }]))
   lines.forEach((l) => by.get(l.order_id)?.lines.push(l))
@@ -685,11 +721,12 @@ export async function fetchOrdersFast() {
   await autoDeliverLegacy()      // 이관분 납기 지난 줄 — 하루 한 번 (v4.108.0)
   // PO 머리 · 진행 중 줄 · 지난 줄을 「동시에」 받는다 (차례로 받으면 왕복이 쌓여 느림). 품목 코드 · 품명은 진행 중 줄 보기에 같이 들어 있다
   const ITEM_IN_VIEW = ',item_std_code,item_name,item_js_code'
-  const liveP = fetchParallel('pm_order_line_live_v', LINE_LIST_COLS + ITEM_IN_VIEW).catch((e) => {
+  //   v4.257.0 — 처음 2쪽씩 같이 (진행 중 1,700줄 · 지난 줄 1,100줄). 지난 줄 보기는 한 번 부를 때마다 전체를 다시 계산해 부르는 횟수가 곧 시간이다
+  const liveP = fetchParallel('pm_order_line_live_v', LINE_LIST_COLS + ITEM_IN_VIEW, { first: 2 }).catch((e) => {
     if (!/odd_ok|brev/.test(e.message || '')) throw e
-    return fetchParallel('pm_order_line_live_v', LINE_LIST_COLS_OLD + ITEM_IN_VIEW)
+    return fetchParallel('pm_order_line_live_v', LINE_LIST_COLS_OLD + ITEM_IN_VIEW, { first: 2 })
   })
-  const histP = fetchAll(() => supabase.from('pm_order_line_hist_v').select(HIST_COLS).order('id'))
+  const histP = fetchParallel('pm_order_line_hist_v', HIST_COLS, { first: 2 })
   const [heads, live, hist] = await Promise.all([fetchHeads(), liveP, histP])
   live.forEach((l) => {
     l.items = l.item_id && (l.item_std_code != null || l.item_name != null) ? { id: l.item_id, std_code: l.item_std_code, name: l.item_name, js_code: l.item_js_code } : null

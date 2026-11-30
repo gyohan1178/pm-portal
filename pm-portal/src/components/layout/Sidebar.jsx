@@ -4,7 +4,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { APP_VERSION, CHANGELOG } from '../../lib/version'
 import { loadChangelogOld } from '../../lib/loadChangelogOld'
 import { primaryCsCode } from '../../lib/customers'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { alertCountFor } from '../../lib/todoView'
 import { todayISO } from '../../lib/utils'
@@ -20,9 +20,23 @@ import BrandMark from '../BrandMark'
 
 // 업무 흐름 — 내 부서에 마지막으로 본 뒤 새로 늘어난 일 (사이드바 숫자 · 탭 제목 「(3) …」) · v4.97.0
 //   업무 흐름 화면과 같은 건수(flowCounts)를 쓰고, 「봤음」 기준은 그 화면이 저장한 것을 읽는다
+// 메뉴 숫자는 화면이 먼저 뜬 다음에 (v4.257.0) — 포털을 열자마자 목록 요청과 한꺼번에 몰려 서버가 10~20초씩 줄을 섰다
+const MENU_DELAY = 4000
+let menuReadyAt = 0
+function useMenuReady() {
+  const [ok, setOk] = useState(() => !!menuReadyAt)
+  useEffect(() => {
+    if (ok) return
+    const t = setTimeout(() => { menuReadyAt = Date.now(); setOk(true) }, MENU_DELAY)
+    return () => clearTimeout(t)
+  }, [ok])
+  return ok
+}
+
 function useFlowFresh(profile, on) {
+  const menuReady = useMenuReady()
   const dept = on ? visibleDepts(profile)[0] : null
-  const { data: c0 = null } = useQuery({ ...flowCountsQuery, enabled: !!profile && !!dept })
+  const { data: c0 = null } = useQuery({ ...flowCountsQuery, enabled: menuReady && !!profile && !!dept })
   const { data: dc = null } = useQuery({ ...docCountsQuery, enabled: !!profile && !!dept })
   const c = c0 ? { ...c0, doc: dc } : null
   const [, setTick] = useState(0)
@@ -171,9 +185,12 @@ function usePendingSignups(on) {
 }
 
 function useAlertCounts(buy = false) {
+  const qc = useQueryClient()
+  const menuReady = useMenuReady()
   const { data } = useQuery({
     // buy = 구매자재 — 수주대장 · 구매발주 숫자는 구매자재 메뉴에만 보이므로 그때만 센다 (v4.104.0)
     queryKey: ['menuAlerts', buy],
+    enabled: menuReady,
     staleTime: 5 * 60 * 1000,
     refetchInterval: 10 * 60 * 1000,
     refetchIntervalInBackground: false,
@@ -196,7 +213,11 @@ function useAlertCounts(buy = false) {
         const { data: mine, error } = await supabase.rpc('pm_request_notice_count')
         if (!error) add('/material-request', mine)
       })())
-      if (buy) tasks.push((async () => { out['/orders'] = await countUnconfirmedOrders() })())   // 진행 중 줄 보기(SQL) 전이면 실패 → 숫자 없음
+      // v4.257.0 — 업무 흐름 숫자(pm_order_confirm_summary)와 같은 계산이라 그 결과를 같이 쓴다 (예전엔 같은 무거운 계산을 두 번 했다)
+      if (buy) tasks.push((async () => {
+        const f = await qc.fetchQuery({ ...flowCountsQuery, staleTime: 0 }).catch(() => null)
+        out['/orders'] = f?.ord_by_po ? Number(f.ord_unconfirmed) || 0 : await countUnconfirmedOrders()
+      })())   // 진행 중 줄 보기(SQL) 전이면 실패 → 숫자 없음
       if (buy) tasks.push((async () => {
         // 구매발주 납기 지연 (v4.104.0) — 받을 날이 지났는데 남은 수량이 있는 진행 중 구매발주 줄 (고객사 전체)
         //   받을 날 = 협력사 변경 납기가 있으면 그 날, 없으면 요청 납기 (v4.108.0)
