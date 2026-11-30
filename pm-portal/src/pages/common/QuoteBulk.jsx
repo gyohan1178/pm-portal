@@ -4,7 +4,7 @@ import VendorPicker from '../../components/VendorPicker'
 import ItemPicker from '../../components/ItemPicker'
 import { toast, toastError, toastSuccess } from '../../lib/toast'
 import { todayISO } from '../../lib/utils'
-import { parsePaste, matchItems, saveQuotes, bigJump, ltWeeksOf } from '../../lib/quoteBulk'
+import { parsePaste, matchItems, saveQuotes, bigJump, ltToSave } from '../../lib/quoteBulk'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
 import Spin from '../../components/ux/Spin'
 
@@ -21,7 +21,8 @@ export default function QuoteBulk() {
   const [validUntil, setValidUntil] = useState('')
   const [memo, setMemo] = useState('')
   const [defLead, setDefLead] = useState('')
-  const [applyLt, setApplyLt] = useState(false)
+  const [fillLt, setFillLt] = useState(true)      // 품목 LT 가 빈 것은 납기로 채움 (v4.253.7)
+  const [applyLt, setApplyLt] = useState(false)   // 이미 있는 LT 도 덮어씀
   const [text, setText] = useState('')
   const [rows, setRows] = useState([])        // [{ line, raw, key, price, lead, moq, cands:[], item, on, upd }]
   const [busy, setBusy] = useState(false)
@@ -56,6 +57,8 @@ export default function QuoteBulk() {
   const sel = rows.filter((r) => r.on && r.item && r.price > 0)
   const updN = sel.filter((r) => r.upd).length
   const leadOf = (r) => r.lead || defLead
+  const ltOf = (r) => ltToSave(leadOf(r), r.item?.lt_weeks, { fill: fillLt, overwrite: applyLt })
+  const ltN = sel.filter((r) => ltOf(r) > 0).length
 
   async function save() {
     if (!vendorId) { setTried(true); setTimeout(() => document.querySelector('[data-field-error="vendor"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 30); return }
@@ -71,7 +74,7 @@ export default function QuoteBulk() {
     try {
       const r = await saveQuotes(sel.map((x) => ({
         item_id: x.item.id, unit_price: x.price, lead_time: leadOf(x) || null, moq: x.moq,
-        updatePrice: x.upd, ltWeeks: applyLt ? ltWeeksOf(leadOf(x)) : null,
+        updatePrice: x.upd, ltWeeks: ltOf(x), ltOnlyEmpty: !applyLt,
       })), { vendorId, quoteDate, validUntil, memo })
       setDone(r)
       toastSuccess(`견적 ${r.saved}건 저장 · 매입가 ${r.priced}건 갱신${r.lt ? ` · LT ${r.lt}건` : ''}${r.moq ? ` · MOQ ${r.moq}건` : ''}`)
@@ -192,7 +195,9 @@ export default function QuoteBulk() {
           </div>
           <p className="text-[11px] text-slate-400">· 제조사품번은 띄어쓰기 · 하이픈을 무시하고 맞춥니다 (QO1155237 = QO115-5237). 품번은 AX- 를 빼고 넣어도 됩니다. 같은 제조사품번이 여러 품목이면 하나를 고르세요.<br />· 지금 매입가보다 3배 이상 오르거나 5분의 1 아래로 내려가면 「매입가 갱신」을 기본으로 끕니다 (견적 이력은 남음).</p>
           <div className="flex items-center justify-end gap-3 flex-wrap">
-            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600"><input type="checkbox" data-bulk-lt checked={applyLt} onChange={(e) => setApplyLt(e.target.checked)} /> 품목 LT(주)도 납기로 반영 <span className="font-normal text-slate-400">(2~3주 → 3주)</span></label>
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600"><input type="checkbox" data-bulk-ltfill checked={fillLt} onChange={(e) => setFillLt(e.target.checked)} /> 품목 LT 가 없으면 납기로 채우기 <span className="font-normal text-slate-400">(2~3주 → 3주 · 날짜처럼 애매한 납기는 제외)</span></label>
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600"><input type="checkbox" data-bulk-lt checked={applyLt} onChange={(e) => setApplyLt(e.target.checked)} /> 있는 LT 도 덮어쓰기</label>
+            <span className="text-xs text-slate-400" data-bulk-ltn>LT {ltN}건 반영</span>
             <button data-bulk-save type="button" onClick={save} disabled={busy || !sel.length || !vendorId}
               className="px-4 py-2 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
               {busy ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : `💾 견적 ${sel.length}건 저장 · 매입가 ${updN}건 갱신`}

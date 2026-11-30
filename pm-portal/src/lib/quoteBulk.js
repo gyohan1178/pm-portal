@@ -45,6 +45,24 @@ export function ltWeeksOf(s) {
   return Math.ceil(n)   // 주 · weeks · 숫자만
 }
 
+// 품목 LT 로 자동 반영해도 되는 「분명한」 납기만 주로 (v4.253.7) — 아니면 null
+//   8주 · 2~3주 · 2-3W · 10일 · 2개월 · 12(숫자만, 26 까지 = 주). 날짜 · 재고 수량 · 설명이 섞인 글은 자동으로 안 넣는다
+const CLEAR_LEAD = /^약?(\d+(?:\.\d+)?)(?:([~-])(\d+(?:\.\d+)?))?(주일?|w|wks?|weeks?|일|days?|개월|months?)?(?:이내)?$/i
+export function autoLtOf(s) {
+  const m = String(s ?? '').replace(/\s/g, '').match(CLEAR_LEAD)
+  if (!m) return null
+  const n = Math.max(Number(m[1]), Number(m[3] || 0)), u = (m[4] || '').toLowerCase()
+  if (!u && (m[2] === '-' || n > 26 || /\./.test(m[1]))) return null      // 12-15 · 12.15(날짜) · 30(일수) 일 수 있음
+  const w = /^(개월|month)/.test(u) ? Math.ceil(n * 4) : /^(일|day)/.test(u) ? Math.ceil(n / 7) : Math.ceil(n)
+  return w >= 1 && w <= 52 ? w : null
+}
+
+// 여러 품목 — 이 줄의 품목 LT 로 저장할 값. 이미 있거나 모르면(undefined) 덮어쓰기를 골랐을 때만
+export function ltToSave(lead, nowLt, { fill = true, overwrite = false } = {}) {
+  const has = nowLt === undefined || Number(nowLt) > 0
+  return (has ? overwrite : fill) ? autoLtOf(lead) : null
+}
+
 // 매입가 갱신을 기본으로 끌 만큼 차이가 큰가 — 3배 이상 오르거나 5분의 1 아래로 (단가 오타 · 단위 차이 의심)
 export function bigJump(now, next) {
   const a = Number(now), b = Number(next)
@@ -86,7 +104,7 @@ export async function matchItems(rows) {
 
 // 견적 저장 — quotes 에 넣고, 고른 품목은 최근 매입가(· LT) 갱신
 //   MOQ 를 적었으면 품목 마스터 MOQ 도 갱신 (v4.213.0) — 매출견적서는 items.moq 를 읽는다
-//   lines: [{ item_id, unit_price, lead_time, moq, updatePrice, ltWeeks }]
+//   lines: [{ item_id, unit_price, lead_time, moq, updatePrice, ltWeeks, ltOnlyEmpty }]  ltOnlyEmpty = 품목 LT 가 비었을 때만
 //   납기 · MOQ 칸이 아직 없으면(SQL 전) 메모에 붙여 저장한다
 export async function saveQuotes(lines, { vendorId, quoteDate, validUntil, memo }) {
   const list = (lines || []).filter((l) => l.item_id && Number(l.unit_price) > 0)
@@ -111,7 +129,7 @@ export async function saveQuotes(lines, { vendorId, quoteDate, validUntil, memo 
   for (const l of list) {
     const patch = {}
     if (l.updatePrice) patch.purchase_price = Number(l.unit_price)
-    if (Number(l.ltWeeks) > 0) patch.lt_weeks = Number(l.ltWeeks)
+    if (Number(l.ltWeeks) > 0 && !l.ltOnlyEmpty) patch.lt_weeks = Number(l.ltWeeks)
     if (Number(l.moq) > 0) patch.moq = Number(l.moq)
     if (!Object.keys(patch).length) continue
     const { error: e2 } = await supabase.from('items').update(patch).eq('id', l.item_id)
@@ -119,6 +137,14 @@ export async function saveQuotes(lines, { vendorId, quoteDate, validUntil, memo 
     if (patch.purchase_price != null) priced++
     if (patch.lt_weeks != null) lt++
     if (patch.moq != null) moqN++
+  }
+  // 자동 채움 — 저장하는 순간 DB 의 LT 가 비어 있을 때만 (화면 값이 낡았어도 안 덮음). 같은 품목이 여러 줄이면 긴 쪽
+  const fill = new Map()
+  for (const l of list) if (l.ltOnlyEmpty && Number(l.ltWeeks) > 0) fill.set(l.item_id, Math.max(fill.get(l.item_id) || 0, Number(l.ltWeeks)))
+  for (const [id, wk] of fill) {
+    const { data: hit, error: e3 } = await supabase.from('items').update({ lt_weeks: wk }).eq('id', id).or('lt_weeks.is.null,lt_weeks.eq.0').select('id')
+    if (e3) throw e3
+    if (hit?.length) lt++
   }
   return { saved: list.length, priced, lt, moq: moqN, fallback }
 }

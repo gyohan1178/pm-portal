@@ -687,7 +687,20 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
     if (!stdCode) return
     const { error } = await supabase.from('items').update(patchObj).eq('std_code', stdCode)
     if (error) toastError('L/T·MOQ 저장 실패: ' + error.message)
+    return !error
   }
+
+  // 칸에 들어갈 때 값과 달라졌을 때만 저장 — 눌렀다 나오기만 해도 화면의 옛 값이 마스터를 덮던 것 (v4.253.7)
+  const masterBlur = (stdCode, col) => ({
+    onFocus: (e) => { e.currentTarget.dataset.was = e.currentTarget.value },
+    onBlur: async (e) => {
+      const el = e.currentTarget, v = el.value
+      if (v === el.dataset.was && !el.dataset.retry) return
+      delete el.dataset.retry
+      const ok = await saveItemField(stdCode, { [col]: v === '' ? null : Number(v) })
+      if (ok === false) el.dataset.retry = '1'   // 저장 실패 — 다음에 나올 때 다시 보냄
+    },
+  })
 
   // 세부견적 — 견적 단가를 부품별 판매가로 푼 것 (lib/quoteDetail)
   const details = useMemo(() => (isSales && detailOn ? buildDetails(lines, { currency, sellRate, mcfg }) : []),
@@ -1545,16 +1558,14 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                           title="표준 납기(주) — 적으면 품목 마스터에 저장됩니다"
                           onChange={(e) => patch(l.key, {
                             lt: e.target.value === '' ? null : Number(e.target.value) })}
-                          onBlur={(e) => saveItemField(l.std_code, {
-                            lt_weeks: e.target.value === '' ? null : Number(e.target.value) })}
+                          {...masterBlur(l.std_code, 'lt_weeks')}
                           className="qi w-9 text-right" />
                         <span>W · MOQ</span>
                         <input type="number" value={l.moq ?? ''} placeholder="-"
                           title="최소 주문수량 — 적으면 품목 마스터에 저장됩니다"
                           onChange={(e) => patch(l.key, {
                             moq: e.target.value === '' ? null : Number(e.target.value) })}
-                          onBlur={(e) => saveItemField(l.std_code, {
-                            moq: e.target.value === '' ? null : Number(e.target.value) })}
+                          {...masterBlur(l.std_code, 'moq')}
                           className={`qi w-11 text-right ${
                             l.moq != null && num(l.qty) > 0 && num(l.qty) < num(l.moq)
                               ? 'text-amber-600 font-bold' : ''}`} />
@@ -1741,16 +1752,14 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                                   <input type="number" value={pt.lt ?? ''} placeholder="-"
                                     onChange={(e) => patchPart(l.key, pt.uid, {
                                       lt: e.target.value === '' ? null : Number(e.target.value) })}
-                                    onBlur={(e) => saveItemField(pt.std_code, {
-                                      lt_weeks: e.target.value === '' ? null : Number(e.target.value) })}
+                                    {...masterBlur(pt.std_code, 'lt_weeks')}
                                     className="qi w-full text-right" />
                                 </td>
                                 <td className="px-2 py-1 text-right">
                                   <input type="number" value={pt.moq ?? ''} placeholder="-"
                                     onChange={(e) => patchPart(l.key, pt.uid, {
                                       moq: e.target.value === '' ? null : Number(e.target.value) })}
-                                    onBlur={(e) => saveItemField(pt.std_code, {
-                                      moq: e.target.value === '' ? null : Number(e.target.value) })}
+                                    {...masterBlur(pt.std_code, 'moq')}
                                     className={`qi w-full text-right ${
                                       pt.moq != null && num(pt.qty) * num(l.qty) < num(pt.moq)
                                         ? 'text-amber-600 font-bold' : ''}`} />
