@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.255.1'
+export const APP_VERSION = 'v4.256.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,14 @@ export const APP_VERSION = 'v4.255.1'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.256.0',
+    date: '2026-11-30',
+    changes: [
+      'HARN ASSY — 부서 확인 · 코멘트를 promise 바로 옆으로 (최근 코멘트 글이 바로 보임) · 공정(QR)은 맨 오른쪽으로 (엑셀도 공정이 맨 뒤)',
+      'HARN ASSY — 🚚 배송중: 발송했지만 아직 Received 로 안 넘어간 줄을 영업이 표시 · 「배송중」 묶음에 따로 모임 (HOT · 지남 · 늦음 숫자와 작업 순서표에서 빠짐 · 발송 뒤 수량 · SRev 가 바뀌거나 일부만 납품되면 ⚠ · 다시 누르면 취소)',
+    ],
+  },
   {
     version: 'v4.255.1',
     date: '2026-11-30',

@@ -1,10 +1,12 @@
 // 고객사 PO 줄 확인 · 코멘트 (v4.250.0) — pm_po_notes
 //   kind 'ack'     : 영업 · 제조가 「확인」을 누른 기록 (dept = '영업' | '제조')
 //   kind 'unack'   : 확인 취소 (v4.250.3) — 지우지 않고 취소 기록을 쌓는다 · 부서별로 마지막 기록이 ack 일 때만 확인된 것
+//   kind 'ship'    : 영업이 「배송중」 표시 (v4.256.0) · 'unship' : 배송중 취소 — 마지막 기록이 ship 일 때만 배송중
 //   kind 'comment' : 제조 · 구매자재 · 영업 코멘트 (dept = 로그인한 사람 부서)
 //   지우지 않고 쌓기만 한다 — 이력 창에서 PO 변경(changes)과 시간순으로 합쳐 보여 준다
 //   표가 없으면(SQL pm_po_notes_261125 전) 읽기는 빈 값, 쓰기는 안내
 import { chunkAll } from './axLines'
+import { fetchAll } from './paginate'
 
 // 이 날 이전 변경은 확인된 것으로 본다 — 기능을 켤 때 예전 변경이 전부 노랗게 뜨지 않게
 export const ACK_START = '2026-11-25'
@@ -12,7 +14,8 @@ export const ACK_START = '2026-11-25'
 export const WATCH = ['plan_exc', 'need_date', 'promise_date', 'qty_ordered']
 export const FIELD_LABEL = { plan_exc: 'Plan Exc', need_date: 'need date', promise_date: 'promise', qty_ordered: '수량', item_rev: 'SRev', item_brev: 'BRev', unit_price: '단가', status: '상태', division: '구분', item: '품번', new: '새 PO 줄' }
 
-export const notesMissing = (e) => /pm_po_notes|PGRST205|42P01|does not exist|schema cache/i.test(String(e?.message || e?.code || e || ''))
+// 표가 없을 때만 — 권한 거절 · 규칙 위반 글에도 표 이름이 들어가서 이름으로 찾으면 안 된다 (v4.256.0)
+export const notesMissing = (e) => /PGRST205|42P01/i.test(String(e?.code || '')) || /does not exist|schema cache/i.test(String(e?.message || e || ''))
 
 export async function fetchNotes(supabase, poIds) {
   const list = [...new Set((poIds || []).filter(Boolean).map(String))]
@@ -20,9 +23,8 @@ export async function fetchNotes(supabase, poIds) {
   if (!list.length) return { ready: true, byPo: out }
   try {
     const parts = await chunkAll(list, 150, async (part) => {
-      const { data, error } = await supabase.from('pm_po_notes').select('id,po_id,kind,dept,body,by_name,created_at').in('po_id', part).order('created_at')
-      if (error) throw error
-      return data || []
+      // 1,000줄에서 최신 기록이 잘리지 않게 끝까지 (v4.256.0 — 배송중 · 확인 판단이 마지막 기록을 본다)
+      return fetchAll(() => supabase.from('pm_po_notes').select('id,po_id,kind,dept,body,by_name,created_at').in('po_id', part).order('created_at').order('id'))
     })
     for (const n of parts.flat()) (out[n.po_id] ||= []).push(n)
     return { ready: true, byPo: out }
@@ -73,6 +75,19 @@ export function ackState(chg, notes) {
   }
 }
 
+// 배송중 (v4.256.0) — 마지막 ship · unship 기록이 ship 이면 { at, by }
+export function shipState(notes) {
+  const l = (notes || []).filter(n => n.kind === 'ship' || n.kind === 'unship').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).pop()
+  return l && l.kind === 'ship' ? { at: l.created_at, by: l.by_name || '', memo: l.body || '' } : null
+}
+// 배송중 표시 뒤에 달라진 것 — 조용히 목록에서 빠져 있지 않게 경고 (수량 · SRev · 신규 HOT · 일부만 납품)
+export function shipWarn(ship, chg, p) {
+  if (!ship) return ''
+  const out = (chg?.changes || []).filter(c => c && c.at && String(c.at) > String(ship.at) && (['qty_ordered', 'item_rev'].includes(c.field) || (c.field === 'plan_exc' && String(c.to || '').toUpperCase() === 'HOT'))).map(changeText)
+  if (Number(p?.qty_received) > 0 && Number(p?.qty_remaining) > 0) out.push(`일부 납품 · 잔량 ${Number(p.qty_remaining)}`)
+  return [...new Set(out)].join(' · ')
+}
+
 const md = (d) => (d ? `${String(d).slice(5, 7)}/${String(d).slice(8, 10)}` : '')
 const kst = (t) => (t ? new Date(Date.parse(t) + 9 * 3600000).toISOString() : '')
 export const atText = (t) => { const d = kst(t); return d ? `${d.slice(5, 7)}/${d.slice(8, 10)} ${d.slice(11, 16)}` : '' }
@@ -89,8 +104,8 @@ export const cellTag = (x) => (x ? `${md(kst(x.at))} ${changeText(x.e)}` : '')
 
 export async function addNote(supabase, { poId, kind, dept, body, me }) {
   const { error } = await supabase.from('pm_po_notes').insert({ po_id: String(poId), kind, dept: dept || null, body: body || null, by_name: me?.name || me?.email || null })
-  if (error) throw notesMissing(error) ? new Error('확인 · 코멘트 표가 아직 없습니다 — SQL pm_po_notes_261125 를 먼저 실행하세요')
-    : /check constraint|23514/i.test(String(error.message || error.code)) ? new Error('확인 취소는 SQL pm_po_notes_unack_261125 실행 후 쓸 수 있습니다') : error
+  if (error) throw notesMissing(error) && !/check constraint|23514/i.test(`${error.code || ''} ${error.message || ''}`) ? new Error('확인 · 코멘트 표가 아직 없습니다 — SQL pm_po_notes_261125 를 먼저 실행하세요')
+    : /check constraint|23514/i.test(`${error.code || ''} ${error.message || ''}`) ? new Error(/ship/.test(kind) ? '배송중은 SQL 배송중_반영_261130 실행 후 쓸 수 있습니다' : '확인 취소는 SQL pm_po_notes_unack_261125 실행 후 쓸 수 있습니다') : error
 }
 
 // promise date 바꾸기 — 사유 필수 · 이력(changes)에 누가 · 언제 · 전→후 · 사유
