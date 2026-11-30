@@ -36,7 +36,7 @@ export default function PendingApproval({ profile }) {
         {profile?.email && (
           <p className="text-xs text-slate-400 mt-4">{profile.email}</p>
         )}
-        <button onClick={() => supabase.auth.signOut()}
+        <button onClick={() => supabase.auth.signOut({ scope: 'local' })}
           className="mt-6 w-full py-2.5 text-sm font-bold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
           로그아웃
         </button>

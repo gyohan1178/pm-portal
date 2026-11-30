@@ -6,6 +6,7 @@ import MenuTabs from '../MenuTabs'
 import { Outlet, useLocation, Link } from 'react-router-dom'
 import { holidayCoverageWarning } from '../../lib/bizdays'
 import { supabase } from '../../lib/supabase'
+import { toastError } from '../../lib/toast'
 import Sidebar from './Sidebar'
 import SettingsModal from '../SettingsModal'
 import KakaoLinkPrompt from '../KakaoLinkPrompt'
@@ -135,7 +136,11 @@ export default function Layout({ profile }) {
     m.setAttribute('content', '#5f52e9')
   }, [])
 
-  async function handleLogout() { await supabase.auth.signOut() }
+  // 이 기기만 로그아웃 — 기본값(모든 기기)이면 폰 · 다른 PC · 이카운트 중계 로그인까지 끊긴다 (v4.255.1)
+  async function handleLogout() {
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    if (error) toastError('로그아웃하지 못했습니다 — 인터넷을 확인하고 다시 눌러 주세요')
+  }
 
   // 인쇄할 때는 사이드바·상단바가 종이에 나오지 않게 한다.
   // 화면마다 따로 처리하면 빠뜨리기 쉬워 여기서 한 번에 막는다.
