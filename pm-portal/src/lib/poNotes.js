@@ -10,8 +10,10 @@ import { fetchAll } from './paginate'
 
 // 이 날 이전 변경은 확인된 것으로 본다 — 기능을 켤 때 예전 변경이 전부 노랗게 뜨지 않게
 export const ACK_START = '2026-11-25'
-// 음영을 켜는 변경 — 신규 HOT · need date · promise · 수량 (+ 새 PO 줄)
-export const WATCH = ['plan_exc', 'need_date', 'promise_date', 'qty_ordered']
+// 음영을 켜고 확인을 받는 변경 — 고객사가 바꾸는 것만: need date · 신규 HOT · 수량 (+ 새 PO 줄)
+//   promise 는 우리가 정하는 날짜라 확인 대상에서 뺐다 (v4.261.0 교한). 이력 · 엑셀에는 그대로 남는다
+export const WATCH = ['need_date', 'plan_exc', 'qty_ordered']
+const LOG_ONLY = ['promise_date']
 export const FIELD_LABEL = { plan_exc: 'Plan Exc', need_date: 'need date', promise_date: 'promise', qty_ordered: '수량', item_rev: 'SRev', item_brev: 'BRev', unit_price: '단가', status: '상태', division: '구분', item: '품번', new: '새 PO 줄' }
 
 // 표가 없을 때만 — 권한 거절 · 규칙 위반 글에도 표 이름이 들어가서 이름으로 찾으면 안 된다 (v4.256.0)
@@ -48,17 +50,17 @@ export async function fetchPoChanges(supabase, poIds) {
 }
 
 // 줄 하나의 확인 상태
-//   events  : 음영 대상 변경 (ACK_START 이후)
+//   events  : 이력에 보일 변경 (ACK_START 이후 · promise 포함) — 확인 대상은 WATCH 만
 //   ackS/ackM : 영업 · 제조 마지막 확인 시각
 //   open    : 두 부서 중 하나라도 마지막 변경 뒤에 확인 안 함
 //   cells   : 아직 둘 다 확인 안 한 변경 — 칸별 { at, text }
 export function ackState(chg, notes) {
-  const evts = []
+  const evts = [], logs = []
   for (const c of chg?.changes || []) {
-    if (!c || !WATCH.includes(c.field) || !c.at || String(c.at).slice(0, 10) < ACK_START) continue
-    evts.push(c)
+    if (!c || !c.at || String(c.at).slice(0, 10) < ACK_START) continue
+    if (WATCH.includes(c.field)) { evts.push(c); logs.push(c) } else if (LOG_ONLY.includes(c.field)) logs.push(c)
   }
-  if (chg?.created && String(chg.created).slice(0, 10) >= ACK_START) evts.push({ field: 'new', at: chg.created, to: '' })
+  if (chg?.created && String(chg.created).slice(0, 10) >= ACK_START) { const n = { field: 'new', at: chg.created, to: '' }; evts.push(n); logs.push(n) }
   const acks = (notes || []).filter(n => n.kind === 'ack' || n.kind === 'unack')
   // 부서별 마지막 기록 — ack 면 그 시각, 취소(unack)면 확인 안 된 것
   const last = (d) => { const l = acks.filter(a => a.dept === d).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).pop(); return l && l.kind === 'ack' ? l.created_at : '' }
@@ -69,7 +71,7 @@ export function ackState(chg, notes) {
   for (const e of pend) if (!cells[e.field] || String(e.at) > cells[e.field].at) cells[e.field] = { at: String(e.at), e }
   const lastEvt = evts.map(e => String(e.at)).sort().pop() || ''
   return {
-    events: evts, ackS, ackM, open: pend.length > 0, cells, lastEvt,
+    events: logs, ackS, ackM, open: pend.length > 0, cells, lastEvt,
     sOk: !!ackS && (!lastEvt || ackS >= lastEvt), mOk: !!ackM && (!lastEvt || ackM >= lastEvt),
     comments: (notes || []).filter(n => n.kind === 'comment'),
   }

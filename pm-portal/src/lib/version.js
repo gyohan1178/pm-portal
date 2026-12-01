@@ -10,7 +10,8 @@ export const CHANGELOG = [
     version: 'v4.261.0',
     date: '2026-12-01',
     changes: [
-      '🧵 HARN ASSY — 한 건 한 줄 · 칸마다 값 하나로 (품번 · CCN · 품명 · SRev · 수량 · need · promise 따로) · 줄을 누르면 오른쪽 창에 변경 내역 · 접수일 · 공정 · 코멘트 · 노란 칸에 마우스를 올리면 무엇이 바뀌었는지',
+      '🧵 HARN ASSY — 한 건 2행으로 정리 (줄바꿈 없음): 윗줄 품번 · CCN · SRev · 수량 · PO · 접수 · need · promise · 확인 · 배송 · 공정, 아랫줄 품명 · 확인 전 변경 · 코멘트 · 마지막 스캔 · 줄을 누르면 오른쪽 창에 전체 이력',
+      '🧵 HARN ASSY — 노란 칸 · 미확인은 고객사가 바꾼 것만 (need date · 신규 HOT · 수량 · 새 줄). promise 는 우리가 정하는 날짜라 확인 대상에서 빼고 이력에만 · need 가 당겨지면 빨강 ▲',
     ],
   },
   {

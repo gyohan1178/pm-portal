@@ -34,6 +34,8 @@ const dd = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / DAY)
 const md = (d) => (d ? `${String(d).slice(5, 7)}/${String(d).slice(8, 10)}` : '')
 const lastCmt = (r) => r.ack.comments[r.ack.comments.length - 1] || null
 const leftOf = (p) => (Number(p.qty_remaining) > 0 ? Number(p.qty_remaining) : Number(p.qty_ordered) || 0)
+// 목록의 공정 칩은 4개까지 — 지금 공정이 꼭 들어가게
+const stepWin = (pr) => { const n = pr.steps.length; if (n <= 4) return pr.steps; const k = pr.steps.findIndex(s => s.p === pr.last?.p); const from = Math.max(0, Math.min(n - 4, k < 0 ? n - 4 : k)); return pr.steps.slice(from, from + 4) }
 const isFA = (p) => /^G/i.test(String(p.po_number || '').trim())
 const esc = (v) => String(v ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
 
@@ -304,10 +306,10 @@ td{border-bottom:1px solid #999;padding:3px 5px}tr{page-break-inside:avoid}.c{te
   }
 
   // ── v4.250.0 정렬 · 변경 음영 · 확인 · 코멘트 · 엑셀 ──
-  // v4.261.0 — 한 건 한 줄 · 칸마다 값 하나. 자세한 것(변경 내역 · 접수 · 공정 전체 · 배송 메모)은 줄을 누르면 오른쪽 창
-  const Th = ({ k, cls = '', title, children }) => (
-    <th title={title} onClick={() => setSort(sort?.k === k ? (sort.dir === 'asc' ? { k, dir: 'desc' } : null) : { k, dir: 'asc' })}
-      className={`px-1.5 py-2 text-left cursor-pointer select-none whitespace-nowrap overflow-hidden hover:text-indigo-600 ${sort?.k === k ? 'text-indigo-600' : ''} ${cls}`} data-harn-th={k}>
+  // v4.261.0 — 한 건 2행 (줄바꿈 없음): 윗줄 = 번호 · 수량 · 날짜 · 버튼, 아랫줄 = 품명 · 변경 내역 · 코멘트 · 공정 자세히. 전체 이력은 줄을 누르면 오른쪽 창
+  const Th = ({ k, cls = '', title, span = 1, children }) => (
+    <th title={title} colSpan={span} onClick={() => setSort(sort?.k === k ? (sort.dir === 'asc' ? { k, dir: 'desc' } : null) : { k, dir: 'asc' })}
+      className={`px-1.5 py-1 text-left cursor-pointer select-none whitespace-nowrap overflow-hidden hover:text-indigo-600 ${sort?.k === k ? 'text-indigo-600' : ''} ${cls}`} data-harn-th={k}>
       {children}{sort?.k === k && <span className="text-[10px]">{sort.dir === 'asc' ? '▲' : '▼'}</span>}
     </th>
   )
@@ -403,7 +405,7 @@ td{border-bottom:1px solid #999;padding:3px 5px}tr{page-break-inside:avoid}.c{te
     ws.getCell('A1').value = `Axcelis 하네스 작업 순서 — HARN ASSY (${md(t)})`; ws.getCell('A1').font = { ...FONT, size: 14, bold: true }; ws.getRow(1).height = 21
     ws.getCell('A2').value = `※ 기준: ${ready ? 'need date' : 'promise date'} · 묶음 HOT → 지남 → 7일 → 14일${range === 'all' ? ' → 그 뒤' : ''}${sort?.k ? ` (정렬: ${SORT_LABEL[sort.k]} ${sort.dir === 'desc' ? '▼' : '▲'})` : ''} · 지난 need date 는 빨간 글씨`
     ws.getCell('A2').font = { ...FONT, size: 9 }
-    ws.getCell('A3').value = '※ 노란 칸 = 영업 · 제조 둘 다 확인 전인 변경 (신규 HOT · need · promise · 수량 · 새 PO 줄)'
+    ws.getCell('A3').value = '※ 노란 칸 = 영업 · 제조 둘 다 확인 전인 변경 (need · 신규 HOT · 수량 · 새 PO 줄)'
     ws.getCell('A3').font = { ...FONT, size: 9, color: { argb: 'FFFF0000' } }
     const hr = ws.getRow(4); hr.height = 22
     COLS.forEach((c, k) => { const cell = hr.getCell(k + 1); cell.value = c[0]; cell.font = { ...FONT, bold: true }
@@ -444,8 +446,6 @@ td{border-bottom:1px solid #999;padding:3px 5px}tr{page-break-inside:avoid}.c{te
           {chip(kind, 'all', setKind, '전체')}{chip(kind, 'hot', setKind, 'HOT만')}{chip(kind, 'miss', setKind, '미출도만')}{chip(kind, 'rev', setKind, 'REV 바뀜')}{chip(kind, 'work', setKind, '작업 중')}{chip(kind, 'stale', setKind, '멈춤 3일+')}
           {ready && chip(kind, 'late', setKind, '▶늦음')}{chip(kind, 'unack', setKind, `미확인 ${kpi.unack || ''}`)}{chip(kind, 'ship', setKind, `🚚 배송중 ${kpi.ship || ''}`)}
         </div>
-        <button onClick={() => setSort(sort?.k === 'placed' ? (sort.dir === 'asc' ? { k: 'placed', dir: 'desc' } : null) : { k: 'placed', dir: 'asc' })} data-harn-sort-placed title="PO 접수일(Date Placed) 순"
-          className={`px-2.5 py-1 text-xs font-semibold rounded-lg border ${sort?.k === 'placed' ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-500'}`}>접수순{sort?.k === 'placed' ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
         {sort?.k && <button onClick={() => setSort(null)} data-harn-sort-reset className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700">순서표 기본</button>}
         <div className="flex-1" />
         <button onClick={refresh} data-harn-refresh className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50" title="PO 업로드 · QR 스캔 · 확인 · 코멘트를 지금 다시 읽기 (그냥 두면 5분마다)">↻ 새로고침</button>
@@ -480,41 +480,51 @@ td{border-bottom:1px solid #999;padding:3px 5px}tr{page-break-inside:avoid}.c{te
         : !grouped.length ? <p className="p-6 text-center text-sm text-slate-400">조건에 맞는 하네스 줄이 없습니다</p>
         : (
         <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 1020 }}>
-          <colgroup>{(ready ? [26, 46, 78, 38, 110, 46, 42, 112, 54, 50, 88, 94, 56, 38, 68, 112] : [26, 46, 78, 38, 128, 46, 42, 112, 60, 88, 120, 56, 38, 68, 112]).map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
-          <thead className="bg-slate-50 text-slate-600 sticky top-0">
+          <colgroup>{(ready ? [26, 50, 88, 42, 58, 50, 114, 62, 66, 66, 92, 62, 48, 78, 158] : [26, 50, 88, 42, 58, 54, 128, 66, 72, 92, 72, 48, 90, 172]).map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+          <thead className="bg-slate-50 text-slate-600 sticky top-0 z-[1]">
             <tr>
-              <th className="px-1 py-2 text-center">순</th><Th k="out">출도</Th><Th k="pn">품번</Th><Th k="ccn" title="CCN — K · HUB · B (B = 미국 · 달러)">CCN</Th>
-              <th className="px-1.5 py-2 text-left">품명</th><Th k="rev">SRev</Th><Th k="qty" cls="text-right">수량</Th><Th k="po" title="줄을 누르면 접수일도 보입니다">PO</Th>
-              <Th k="need" title={ready ? 'need date' : 'promise date (need date 저장 전)'}>{ready ? 'need' : 'promise'}</Th>{ready && <Th k="prom" title="promise date">prom</Th>}
-              <Th k="ack" title="변경(신규 HOT · need · promise · 수량 · 새 줄)을 영업 · 제조가 둘 다 확인하면 노란 음영이 꺼집니다">확인</Th><Th k="cmt" title="최근 코멘트">💬 코멘트</Th>
+              <th rowSpan={2} className="px-1 py-1 text-center">순</th><th rowSpan={2} className="px-1.5 py-1 text-left cursor-pointer select-none hover:text-indigo-600" data-harn-th="out" onClick={() => setSort(sort?.k === 'out' ? (sort.dir === 'asc' ? { k: 'out', dir: 'desc' } : null) : { k: 'out', dir: 'asc' })}>출도{sort?.k === 'out' && <span className="text-[10px] text-indigo-600">{sort.dir === 'asc' ? '▲' : '▼'}</span>}</th>
+              <Th k="pn">품번</Th><Th k="ccn" title="CCN — K · HUB · B (B = 미국 · 달러)">CCN</Th>
+              <Th k="rev">SRev</Th><Th k="qty" cls="text-right">수량</Th><Th k="po">PO</Th><Th k="placed" title="PO 접수일 — AXCELIS 엑셀 「Date Placed」">접수</Th>
+              <Th k="need" title={ready ? 'need date' : 'promise date (need date 저장 전)'}>{ready ? 'need' : 'promise'}</Th>{ready && <Th k="prom" title="promise date">promise</Th>}
+              <Th k="ack" title="고객사가 바꾼 것(need date · 신규 HOT · 수량 · 새 줄)을 영업 · 제조가 둘 다 확인하면 노란 음영이 꺼집니다">확인</Th>
               <Th k="plan">구분</Th><Th k="issue" cls="text-center">불출</Th><Th k="ship" cls="text-center" title="발송했지만 아직 Received 로 안 넘어간 줄 — 영업이 표시합니다">배송</Th><Th k="proc">공정 (QR)</Th>
             </tr>
+            <tr className="text-[11px] text-slate-400">
+              <th colSpan={4} className="px-1.5 pb-1 text-left font-semibold">품명 <span className="font-normal text-slate-300">— 줄을 누르면 전체 이력</span></th>
+              <th colSpan={ready ? 4 : 3} className="px-1.5 pb-1 text-left font-semibold">확인 전 변경</th>
+              <Th k="cmt" span={4} cls="font-semibold" title="최근 코멘트">💬 코멘트</Th>
+              <th className="px-1.5 pb-1 text-left font-semibold">마지막 스캔</th>
+            </tr>
           </thead>
-          <tbody>
             {grouped.map(g => {
               const fold = g.key === 'fa' && !faOpen
               return [
-                <tr key={g.key} data-harn-group={g.key}>
-                  <td colSpan={ready ? 16 : 15} className={`px-3 py-1.5 font-bold ${g.cls} ${g.key === 'fa' ? 'cursor-pointer' : ''}`} onClick={g.key === 'fa' ? () => setFaOpen(!faOpen) : undefined}>
+                <tbody key={g.key}><tr data-harn-group={g.key}>
+                  <td colSpan={ready ? 15 : 14} className={`px-3 py-1.5 font-bold ${g.cls} ${g.key === 'fa' ? 'cursor-pointer' : ''}`} onClick={g.key === 'fa' ? () => setFaOpen(!faOpen) : undefined}>
                     {g.label} <span className="font-normal text-slate-400 ml-1">{g.list.length}건{g.key === 'fa' ? (faOpen ? ' ▾ 접기' : ' ▸ 펼치기') : ''}</span>
                   </td>
-                </tr>,
-                ...(fold ? [] : g.list.map(r => (
-                  <tr key={r.id} data-harn-row data-harn-open={r.ack.open ? '1' : undefined} onClick={(e) => openRow(e, r)}
-                    title="줄을 누르면 변경 내역 · 공정 · 코멘트"
-                    className={`border-t border-slate-100 h-[34px] whitespace-nowrap cursor-pointer ${r.ack.open ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-slate-50'}`}>
-                    <td className="px-1 text-center text-slate-500">{r.no}</td>
-                    <td className="px-1.5 overflow-hidden">{r.iss ? <span className="text-slate-600" title="하네스 공정관리 출도 기록">{md(String(r.iss.t).slice(0, 10)) || (r.iss.byIssue ? '불출' : '출도')}</span>
+                </tr></tbody>,
+                ...(fold ? [] : g.list.map(r => {
+                  // 확인 전 변경 — need date 를 맨 앞에 (당겨지면 빨강 · 밀리면 파랑)
+                  const chg = ['need_date', 'plan_exc', 'qty_ordered', 'new'].filter(f => r.ack.cells[f]).map(f => ({ f, t: cellTag(r.ack.cells[f]), dir: f === 'need_date' ? needTrend(r.ack.cells[f].e?.from === '-' ? null : r.ack.cells[f].e?.from, r.ack.cells[f].e?.to) : '' }))
+                  const c = lastCmt(r)
+                  return (
+                  <tbody key={r.id} data-harn-row data-harn-open={r.ack.open ? '1' : undefined} onClick={(e) => openRow(e, r)}
+                    className={`border-t border-slate-200 whitespace-nowrap cursor-pointer ${r.ack.open ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-slate-50'}`}>
+                  <tr className="h-[30px]">
+                    <td rowSpan={2} className="px-1 text-center text-slate-500">{r.no}</td>
+                    <td rowSpan={2} className="px-1.5 overflow-hidden">{r.iss ? <span className="text-slate-600" title="하네스 공정관리 출도 기록">{md(String(r.iss.t).slice(0, 10)) || (r.iss.byIssue ? '불출' : '출도')}</span>
                       : <span className="px-0.5 rounded border border-dashed border-slate-400 text-slate-500 font-bold text-[10px]">미출도</span>}</td>
-                    <td className="px-1.5 font-mono font-bold text-indigo-600 truncate" title={pnOf(r.items?.std_code)}>{pnOf(r.items?.std_code)}</td>
+                    <td className="px-1.5 font-mono font-bold text-[12.5px] text-indigo-600 truncate" title={pnOf(r.items?.std_code)}>{pnOf(r.items?.std_code)}</td>
                     <td className="px-1.5 font-mono font-bold text-slate-600" data-harn-ccn title={r.ccn === 'B' ? 'CCN B — 미국 · 달러' : ''}>{r.ccn || '—'}</td>
-                    <td className="px-1.5 text-[11.5px] text-slate-600 truncate" title={r.items?.name}>{r.items?.name}</td>
                     <td className="px-1.5 font-mono font-bold truncate" title={r.revChg ? `출도 때 REV ${r.iRev} → 지금 PO SRev ${r.sRev} · 작업 중지하고 재출도` : `SRev ${r.sRev || '—'}`}>{r.revChg
                       ? <span data-harn-rev className="px-1 rounded bg-rose-50 text-rose-600 text-[11px]">{r.iRev}→{r.sRev}</span> : (r.sRev || '—')}</td>
                     <td className={`px-1.5 text-right font-mono font-bold text-slate-800 truncate ${hl(r, 'qty_ordered')}`} title={tipOf(r, 'qty_ordered') || undefined} data-harn-chg={r.ack.cells.qty_ordered ? 'qty_ordered' : undefined}>{leftOf(r).toLocaleString('ko-KR')}</td>
-                    <td className={`px-1.5 font-mono truncate ${hl(r, 'new')}`} title={[`${r.po_number} L${N(r.order_line)}-${N(r.del_line) || 1}`, r.placed && `접수 ${r.placed}`, tipOf(r, 'new')].filter(Boolean).join('\n')} data-harn-chg={r.ack.cells.new ? 'new' : undefined}>{r.po_number} <span className="text-slate-400 text-[11px]">L{N(r.order_line)}-{N(r.del_line) || 1}</span></td>
+                    <td className={`px-1.5 font-mono truncate ${hl(r, 'new')}`} title={[`${r.po_number} L${N(r.order_line)}-${N(r.del_line) || 1}`, tipOf(r, 'new')].filter(Boolean).join('\n')} data-harn-chg={r.ack.cells.new ? 'new' : undefined}>{r.po_number} <span className="text-slate-400 text-[11px]">L{N(r.order_line)}-{N(r.del_line) || 1}</span></td>
+                    <td className="px-1.5 text-slate-500" data-harn-placed title={r.placed ? `PO 접수 ${r.placed}` : undefined}>{r.placed ? `${md(r.placed)}${String(r.placed).slice(0, 4) !== today().slice(0, 4) ? `'${String(r.placed).slice(2, 4)}` : ''}` : '—'}</td>
                     <td className={`px-1.5 ${hl(r, ready ? 'need_date' : 'promise_date')}`} title={tipOf(r, ready ? 'need_date' : 'promise_date') || undefined} data-harn-chg={r.ack.cells[ready ? 'need_date' : 'promise_date'] ? 'need' : undefined}>
-                      <span className={r.d != null && r.d < 0 ? 'text-rose-600 font-bold' : 'text-slate-700'}>{md(r.base) || '—'}</span>{r.trend === 'up' && <span className="text-[10px] text-rose-600 font-extrabold" title={`지난번 ${md(r.needPrev)} → 당겨짐`}>▲</span>}{r.trend === 'down' && <span className="text-[10px] text-sky-600 font-extrabold" title={`지난번 ${md(r.needPrev)} → 늦춰짐`}>▼</span>}
+                      <span className={r.d != null && r.d < 0 ? 'text-rose-600 font-bold' : 'text-slate-700'}>{md(r.base) || '—'}</span>{r.trend === 'up' && <span className="ml-0.5 text-[10px] text-rose-600 font-extrabold" title={`지난번 ${md(r.needPrev)} → 당겨짐`}>▲</span>}{r.trend === 'down' && <span className="ml-0.5 text-[10px] text-sky-600 font-extrabold" title={`지난번 ${md(r.needPrev)} → 늦춰짐`}>▼</span>}
                     </td>
                     {ready && <td className={`px-1.5 ${hl(r, 'promise_date')}`} data-harn-prom title={[r.late && 'promise 가 need date 보다 늦음', tipOf(r, 'promise_date')].filter(Boolean).join('\n') || undefined}>
                       <span className={r.late ? 'text-amber-600 font-bold' : 'text-slate-600'}>{md(r.prom) || '—'}</span></td>}
@@ -529,11 +539,6 @@ td{border-bottom:1px solid #999;padding:3px 5px}tr{page-break-inside:avoid}.c{te
                         })}
                       </span>
                     </td>
-                    <td className="px-1.5 overflow-hidden" data-harn-cmt>
-                      <button onClick={() => setHist(r)} data-harn-hist className="text-left hover:underline w-full block truncate text-[11px]" title={lastCmt(r) ? `${lastCmt(r).dept || '-'} ${lastCmt(r).by_name || ''} · ${atText(lastCmt(r).created_at)}\n${lastCmt(r).body || ''}` : '이력 · 코멘트'}>
-                        {lastCmt(r) ? <>{r.ack.comments.length > 1 && <b className="text-indigo-600">{r.ack.comments.length} </b>}<span className="text-slate-700">{lastCmt(r).body}</span></> : <b className="text-indigo-600">+</b>}
-                      </button>
-                    </td>
                     <td className={`px-1 overflow-hidden ${hl(r, 'plan_exc')}`} title={[r.plan_exc, tipOf(r, 'plan_exc')].filter(Boolean).join('\n') || undefined} data-harn-chg={r.ack.cells.plan_exc ? 'plan_exc' : undefined}>{r.plan_exc ? <PlanBadge plan={r.plan_exc} since={false} /> : ''}</td>
                     <td className="px-0.5 text-center">{r.material_issued ? <span className="px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10.5px] font-bold">불출</span> : <span className="text-slate-300">—</span>}</td>
                     <td className="px-0.5 text-center overflow-hidden" data-harn-ship={r.ship ? '1' : '0'}>
@@ -541,15 +546,27 @@ td{border-bottom:1px solid #999;padding:3px 5px}tr{page-break-inside:avoid}.c{te
                         title={[r.shipWarn && `⚠ ${r.shipWarn}`, !canShip ? '배송중 표시는 영업 · 관리자만 누를 수 있습니다' : !r.cpo_id ? '고객사 PO 와 연결되지 않은 줄이라 표시할 수 없습니다' : !r.ship && '발송했으면 누르세요 — Received 로 넘어갈 때까지 「배송중」 묶음에 모입니다', r.ship && `${atText(r.ship.at)} ${r.ship.by} · ${r.shipDays}일째${r.ship.memo ? ` · ${r.ship.memo}` : ''}${canShip ? ' — 다시 누르면 취소' : ''}`].filter(Boolean).join('\n')}
                         className={`px-1 py-0.5 rounded border text-[10.5px] font-bold disabled:opacity-60 ${r.shipWarn ? 'bg-rose-50 border-rose-200 text-rose-600' : r.ship ? (r.shipDays >= 7 ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-cyan-50 border-cyan-200 text-cyan-700') : 'bg-white border-slate-200 text-slate-400 enabled:hover:bg-slate-50'}`}>{r.ship ? <>{r.shipWarn ? <span data-harn-shipwarn>⚠</span> : '🚚'} {r.shipDays > 0 ? `${r.shipDays}일째` : '오늘'}</> : '배송'}</button>
                     </td>
-                    <td className="px-1.5 overflow-hidden" data-harn-proc title={r.proc?.last ? `${r.proc.steps.map(s => `${s.done ? '✓' : ''}${s.p}`).join(' › ')}\n${r.proc.last.p} ${r.proc.last.open ? '진행 중' : '끝'} · ${hm(r.proc.last.at)}${r.proc.last.who ? ` · ${r.proc.last.who}` : ''}` : undefined}>{r.proc?.last ? <>
-                      <span className={`px-1.5 py-0.5 rounded border text-[10.5px] font-bold ${r.proc.last.open ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>{r.proc.last.open ? '' : '✓'}{r.proc.last.p}</span>
-                      {r.stale ? <b data-harn-stale className="ml-1 text-[10.5px] text-amber-600">멈춤 {r.idle}일</b> : r.fin ? <b className="ml-1 text-[10.5px] text-emerald-600">납품 대기</b> : <span className="ml-1 text-[10.5px] text-slate-400">{hm(r.proc.last.at).slice(0, 5)}</span>}
-                    </> : <span className="text-slate-300">—</span>}</td>
+                    <td className="px-1.5 overflow-hidden" data-harn-proc title={r.proc?.last ? r.proc.steps.map(s => `${s.done ? '✓' : ''}${s.p}`).join(' › ') : undefined}>{r.proc?.steps?.length ? (
+                      <span className="inline-flex gap-0.5">{r.proc.steps.length > 4 && <span className="text-slate-400">…</span>}{stepWin(r.proc).map(st => {
+                        const cur = r.proc.last?.open && r.proc.last.p === st.p
+                        return <span key={st.p} className={`px-1 py-0.5 rounded border text-[10.5px] font-bold ${cur ? 'bg-indigo-600 border-indigo-600 text-white' : st.done ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-400'}`}>{st.p}</span>
+                      })}</span>) : <span className="text-slate-300">—</span>}</td>
                   </tr>
-                ))),
+                  <tr className="h-[24px] align-top text-[11.5px]">
+                    <td colSpan={4} className="px-1.5 text-slate-500 truncate" title={r.items?.name}>{r.items?.name}</td>
+                    <td colSpan={ready ? 4 : 3} className="px-1.5 font-semibold text-amber-700 truncate" title={chg.map(x => x.t).join('\n') || undefined} data-harn-chgline>{chg.map((x, k) => <span key={x.f}>{k > 0 && ' · '}<span className={x.dir === 'up' ? 'text-rose-600 font-bold' : x.dir === 'down' ? 'text-sky-600 font-bold' : ''}>{x.t}{x.dir === 'up' ? ' ▲' : x.dir === 'down' ? ' ▼' : ''}</span></span>)}</td>
+                    <td colSpan={4} className="px-1.5 overflow-hidden" data-harn-cmt>
+                      <button onClick={() => setHist(r)} data-harn-hist className="text-left hover:underline w-full block truncate" title={c ? `${c.dept || '-'} ${c.by_name || ''} · ${atText(c.created_at)}\n${c.body || ''}` : '이력 · 코멘트'}>
+                        {c ? <>{r.ack.comments.length > 1 && <b className="text-indigo-600">{r.ack.comments.length} </b>}<span className="text-slate-700">{c.body}</span><span className="text-slate-400"> · {c.dept || '-'} {c.by_name} {atText(c.created_at).slice(0, 5)}</span></> : <span className="font-bold text-indigo-400">+ 코멘트</span>}
+                      </button>
+                    </td>
+                    <td className="px-1.5 text-slate-400 truncate" title={r.proc?.last ? `${r.proc.last.p} ${r.proc.last.open ? '진행 중' : '끝'} · ${hm(r.proc.last.at)}${r.proc.last.who ? ` · ${r.proc.last.who}` : ''}` : undefined}>{r.proc?.last && <>
+                      {r.stale && <b data-harn-stale className="text-amber-600">멈춤 {r.idle}일 · </b>}{r.fin && <b className="text-emerald-600">납품 대기 · </b>}{r.proc.last.p} {r.proc.last.open ? '중' : '끝'} {hm(r.proc.last.at)}{r.proc.last.who ? ` ${r.proc.last.who}` : ''}</>}</td>
+                  </tr>
+                  </tbody>
+                )})),
               ]
             })}
-          </tbody>
         </table>
         )}
       </TopScroll>
@@ -680,7 +697,7 @@ function PromiseDialog({ r, me, onClose, onSaved }) {
         <label className="block text-xs font-bold text-slate-600">사유 <span className="text-rose-500">*</span>
           <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="예) 하네스 검사 지연 · 고객사 합의 (필수)" className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </label>
-        <p className="text-[11px] text-slate-400">사유 없이는 저장되지 않습니다 · 이력에 남고, 노란 음영이 켜져 영업 · 제조 확인을 다시 받습니다. PO 파일 업로드로 바뀐 promise 는 이력에 「PO 업로드」로 남습니다.</p>
+        <p className="text-[11px] text-slate-400">사유 없이는 저장되지 않습니다 · 이력에 남습니다 (우리가 정하는 날짜라 확인 대상은 아님). PO 파일 업로드로 바뀐 promise 는 이력에 「PO 업로드」로 남습니다.</p>
         <div className="flex gap-2 justify-end">
           <button type="button" onClick={onClose} className="px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-600">취소</button>
           <button type="button" disabled={busy || !to || !reason.trim()} onClick={save} data-harn-prom-save className="px-3 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white disabled:opacity-40">사유 입력 후 적용</button>
