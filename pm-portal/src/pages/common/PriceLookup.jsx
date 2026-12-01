@@ -5,10 +5,11 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { toastError } from '../../lib/toast'
 import { parseReqPaste, matchReqPaste } from '../../lib/mrPaste'
-import { VENDORS, MC, KEYS, SECRETS_URL, isMc, MAX_PARTS, priceStatus, lookupVendor, bestOffer, toKrw } from '../../lib/priceLookup'
+import { VENDORS, MC, KEYS, SECRETS_URL, isMc, MAX_PARTS, priceStatus, lookupVendor, bestOffer, toKrw, leadTxt } from '../../lib/priceLookup'
 import { fetchQuoteMarginCfg, QUOTE_CFG_KEY } from '../../lib/quoteSettings'
 import { DEFAULT_CFG } from '../../lib/costAnalysis'
 import { fetchCart } from './PoCart'
+import { useRemember } from '../../hooks/useRemember'
 import { useMyProfile } from '../../hooks/useProfile'
 import PageHead from '../../components/PageHead'
 import Spin from '../../components/ux/Spin'
@@ -32,7 +33,7 @@ export default function PriceLookup() {
   const [res, setRes] = useState({})         // { key: { vendorId: { offers } | { error } | { busy } } }
   const [busy, setBusy] = useState('')       // '' · 'load' · 'look'
   const [at, setAt] = useState(null)
-  const [rateIn, setRateIn] = useState('')
+  const [rateIn, setRateIn] = useRemember('price.rate', '', (v) => typeof v === 'string')   // 한 번 적은 환율은 이 브라우저에 남는다
   const [sel, setSel] = useState(null)
   const [keys, setKeys] = useState(false)
   const run = useRef(0)
@@ -40,6 +41,7 @@ export default function PriceLookup() {
   useEffect(() => { if (!sel) return; const f = (e) => { if (e.key === 'Escape') setSel(null) }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f) }, [sel])
   const rate = Number(rateIn) > 0 ? Number(rateIn) : (cfg?.buyRate || DEFAULT_CFG.buyRate)
   const live = ALL.filter((v) => st?.[v.id])
+  const cols = VENDORS.some((v) => st?.[v.id]) ? VENDORS.filter((v) => st?.[v.id]) : VENDORS   // 키 없는 업체 칸은 안 보인다
   const elec = rows.filter((r) => !isMc(r)), mcs = rows.filter(isMc)
 
   // 줄 바꾸기 — 앞 조회는 버린다
@@ -163,11 +165,11 @@ export default function PriceLookup() {
 
       {elec.length > 0 && (
         <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-          <table className="pm-lines w-full text-xs whitespace-nowrap" style={{ tableLayout: 'fixed', minWidth: 980 }} data-price-table>
-            <colgroup><col style={{ width: 190 }} /><col style={{ width: 66 }} /><col style={{ width: 88 }} />{VENDORS.map((v) => <col key={v.id} />)}<col style={{ width: 78 }} /></colgroup>
+          <table className="pm-lines w-full text-xs whitespace-nowrap" style={{ tableLayout: 'fixed', minWidth: 422 + cols.length * 140 }} data-price-table>
+            <colgroup><col style={{ width: 190 }} /><col style={{ width: 66 }} /><col style={{ width: 88 }} />{cols.map((v) => <col key={v.id} />)}<col style={{ width: 78 }} /></colgroup>
             <thead><tr className="text-slate-400">
               <th className="px-2 py-2 text-left font-bold">품번 · 제조사품번</th><th className="px-1 py-2 text-right font-bold">수량</th><th className="px-2 py-2 text-right font-bold">지금 매입가</th>
-              {VENDORS.map((v) => <th key={v.id} className="px-2 py-2 text-right font-bold">{v.name}</th>)}
+              {cols.map((v) => <th key={v.id} className="px-2 py-2 text-right font-bold">{v.name}</th>)}
               <th className="px-2 py-2 text-center font-bold">매입가 대비</th>
             </tr></thead>
             <tbody>
@@ -181,7 +183,7 @@ export default function PriceLookup() {
                       <div className="text-[11px] text-slate-400 truncate" title={[r.mfr, r.mpn, r.note].filter(Boolean).join(' · ')}>{r.code ? (r.mpn ? `${r.mpn} · ${r.mfr || '-'}` : <span className="text-amber-600">제조사품번 없음</span>) : r.note}</div></td>
                     <td className="px-1 py-1.5" onClick={(e) => e.stopPropagation()}><input type="number" min="1" value={r.qty} onChange={(e) => { const q = e.target.value; setRows((x) => x.map((y) => (y.key === r.key ? { ...y, qty: q === '' ? '' : Math.max(1, Number(q) || 1) } : y))) }} className="w-full px-1 py-1 text-right border border-slate-200 rounded" /></td>
                     <td className="px-2 py-1.5 text-right font-mono">{r.price ? n(r.price) : <span className="text-amber-600 font-sans font-semibold">없음</span>}</td>
-                    {VENDORS.map((v) => <td key={v.id} className={`px-2 py-1.5 text-right overflow-hidden ${c.low?.v === v.id ? 'bg-emerald-50' : ''}`} data-price-cell={v.id}><Cell x={res[r.key]?.[v.id]} b={c.cells[v.id]} low={c.low?.v === v.id} /></td>)}
+                    {cols.map((v) => <td key={v.id} className={`px-2 py-1.5 text-right overflow-hidden ${c.low?.v === v.id ? 'bg-emerald-50' : ''}`} data-price-cell={v.id}><Cell x={res[r.key]?.[v.id]} b={c.cells[v.id]} low={c.low?.v === v.id} /></td>)}
                     <td className="px-2 py-1.5 text-center font-bold">{!c.low ? <span className="text-slate-300">—</span> : notEa ? <span className="text-amber-600" title={`품목 단위가 ${r.unit} 라 업체 단가와 바로 비교할 수 없음`}>단위 {r.unit}</span> : c.low.over ? <span className="text-amber-600" title="최소 주문 · 배수 때문에 더 사야 해서 단가만 비교하면 틀림">{n(c.low.over)}개부터</span> : pct == null ? <span className="text-violet-600">새 단가</span>
                       : pct <= -5 ? <span className="text-emerald-700">▼ {-pct}%</span> : pct >= 5 ? <span className="text-rose-600">▲ {pct}%</span> : <span className="text-slate-400 font-normal">비슷</span>}</td>
                   </tr>
@@ -233,7 +235,7 @@ export default function PriceLookup() {
                     <div key={o.sku + i} className={`text-xs py-2 ${i ? 'border-t border-slate-100' : ''}`}>
                       <div className="flex flex-wrap items-baseline gap-x-2"><b className="font-mono">{o.mpn}</b><span className={o.mfrOk === false ? 'text-rose-600 font-bold' : 'text-slate-500'}>{o.mfr}{o.mfrOk === false ? ' — 제조사 다름' : ''}</span>
                         {o.url && <a href={o.url} target="_blank" rel="noreferrer" className="ml-auto text-indigo-600 font-semibold hover:underline">업체 페이지 ↗</a>}</div>
-                      <div className="text-slate-500 mt-0.5">{[o.sku, o.pack, o.stock == null ? '재고 모름' : `재고 ${n(o.stock)}`, o.lead && `납기 ${o.lead}`, o.moq > 1 && `최소 ${n(o.moq)}`, o.mult > 1 && `배수 ${n(o.mult)}`].filter(Boolean).join(' · ')}</div>
+                      <div className="text-slate-500 mt-0.5">{[o.sku, o.pack, o.stock == null ? '재고 모름' : `재고 ${n(o.stock)}`, o.lead && `납기 ${leadTxt(o.lead)}`, o.moq > 1 && `최소 ${n(o.moq)}`, o.mult > 1 && `배수 ${n(o.mult)}`].filter(Boolean).join(' · ')}</div>
                       {(o.warn || o.note) && <div className="text-amber-700 mt-0.5">{[o.mfrOk === false ? '' : o.warn, o.note].filter(Boolean).join(' · ')}</div>}
                       <div className="flex flex-wrap gap-1 mt-1">{o.breaks.map((b) => { const k = toKrw(b.p, o.cur, rate); return <span key={b.q} className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">{n(b.q)}+ {rawTxt(b.p, o.cur)}{o.cur === 'USD' && k != null ? ` (${krwTxt(k)})` : ''}</span> })}{!o.breaks.length && <span className="text-slate-400">단가 없음</span>}</div>
                     </div>
@@ -258,6 +260,6 @@ function Cell({ x, b, low }) {
   if (!o) return <span className="text-slate-300">없음</span>
   return (<>
     <div className={`font-mono font-bold truncate ${low ? 'text-emerald-700' : 'text-slate-700'}`} title={o.at ? `${rawTxt(o.at.p, o.cur)} · ${n(o.at.buy)}개 살 때` : ''}>{o.warn ? <span className="font-sans text-rose-600" title={o.warn}>⚠ </span> : o.mfrOk == null && <span className="font-sans text-slate-400" title={`제조사 확인 못 함: ${o.mfr}`}>? </span>}{!o.at ? '단가 없음' : o.krw != null ? krwTxt(o.krw) : rawTxt(o.at.p, o.cur)}</div>
-    <div className="text-[11px] text-slate-400 truncate">{o.stock == null ? '재고 모름' : o.stock === 0 ? <span className="text-rose-500">재고 0</span> : <span className={o.enough ? '' : 'text-amber-600'}>재고 {n(o.stock)}</span>}{o.over ? <span className="text-amber-600"> · {n(o.at.buy)}개부터</span> : !o.enough && o.lead ? ` · ${o.lead}` : ''}</div>
+    <div className="text-[11px] text-slate-400 truncate">{o.stock == null ? '재고 모름' : o.stock === 0 ? <span className="text-rose-500">재고 0</span> : <span className={o.enough ? '' : 'text-amber-600'}>재고 {n(o.stock)}</span>}{o.over ? <span className="text-amber-600"> · {n(o.at.buy)}개부터</span> : !o.enough && o.lead && !/^\d+$/.test(o.lead) ? ` · ${o.lead}` : ''}</div>
   </>)
 }

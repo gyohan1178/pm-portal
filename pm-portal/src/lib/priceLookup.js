@@ -54,7 +54,9 @@ export async function lookupVendor(vendor, parts, onPart, isOff = () => false) {
 const up = (v) => String(v || '').toUpperCase()
 const FILLER = new Set(['CONNECTIVITY', 'ELECTRONICS', 'ELECTRIC', 'INC', 'CORP', 'CO', 'LTD', 'THE', 'CORPORATION', 'COMPANY', 'INTERNATIONAL', 'GMBH', 'USA', 'AMERICA', 'PRODUCTS', 'CONTACT',
   'SEMICONDUCTOR', 'SEMICONDUCTORS', 'SEMI', 'TECHNOLOGY', 'TECHNOLOGIES', 'DEVICES', 'POWER', 'SYSTEMS', 'COMPONENTS', 'INDUSTRIES', 'INDUSTRIAL', 'GROUP', 'GLOBAL', 'AUTOMATION', 'SOLUTIONS', 'INSTRUMENTS', 'GENERAL', 'CONNECTORS', 'CABLE', 'WIRE', 'AND', 'OF', 'AG', 'KG', 'LLC', 'AMERICAN', 'NATIONAL'])
-const toks = (v) => up(v).split(/[^A-Z0-9]+/).filter((x) => x.length >= 2 && !FILLER.has(x))
+// 같은 회사의 다른 표기 — 확실한 것만
+const alias = (v) => up(v).replace(/\bT\s*&\s*B\b/g, 'THOMAS BETTS')
+const toks = (v) => alias(v).split(/[^A-Z0-9]+/).filter((x) => x.length >= 2 && !FILLER.has(x))
 // 제조사가 같아 보이나 — 우리 쪽이 비었으면 모름(null). 이름 토막이 하나라도 같으면 같음
 export function sameMfr(ours, theirs) {
   const a = toks(ours), b = toks(theirs)
@@ -62,6 +64,9 @@ export function sameMfr(ours, theirs) {
   const A = a.join(''), B = b.join('')
   return a.some((x) => b.includes(x)) || A === B || (Math.min(A.length, B.length) >= 5 && (A.startsWith(B) || B.startsWith(A)))
 }
+
+// 납기 — 단위 없이 숫자만 오면(OnlineComponents) 주인지 일인지 단정하지 않는다
+export const leadTxt = (v) => (/^\d+$/.test(String(v || '')) ? `${v} (단위 미표시)` : v || '')
 
 // 원화 값 — 달러만 환율로 바꾼다. 다른 통화는 null (비교하지 않음)
 export const toKrw = (p, cur, rate) => (p == null ? null : /^KRW\??$/.test(cur) ? p : cur === 'USD' && rate > 0 ? p * rate : null)
