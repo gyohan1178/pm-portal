@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.268.0'
+export const APP_VERSION = 'v4.269.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.268.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.269.0',
+    date: '2026-12-01',
+    changes: [
+      '📤 ASSY 출고 — 로트 관리 품목은 출고 수량만큼 로트번호와 수량을 화면 · 불출표 · 라벨 · 엑셀에 (선입선출 · 출고 뒤 · 지난 출고는 실제로 나간 로트)',
+    ],
+  },
   {
     version: 'v4.268.0',
     date: '2026-12-01',

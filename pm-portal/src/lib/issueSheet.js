@@ -19,7 +19,7 @@ const MT_LABEL = {
  * @param opt.title      제목
  * @param opt.csName     고객사
  * @param opt.meta       부제 (프로젝트·대수 등)
- * @param opt.rows       [{ no, location, std_code, maker, makerPn, name, unit, qty, makeType, note, byAssy, alts? }]
+ * @param opt.rows       [{ no, location, std_code, maker, makerPn, name, unit, qty, makeType, note, byAssy, alts?, lots? }]
  * @param opt.assyCols   [{ code, qty }]  가로로 늘어놓을 상위품번. 없으면 일반 서식
  * @param opt.gridHtml   랙 배치도 (선택)
  */
@@ -53,6 +53,7 @@ export function buildIssueSheet(opt) {
       return `<td class="c sub">${v ? esc(v) : ''}</td>`
     }).join('')
     const note = (r.note || '').trim()
+    const lots = (r.lots || '').trim()   // 로트 관리 품목 — 어느 로트에서 몇 개 (v4.269.0)
     return grp + `<tr>
       <td class="c nw">${no}</td>
       <td class="loc">${esc(r.location) || '-'}</td>
@@ -65,7 +66,7 @@ export function buildIssueSheet(opt) {
       <td class="chk"></td>
       ${cells}
       <td class="chk"></td>
-    </tr>` + (note ? `<tr class="note"><td></td><td colspan="${fixed.length + assyCols.length - 1}">↳ <b>비고</b> ${esc(note)}</td></tr>` : '')
+    </tr>` + (lots ? `<tr class="note lot"><td></td><td colspan="${fixed.length + assyCols.length - 1}">↳ <b>로트</b> <span class="lotno">${esc(lots)}</span></td></tr>` : '') + (note ? `<tr class="note"><td></td><td colspan="${fixed.length + assyCols.length - 1}">↳ <b>비고</b> ${esc(note)}</td></tr>` : '')
   }).join('')
 
   // 상위품번이 길어 칸을 넘치므로 머리에는 번호만 적고
@@ -135,6 +136,8 @@ export function buildIssueSheet(opt) {
   }
   .legend i { color: #6b7280; font-style: normal; }
   tr.grp td { background: #1a3a6b; color: #fff; font-weight: 700; font-size: 8.5pt; padding: 1.2mm 2mm; }
+  tr.lot td { background: #eef2ff !important; color: #1a3a6b !important; }
+  .lotno { font-family: Consolas, "Courier New", monospace; font-weight: 700; }
   tr.note td { background: #fffbea; font-size: 8pt; color: #6b5518; }
   .alt { font-size: 7pt; color: #047857; font-family: inherit; }
   tr { page-break-inside: avoid; }

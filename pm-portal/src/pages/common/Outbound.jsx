@@ -30,6 +30,7 @@ import { useRemember } from '../../hooks/useRemember'
 import { fetchProjHogis, defaultHogis, writeHogiMissing, restoreHogis } from '../../lib/assyHogi'
 import { recordAssyBatch } from '../../lib/issueAssy'
 import { swallow } from '../../lib/errorLog'
+import { fetchLots, fetchUsedLots, allocLots, splitLots, lotText, lotLabel } from '../../lib/lotFifo'
 
 // 빈 목록은 늘 같은 것 — 새 [] 를 주면 프로젝트를 고르기 전 화면이 끝없이 다시 그려졌다 (v4.260.0)
 const NO_HOGI = []
@@ -306,15 +307,14 @@ export default function Outbound() {
       const qty = Number(r.qty) || 0
       const pack = Number(packQtyOf(r)) || 0
       if (mode !== 'each' || pack <= 0 || qty <= pack) {
-        out.push({ ...r, labelQty: r.qty, part: '', total: 1 })
+        out.push({ ...r, labelQty: r.qty, part: '', total: 1, lots: lotLabel(r._lots) })
         continue
       }
       let n = Math.ceil(qty / pack)
       if (n > MAX_PER_ITEM) { capped.push({ code: r.std_code, want: n }); n = MAX_PER_ITEM }
-      for (let i = 0; i < n; i++) {
-        const q = i === n - 1 ? qty - pack * (n - 1) : pack
-        out.push({ ...r, labelQty: q, part: `${i + 1}/${n}`, total: n })
-      }
+      const qOf = (i) => (i === n - 1 ? qty - pack * (n - 1) : pack)
+      const lp = splitLots(r._lots, Array.from({ length: n }, (_, i) => qOf(i)))   // 장마다 그 장에 들어가는 로트
+      for (let i = 0; i < n; i++) out.push({ ...r, labelQty: qOf(i), part: `${i + 1}/${n}`, total: n, lots: lotLabel(lp[i]) })
     }
     return { labels: out, capped }
   }
@@ -372,6 +372,7 @@ export default function Outbound() {
   }
   // 출고 처리 뒤 — 출고 직전 출고수량으로 계산해 둔 부족 목록 (출고하면 출고수량 칸이 비워진다)
   const [lastShort, setLastShort] = useState(null)
+  const [usedLots, setUsedLots] = useState(null)   // 방금 출고한 줄이 실제로 쓴 로트 { key, m } (v4.269.0) — 다시 뽑는 불출표가 다음 로트를 적지 않게
   function printShortLabels(saved) {
     const rows = saved || shortRows()
     if (!rows.length) { toastError('부족한 품목이 없습니다 — 출고수량이 BOM/대 × 대수보다 적은 전장 품목이 없음'); return }
@@ -380,8 +381,9 @@ export default function Outbound() {
       note: '맨 앞 1장은 상위품번 라벨 · 수량 = BOM/대 × 대수 − 출고수량 (재고는 안 봄)' })
   }
 
-  function printOutLabels() {
+  async function printOutLabels() {
     // 전장(normal)만 + 위치'라벨' 제외 + 미출력(none) 제외 + 수량 입력된 것만
+    const lotFor = await freshLots()
     // ★ 라벨 NO 는 화면 목록(outItems)의 순번과 일치해야 현장에서 불출표와 대조된다.
     //   출력 대상만 다시 1,2,3... 매기면 하네스·미출력이 섞였을 때 번호가 어긋난다.
     const noMap = sheetNo   // v4.153.0 — 불출표와 같은 번호 (보기 · 검색으로 줄을 숨겨도 번호는 그대로)
@@ -395,6 +397,7 @@ export default function Outbound() {
         qty: Number(outQtys[r.item_id]||0),
         no: noMap.get(r.item_id),
         alts: altFor(r)?.text || '',
+        _lots: lotFor(r)?.use || [],
       }))
     if (!rows.length) { toastError('라벨 출력 대상이 없습니다 (전장 자재에 출고수량 입력. 현장재고·하네스·라벨류·미출력 제외).'); return }
 
@@ -461,6 +464,7 @@ export default function Outbound() {
         try { res._moveIds = pickNew(before, await moveRows({ type: '출고', itemIds, since: sinceYesterday() }), lines.map(l => ({ item_id: l.item_id, qty: l.qty }))) } catch { /* 되돌리기만 못 한다 */ }
       }
       if (res && typeof res === 'object') res._short = shortSnap
+      if (res?._moveIds?.length) { try { res._lots = await fetchUsedLots(res._moveIds) } catch { /* 로트 표시만 못 한다 */ } }
       // 생산관리 호기 · 상위품목 기록 (v4.241.0) — 실패해도 출고는 이미 끝났으니 알리기만
       if (res && !res.aborted) {
         const hp = hogiPartsSnap
@@ -479,10 +483,11 @@ export default function Outbound() {
     onSuccess: (res) => {
       if (res?.aborted) { setStockWarning({ errors: res.warnings||[] }); return }
       setLastShort(res?._short?.length ? res._short : null)
+      setUsedLots(res?._lots ? { key: lotKey, m: res._lots } : null)
       const w = res?.warnings||[]
       setStockWarning(null)
       const hb = res?._hogi?.before || []
-      if (res?._moveIds?.length) remember(`ASSY 출고 ${res._moveIds.length}품목`, async () => { const x = await undoMoves(res._moveIds); if (hb.length) await restoreHogis(hb); return `출고 ${x.cnt}줄을 되돌렸습니다${hb.length ? ` · 호기 ${hb.length}대 미불출도` : ''}${x.snap_id ? ` (복구 기록 #${x.snap_id})` : ''}` },
+      if (res?._moveIds?.length) remember(`ASSY 출고 ${res._moveIds.length}품목`, async () => { const x = await undoMoves(res._moveIds); setUsedLots(null); qc.invalidateQueries({ queryKey: ['outLotMeta'], exact: false }); if (hb.length) await restoreHogis(hb); return `출고 ${x.cnt}줄을 되돌렸습니다${hb.length ? ` · 호기 ${hb.length}대 미불출도` : ''}${x.snap_id ? ` (복구 기록 #${x.snap_id})` : ''}` },
         { note: '방금 나간 출고 줄을 지웁니다 — 재고가 출고 전으로 돌아갑니다 (로트도 되돌림).' + (hb.length ? '\n생산관리 호기 미불출 · 파트 불출 체크도 출고 전으로 돌립니다.' : '') + '\n지운 줄은 복구 기록으로 남습니다.', after: () => { refreshProcurement(qc); qc.invalidateQueries({ queryKey: ['outboundHistory'], exact: false }); qc.invalidateQueries({ queryKey: ['production'] }) } })
       if (res?._hogiErr) toastError('출고는 됐지만 생산관리 미불출 저장 실패: ' + res._hogiErr)
       setResult(`출고 처리 완료 (${res?.processed||0}건)` + (w.length?` · 부족 ${w.length}건 제외`:'') + (res?._hogi ? ` · 생산관리 ${res._hogi.touched}대 불출 체크 · 미불출 ${res._hogi.lines}줄` : ''))
@@ -491,6 +496,7 @@ export default function Outbound() {
       qc.invalidateQueries(['inventory'])
       qc.invalidateQueries(['outboundHistory'])
       qc.invalidateQueries({ queryKey: ['outStockMeta'], exact: false })
+      qc.invalidateQueries({ queryKey: ['outLotMeta'], exact: false })
     },
     onError: (e) => { if (e.message !== '__READONLY__') toastError('오류: ' + e.message) },
   })
@@ -573,24 +579,48 @@ export default function Outbound() {
   // 로트 관리 품목의 선입선출 안내.
   //   먼저 써야 할 로트(가장 오래된 것)와 기한 초과 여부를 보여준다.
   //   로트를 등록해도 출고 화면에 안 보이면 선입선출이 되지 않는다.
-  const { data: lotMeta = {} } = useQuery({
+  //   v4.269.0 — 출고 수량만큼 어느 로트에서 몇 개인지 (여러 로트면 모두) · 불출표 · 라벨 · 엑셀에도
+  const { data: lotMeta = { managed: new Set(), lots: {} }, refetch: refetchLots } = useQuery({
     queryKey: ['outLotMeta', outItemIds.join(',')],
     enabled: outItemIds.length > 0,
+    staleTime: 30 * 1000,
+    queryFn: () => fetchLots(outItemIds),
+  })
+  // 지난 출고를 불러온 화면 — 그때 실제로 나간 로트
+  const isReplayProj = !!replay && selProject === replay.projId
+  const { data: replayLots, refetch: refetchReplayLots } = useQuery({
+    queryKey: ['outReplayLots', replay?.at || '', replay?.projId || ''],
+    enabled: !!replay?.at && !!replay?.projId,
     staleTime: 60 * 1000,
     queryFn: async () => {
-      const { data } = await supabase.rpc('pm_lot_list', { p_item_id: null, p_only_left: true })
-      const m = {}
-      ;(data || []).forEach(l => {
-        if (!outItemIds.includes(l.item_id)) return
-        // 품목별로 먼저 쓸 것(fifo_rank 1) 하나만 남기고, 기한 초과 건수를 센다
-        if (!m[l.item_id]) m[l.item_id] = { first: null, expired: 0, count: 0 }
-        m[l.item_id].count += 1
-        if (l.expired) m[l.item_id].expired += 1
-        if (l.fifo_rank === 1) m[l.item_id].first = l
-      })
-      return m
+      const rows = await fetchAll(() => supabase.from('stock_movements').select('id').eq('movement_type', '출고').eq('processed_at', replay.at).eq('project_id', replay.projId).order('id'))
+      return fetchUsedLots(rows.map(x => x.id))
     },
   })
+  const lotKey = `${selCustomer}|${selProject}|${outUnits}|${bomSig}`   // 대수 · BOM 을 바꾸면 방금 출고의 로트는 더 안 보인다
+  // 이 품목에 적을 로트 — { use, lack, done }. done = 실제로 나간 로트(방금 · 지난 출고), 아니면 출고하면 나갈 로트
+  //   재고를 빼는 전장(normal)만. 출고 전인데 로트 관리 품목이 아니면 null
+  function lotOf(item, meta = lotMeta, rp = replayLots) {
+    const id = item.item_id
+    if (!meta.managed.has(id) || mtOf(id) !== 'normal') return null
+    if (isReplayProj) return { ...(rp?.[id] || { use: [], lack: 0 }), done: true, wait: !rp }
+    const q = Number(outQtys[id]) || 0
+    if (!(q > 0) && usedLots?.key === lotKey && usedLots.m[id]) return { ...usedLots.m[id], done: true }
+    return { ...allocLots(meta.lots[id], q), done: false, q }
+  }
+  // 종이 · 라벨 · 엑셀은 뽑기 직전에 로트를 다시 읽는다 (화면을 열어 둔 사이 다른 사람이 출고했을 수 있다)
+  //   → 품목 → 로트. 못 읽으면 알리고 로트 없이 뽑는다
+  async function freshLots() {
+    try {
+      const a = await refetchLots()
+      if (a.error) throw a.error
+      let rp
+      if (isReplayProj) { const b = await refetchReplayLots(); if (b.error) throw b.error; rp = b.data }
+      return (item) => lotOf(item, a.data || { managed: new Set(), lots: {} }, rp)
+    } catch (e) { toastError('로트를 못 읽어 로트번호가 빠집니다 — ' + (e?.message || e)); return () => null }
+  }
+  const lotStr = (l) => { const t = l ? lotText(l.use, l.lack) : ''; return t && l.done ? `${t} (나간 로트)` : t }
+
 
   // ── 정렬은 수량과 분리 (수량 입력해도 순서 안 바뀌게) ──
   // 정렬 순서만 먼저 확정 → 수량은 렌더 시 outQtys에서 직접 읽음
@@ -678,7 +708,7 @@ export default function Outbound() {
   // 불출표 HTML 빌더 (공용)
   // 불출표는 다품목 출고와 같은 서식을 쓴다.
   //   현장에서 두 종이가 달라 보이면 헷갈리기 때문이다.
-  function buildSheet(title, rows, qtyFn, extraMeta) {
+  function buildSheet(title, rows, qtyFn, extraMeta, lotFor = () => null) {
     return buildIssueSheet({
       title,
       csName: selCustomer ? (customers.find(c => c.id === selCustomer)?.name || '') : '',
@@ -691,7 +721,7 @@ export default function Outbound() {
         location: r.location, std_code: r.std_code,
         maker: r.maker, makerPn: r.makerPn, alts: altFor(r)?.short || '', name: r.name,
         unit: r.unit || 'EA', qty: qtyFn(r),
-        makeType: mtOf(r.item_id), note: noteOf(r.item_id),
+        makeType: mtOf(r.item_id), note: noteOf(r.item_id), lots: lotStr(lotFor(r)),
       })),
       // 쪽마다 맨 아래 상위품번 (v4.240.3) — 불출표가 여러 장이어도 어느 ASSY 것인지 보이게
       footer: curProj?.code ? `상위품번 <span class="fc">${escHtml(curProj.code)}</span>${revTxt ? ` · ${escHtml(revTxt)}` : ''}${curProj.name ? ` · ${escHtml(curProj.name)}` : ''}${extraMeta ? ` · ${escHtml(extraMeta)}` : ''}` : '',
@@ -726,21 +756,23 @@ export default function Outbound() {
   //     값이라 현장재고·하네스는 비워 두는 것이 맞다.
   //     그런데 불출표에는 0으로 찍혀 현장에서 몇 개인지 알 수가 없었다.
   //     종이에는 BOM 소요(BOM/대 × 대수)를 적어 준다.
-  function printIssueSheet() {
+  async function printIssueSheet() {
     const rows = outOrder.filter(onSheet)   // 불출 미대상 · 소요 0 빼고 (v4.153.0) — 화면 번호(No)와 같은 순서
     if (!rows.length) { toastError('출력할 품목이 없습니다'); return }
+    const lotFor = await freshLots()
     const qtyFn = r => {
       const out = Number(outQtys[r.item_id]) || 0
       if (out > 0) return out
       return (Number(r.bom_qty) || 0) * (outUnits || 1)
     }
-    openPrint(buildSheet('자재 불출표', rows, qtyFn, `${outUnits}대`))
+    openPrint(buildSheet('자재 불출표', rows, qtyFn, `${outUnits}대`, lotFor))
   }
   // 박스 불출표 엑셀 (v4.167.2) — 지금 화면에 보이는 줄 그대로 (보기 · 제조사 · 검색 필터 반영)
   //   No · 불출수량은 종이 불출표와 같은 값 (불출 미대상 · 소요 0 줄은 No 가 비고 불출수량 0)
   async function exportBoxSheet() {
     const rows = outItems
     if (!rows.length) { toastError('내보낼 줄이 없습니다'); return }
+    const lotFor = await freshLots()
     const sheetQty = r => { const out = Number(outQtys[r.item_id]) || 0; return out > 0 ? out : (Number(r.bom_qty) || 0) * (outUnits || 1) }
     const csName = selCustomer ? (customers.find(c => c.id === selCustomer)?.name || '') : ''
     const pjCode = selProject ? (projects.find(p => p.id === selProject)?.code || '') : ''
@@ -765,6 +797,7 @@ export default function Outbound() {
           '불출수량': onSheet(r) ? sheetQty(r) : 0,
           '출고수량': Number(outQtys[r.item_id]) || 0,
           '제작구분': MT_LABEL[mtOf(r.item_id)] || '',
+          '로트': lotStr(lotFor(r)),
           '비고': noteOf(r.item_id) || '',
         })),
         sheetName: '박스불출표',
@@ -1036,30 +1069,23 @@ export default function Outbound() {
                             <div className="flex items-center gap-1.5 min-w-0"><span className="font-mono text-xs text-indigo-600 truncate">{item.std_code}</span>{item.cat && <span className="shrink-0 px-1 rounded bg-slate-100 text-[10px] font-semibold text-slate-500">{item.cat}</span>}</div>
                             <div className="truncate">{item.name}</div>
                             {(() => {
-                              // 로트 관리 품목이면 먼저 쓸 시리얼을 알려준다
-                              const lm = lotMeta[item.item_id]
-                              if (!lm?.first) return null
-                              const f = lm.first
+                              // 로트 관리 품목 — 이 수량이면 어느 로트에서 몇 개 (선입선출 · DB 가 빼는 순서 그대로)
+                              const l = lotOf(item)
+                              if (!l || l.wait) return null
+                              const lots = lotMeta.lots[item.item_id] || []
+                              const show = l.use.length || l.done || l.lack > 0 ? l.use : lots.slice(0, 1).map(x => ({ serial_no: x.serial_no, qty: 0, left: Number(x.qty_left) || 0, expired: x.expired }))
+                              const bad = show.some(u => u.expired)
                               return (
-                                <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                                  <span className={`px-1 py-0.5 rounded text-[10px] font-bold ${
-                                    f.expired ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white'}`}>
-                                    {f.expired ? '기한초과' : '먼저사용'}
-                                  </span>
-                                  <span className="text-[11px] font-bold text-slate-600"
-                                    style={{ fontFamily: 'ui-monospace,Menlo,monospace' }}>
-                                    {f.serial_no}
-                                  </span>
-                                  {f.expire_date && (
-                                    <span className={`text-[10px] ${
-                                      f.expired ? 'text-rose-600 font-bold' : 'text-slate-400'}`}>
-                                      {f.expire_date}까지
-                                    </span>
-                                  )}
-                                  <span className="text-[10px] text-slate-400">잔 {f.qty_left}</span>
-                                  {lm.count > 1 && (
-                                    <span className="text-[10px] text-slate-400">외 {lm.count - 1}로트</span>
-                                  )}
+                                <div className="flex items-center gap-1 mt-0.5 flex-wrap font-normal" data-out-lot={item.std_code}
+                                  title={lots.map(x => `${x.serial_no} · 남은 ${x.qty_left}${x.in_date ? ` · 입고 ${x.in_date}` : ''}${x.expire_date ? ` · ${x.expire_date}까지` : ''}`).join('\n') || '남은 로트 없음'}>
+                                  <span className={`px-1 py-0.5 rounded text-[10px] font-bold text-white ${l.done ? 'bg-emerald-600' : bad ? 'bg-rose-600' : 'bg-indigo-600'}`}>{l.done ? '나간 로트' : bad ? '로트 · 기한초과' : '로트'}</span>
+                                  {show.map((u, i) => (
+                                    <span key={i} className="text-[11px] font-bold text-slate-600 font-mono">{u.serial_no || '(번호 없음)'}{u.qty > 0 ? <span className="text-indigo-600"> ×{u.qty}</span> : null}{!l.done && u.left != null ? <span className="text-[10px] font-normal text-slate-400"> 잔 {u.left}</span> : null}</span>
+                                  ))}
+                                  {l.done && !l.use.length && !l.lack && <span className="text-[10px] text-slate-400">기록 없음</span>}
+                                  {l.lack > 0 && <span className="px-1 rounded bg-rose-50 text-rose-600 text-[10px] font-bold" data-out-lot-lack title="로트 관리에 남은 로트가 모자랍니다 — 품질 › 로트 관리에서 등록하세요">로트 없음 {l.lack}</span>}
+                                  {!l.done && !l.lack && !lots.length && <span className="text-[10px] font-bold text-rose-600">남은 로트 없음</span>}
+                                  {!l.done && lots.length > show.length && <span className="text-[10px] text-slate-400">외 {lots.length - show.length}로트</span>}
                                 </div>
                               )
                             })()}
