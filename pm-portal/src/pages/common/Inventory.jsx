@@ -70,23 +70,27 @@ function filterInventory(all, search, same) {
   })
 }
 
+// v4.260.0 — 머리글을 누르면 정렬 (숫자는 큰 것부터) · 노트북(1366)에 다 들어오게 두 값을 한 칸에 두 줄로
 const COLS = [
-  {key:'std_code', label:'기준코드', defaultWidth:100},
-  {key:'name', label:'품명', defaultWidth:160},
-  {key:'manufacturer', label:'제조사', defaultWidth:100},
-  {key:'manufacturer_code', label:'제조사품번', defaultWidth:120},
-  {key:'type', label:'구분', defaultWidth:75},
-  {key:'unit', label:'단위', defaultWidth:45},
-  {key:'qty', label:'현재고', defaultWidth:65},
-  // 보관위치 — 현재고 옆으로 (v4.201.1). 예전엔 맨 끝이라 PC 화면 밖으로 밀려 안 보였다 · 눌러서 바로 입력
+  {key:'std_code', label:'기준코드', defaultWidth:206, sub:[{key:'name',label:'품명'}]},
+  {key:'manufacturer', label:'제조사', defaultWidth:150, sub:[{key:'manufacturer_code',label:'품번'}]},
+  {key:'type', label:'구분', defaultWidth:92, sub:[{key:'unit',label:'단위'}]},
+  {key:'qty', label:'현재고', defaultWidth:80},
   {key:'location', label:'보관위치', defaultWidth:110},
-  {key:'purchase_price', label:'매입가', defaultWidth:75},
-  {key:'value', label:'재고금액', defaultWidth:90},
-  {key:'safety_stock', label:'안전재고', defaultWidth:70},
-  {key:'status', label:'상태', defaultWidth:75},
-  {key:'stock_managed', label:'재고관리', defaultWidth:75},
-  {key:'cs_codes', label:'고객사 코드', defaultWidth:160},
+  {key:'value', label:'재고금액', defaultWidth:132, sub:[{key:'purchase_price',label:'매입가'}]},
+  {key:'status', label:'상태', defaultWidth:96, sub:[{key:'safety_stock',label:'안전'}]},
+  {key:'stock_managed', label:'재고관리', defaultWidth:80},
+  {key:'cs_codes', label:'고객사 코드', defaultWidth:110},
 ]
+const NUM_SORT = new Set(['qty', 'value', 'purchase_price', 'safety_stock'])
+// 정렬 값 — 재고금액은 화면에 보이는 값(현재고 × 매입가)
+const SORT_GET = {
+  std_code: r => r.items?.std_code, name: r => r.items?.name, manufacturer: r => r.items?.manufacturer, manufacturer_code: r => r.items?.manufacturer_code,
+  type: r => catOf(r.items), unit: r => r.items?.unit, qty: r => Number(r.qty) || 0, location: r => r.location,
+  value: r => (Number(r.qty) || 0) * (Number(r.items?.purchase_price) || 0), purchase_price: r => Number(r.items?.purchase_price) || 0,
+  safety_stock: r => Number(r.items?.safety_stock) || 0, status: r => r.qty === 0 ? 0 : r.qty < (r.items?.safety_stock || 0) && r.items?.safety_stock > 0 ? 1 : 2,
+  stock_managed: r => (r.items?.stock_managed ?? true) ? 1 : 0, cs_codes: r => (r.items?.customer_item_codes || []).map(c => c.customer_code).join(' '),
+}
 
 export default function Inventory() {
   const [search, setSearch] = useState('')
@@ -353,9 +357,23 @@ export default function Inventory() {
   const condRows = useMemo(() => brandFilter==='전체' ? baseRows : baseRows.filter(r => (r.items?.manufacturer||'') === brandFilter), [baseRows, brandFilter])
   const isZero = r => r.qty===0
   const isLow = r => r.qty<(r.items?.safety_stock||0)&&r.items?.safety_stock>0
-  const rows = useMemo(() => kpiF==='zero' ? condRows.filter(isZero) : kpiF==='low' ? condRows.filter(isLow) : condRows, [condRows, kpiF])
+  const kpiRows = useMemo(() => kpiF==='zero' ? condRows.filter(isZero) : kpiF==='low' ? condRows.filter(isLow) : condRows, [condRows, kpiF])
+  // 머리글 정렬 (v4.260.0) — 한 번: 숫자는 큰 것부터 · 글자는 가나다 / 두 번: 거꾸로 / 세 번: 원래 순서. 빈 값은 늘 맨 뒤
+  const [srt, setSrt] = useState({ key: null, dir: 'asc' })
+  const onSort = (key) => setSrt(p => { const first = NUM_SORT.has(key) ? 'desc' : 'asc'; return p.key !== key ? { key, dir: first } : p.dir === first ? { key, dir: first === 'asc' ? 'desc' : 'asc' } : { key: null, dir: 'asc' } })
+  const rows = useMemo(() => {
+    const get = srt.key && SORT_GET[srt.key]
+    if (!get) return kpiRows
+    const sg = srt.dir === 'asc' ? 1 : -1
+    return kpiRows.map(r => [get(r), r]).sort(([a, x], [b, y]) => {
+      const ae = a == null || a === '', be = b == null || b === ''
+      if (ae || be) return ae && be ? 0 : ae ? 1 : -1
+      const c = typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'ko', { numeric: true })
+      return c ? c * sg : String(x.items?.std_code || '').localeCompare(String(y.items?.std_code || ''))
+    }).map(p => p[1])
+  }, [kpiRows, srt])
   // 수천 줄을 한 번에 그리면 체크 · 입력이 밀린다. 300줄씩 그리고 「더 보기」로 늘린다.
-  const vis = useVisibleRows(rows, 300, [appliedSearch, typeFilter, brandFilter, hideExcluded, kpiF])
+  const vis = useVisibleRows(rows, 300, [appliedSearch, typeFilter, brandFilter, hideExcluded, kpiF, srt])
   const zeroStock=condRows.filter(isZero).length
   const belowSafety=condRows.filter(isLow).length
   const totalValue=condRows.reduce((a,r)=>a+(r.qty*(r.items?.purchase_price||0)),0)
@@ -589,11 +607,11 @@ export default function Inventory() {
       )}
 
       {isLoading ? (
-        <ResizableTable cols={COLS} storageKey="inventory_cols" fill fillMin={360}>
+        <ResizableTable cols={COLS} storageKey="inventory_cols2" fill fillMin={360}>
           {() => <tbody data-inv-loading><SkeletonRows cols={COLS.length} rows={10} two={[1]} /></tbody>}
         </ResizableTable>
       ) : (
-        <ResizableTable cols={COLS} storageKey="inventory_cols" fill fillMin={360} after={<MoreRows {...vis} />}>
+        <ResizableTable cols={COLS} storageKey="inventory_cols2" sortKey={srt.key} sortDir={srt.dir} onSort={onSort} fill fillMin={360} after={<MoreRows {...vis} />}>
           {() => (
             <tbody>
               {error ? <ErrorRow cols={COLS.length} error={error} onRetry={refetch} />
@@ -606,24 +624,27 @@ export default function Inventory() {
                 const itemValue=r.qty*(r.items?.purchase_price||0)
                 return (
                   <tr key={r.id} className={`border-b border-slate-100 hover:bg-slate-50 ${status==='zero'?'bg-red-50/20':status==='low'?'bg-amber-50/20':''}`}>
-                    <td className="px-3 py-2 font-mono text-xs text-indigo-600 overflow-hidden truncate"><ItemLink code={r.items?.std_code} />
+                    <td className="px-3 py-2 font-mono text-xs text-indigo-600 overflow-hidden"><ItemLink code={r.items?.std_code} />
                       {sameReps.has(r.item_id) && <div className="text-[10px] font-sans font-semibold text-violet-500 truncate" title={`같은품목 묶음 — ${sameReps.get(r.item_id).map(x => x.code).join(', ')} 의 재고가 여기에 합쳐져 있습니다`}>묶음 +{sameReps.get(r.item_id).map(x => x.code).join(', ')}</div>}
-                      {same?.has(r.item_id) && <div className="text-[10px] font-sans font-semibold text-violet-500 truncate">묶음 → {same.get(r.item_id).repCode}</div>}</td>
-                    <td className="px-3 py-2 font-semibold text-slate-800 overflow-hidden truncate">{r.items?.name}</td>
-                    <td className="px-3 py-2 text-slate-500 overflow-hidden truncate">{r.items?.manufacturer||'-'}</td>
-                    <td className="px-3 py-2 font-mono text-xs text-slate-400 overflow-hidden truncate">{r.items?.manufacturer_code||'-'}</td>
-                    <td className="px-3 py-2"><span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold ${catBadge(catOf(r.items))}`}>{catOf(r.items)}</span></td>
-                    <td className="px-3 py-2 text-slate-500">{r.items?.unit}</td>
+                      {same?.has(r.item_id) && <div className="text-[10px] font-sans font-semibold text-violet-500 truncate">묶음 → {same.get(r.item_id).repCode}</div>}
+                      <div className="font-sans text-[11.5px] text-slate-600 truncate" title={r.items?.name||''}>{r.items?.name}</div></td>
+                    <td className="px-3 py-2 overflow-hidden">
+                      <div className="text-slate-600 truncate" title={r.items?.manufacturer||''}>{r.items?.manufacturer||'-'}</div>
+                      <div className="font-mono text-[11px] text-slate-400 truncate" title={r.items?.manufacturer_code||''}>{r.items?.manufacturer_code||''}</div>
+                    </td>
+                    <td className="px-3 py-2 overflow-hidden"><span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold ${catBadge(catOf(r.items))}`}>{catOf(r.items)}</span><div className="text-[11px] text-slate-400">{r.items?.unit}</div></td>
                     <QtyCell row={r} canEdit={canEdit} onSave={(qty)=>qtyMut.mutateAsync({ row:r, qty })}
                       cls={status==='zero'?'text-red-600':status==='low'?'text-amber-700':'text-slate-900'} />
                     <LocCell row={r} canEdit={canEdit} aux={auxAll.get(r.item_id)} onSave={(loc)=>locMut.mutateAsync({ row:r, loc })} />
-                    <td className="px-3 py-2 text-right text-slate-500">{r.items?.purchase_price?Number(r.items.purchase_price).toLocaleString():'-'}</td>
-                    <td className="px-3 py-2 text-right font-semibold text-slate-700">{itemValue>0?itemValue.toLocaleString():'-'}</td>
-                    <td className="px-3 py-2 text-right text-slate-400">{safety||'-'}</td>
+                    <td className="px-3 py-2 text-right overflow-hidden" data-inv-value={itemValue}>
+                      <div className="font-semibold text-slate-700">{itemValue>0?itemValue.toLocaleString():'-'}</div>
+                      <div className="text-[11px] text-slate-400">{r.items?.purchase_price?`@ ${Number(r.items.purchase_price).toLocaleString()}`:'단가 없음'}</div>
+                    </td>
                     <td className="px-3 py-2">
                       {status==='zero'&&<span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-600">재고없음</span>}
                       {status==='low'&&<span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700">안전재고↓</span>}
                       {status==='ok'&&<span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">정상</span>}
+                      {safety>0&&<div className="text-[11px] text-slate-400">안전 {safety}</div>}
                     </td>
                     <td className="px-3 py-2">
                       <button onClick={()=>stockMgmtMut.mutate({itemId:r.item_id,value:!(r.items?.stock_managed??true)})}
@@ -633,7 +654,7 @@ export default function Inventory() {
                         {(r.items?.stock_managed??true)?'📦 관리':'제외'}
                       </button>
                     </td>
-                    <td className="px-3 py-2"><div className="flex flex-wrap gap-1">{(r.items?.customer_item_codes||[]).map((c,i)=><span key={i} className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-500"><span className="text-slate-300">{c.customers?.name}</span>{c.customer_code}</span>)}</div></td>
+                    <td className="px-3 py-2 overflow-hidden" title={(r.items?.customer_item_codes||[]).map(c=>`${c.customers?.name||''} ${c.customer_code}`).join('\n')}><div className="flex flex-wrap gap-1">{(r.items?.customer_item_codes||[]).map((c,i)=><span key={i} className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-500"><span className="text-slate-300">{c.customers?.name}</span>{c.customer_code}</span>)}</div></td>
                   </tr>
                 )
               })}
@@ -672,7 +693,7 @@ function QtyCell({ row, canEdit, onSave, cls }) {
         onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEdit(null) }}
         onBlur={() => { if (!busy) setEdit(null) }}
         inputMode="decimal"
-        className="w-20 px-1.5 py-1 text-right font-bold border-2 border-indigo-400 rounded focus:outline-none" />
+        className="w-full px-1.5 py-1 text-right font-bold border-2 border-indigo-400 rounded focus:outline-none" />
     </td>
   )
 }

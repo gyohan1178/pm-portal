@@ -197,7 +197,7 @@ function ProductionCustomerInner() {
     : [['list', '📋 기본현황'], ['cal', '📅 생산일정']]
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {confirmEl}
       <PageHead crumb="현장" title={`${CUST_NAME[cs] || cs} 생산관리`}
         desc={<>{isAx
@@ -225,8 +225,8 @@ function ProductionCustomerInner() {
           </div>
         </div>
       </PageHead>
-      <AutoSyncNote cs={cs} />
-      {/* 고객사 — 머리 아래 (v4.168.0 · 다른 화면과 같은 자리) */}
+      {/* 고객사 — 머리 아래 (v4.168.0 · 다른 화면과 같은 자리) · 자동 불러오기 안내와 한 줄로 (v4.260.0 — 목록이 더 보이게) */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <div className="flex items-center gap-1">
         {[['AX','AXCELIS','#8b5cf6'],['CSK','CSK','#f59e0b'],['ED','Edwards','#3b82f6'],['VM','VM','#10b981']].map(([code,name,color])=>(
           <button key={code} onClick={()=>nav(`/production/${code}`)}
@@ -234,6 +234,8 @@ function ProductionCustomerInner() {
             <span className="w-1.5 h-1.5 rounded-full" style={{background:cs===code?'#fff':color}} />{name}
           </button>
         ))}
+      </div>
+      <AutoSyncNote cs={cs} />
       </div>
 
       {tab === 'cal' && <ProductionCalendar rows={rows} />}

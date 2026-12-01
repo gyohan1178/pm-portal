@@ -11,7 +11,7 @@ import { needDateReady } from '../../lib/needDate'
 import { todayISO } from '../../lib/utils'
 import { parseThirdPartySheet, tpKey, thirdPartyReady, syncThirdPartyProduction } from '../../lib/thirdParty'
 import { parseAxPoWorkbook } from '../../lib/axPoFile'
-import { axSyncPreview, axSyncRun } from '../../lib/orderIntake'
+import { axSyncPreview, axSyncRun, cancelAxPicked } from '../../lib/orderIntake'
 import { parseShipped, shipTargets, markShipped } from '../../lib/axShip'
 import { useMyProfile } from '../../hooks/useProfile'
 
@@ -500,6 +500,19 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
         hogiDone = Array.isArray(hd) ? hd[0] : hd
       } catch (e) { warns.push('납품 완료 호기 처리 실패: ' + (e?.message || e)) }
 
+      // ①-2 취소로 고른 줄 → 수주대장도 취소 (v4.260.0) — 연동(②)보다 먼저. 생산관리는 수주대장 줄을 따라간다
+      //   알림은 따로 모았다가 ② 뒤에 붙인다 — warns 에 바로 넣으면 ②(생산관리 연동)가 막힌다
+      let ledCancel = 0, ledIds = new Set()
+      const ledWarns = []
+      const cancelPick = dis.filter(d => d.kind === '취소' && !d.tp)
+      if (cancelPick.length) {
+        try {
+          const r = await cancelAxPicked(cancelPick, me?.name || null)
+          ledCancel = r.n; ledIds = new Set(r.ids)
+          if (r.kept) ledWarns.push(`수주대장 ${r.kept}줄은 품번이 다르거나 납품이 있어 취소하지 않았습니다 — 수주대장에서 확인하세요`)
+        } catch (e) { ledWarns.push('수주대장 취소 실패: ' + (e?.message || e) + ' — 수주대장에서 직접 취소해 주세요') }
+      }
+
       // ② PO 를 고쳤으면 생산관리 호기도 맞춰야 한다.
       //   따로 눌러야 하는 구조라 빠뜨리기 쉬워, 적용 직후 바로 돌린다.
       //   실패해도 PO 적용은 유효하므로 안내만 남긴다.
@@ -515,6 +528,8 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
       } else {
         warns.push('납품 완료 처리가 안 돼 생산관리 연동은 돌리지 않았습니다 — 생산관리 화면의 「PO 연동」을 눌러 주세요')
       }
+
+      warns.push(...ledWarns)
 
       // ③ 3rd party PO → 생산관리 Sub Assy 한 줄 (11 · 12번대만)
       let tpSync = null
@@ -536,6 +551,21 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
           const upd = op.upd.filter(u => !no(u))
           op = { ...op, upd, hist: op.hist.filter(h => !(h.field === 'delivered' && drop.has(`${h.order_id}|${h.line_key}`))),
             tpPos: [...new Set(upd.filter(u => u.tp).map(u => u.po_no))], summary: { ...op.summary, tpDelivered: upd.filter(u => u.tp).length } }
+        }
+      }
+      // 취소 줄 맞추기 (v4.260.0) — ①-2 에서 이미 취소한 줄은 두 번 쓰지 않고, 사람이 취소를 체크 해제한 줄은 수주대장도 취소하지 않는다
+      if (op) {
+        const okCancel = new Set(cancelPick.map(d => `${d.po_number}|${d.order_line || '1'}/${d.del_line || '1'}`))
+        const unpicked = new Set((diff.disappeared || []).filter(d => !d.tp).map(d => `${d.po_number}|${d.order_line || '1'}/${d.del_line || '1'}`).filter(k => !okCancel.has(k)))
+        const keyU = (u) => `${u.po_no}|${u.key}`, keyH = (h) => `${h.po_no}|${h.line_key}`
+        const doneKeys = new Set(op.upd.filter(u => ledIds.has(u.id)).map(keyU))
+        const stripKeys = new Set(op.upd.filter(u => u.patch?.cancelled && !ledIds.has(u.id) && unpicked.has(keyU(u))).map(keyU))
+        if (doneKeys.size || stripKeys.size) {
+          const upd = op.upd.filter(u => !ledIds.has(u.id))
+            .map(u => { if (!stripKeys.has(keyU(u))) return u; const { cancelled: _c, ...patch } = u.patch; return { ...u, patch } })
+            .filter(u => Object.keys(u.patch).length)
+          const hist = op.hist.filter(h => !doneKeys.has(keyH(h)) && !(h.field === 'line_del' && stripKeys.has(keyH(h))))
+          op = { ...op, upd, hist }
         }
       }
       if (op && (op.newPos.length || op.upd.length || op.add.length)) {
@@ -562,7 +592,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
         catch (e) { warns.push('배송중 표시 실패: ' + (e?.message || e)) }
       }
 
-      return { changed: diff.changes.length, inserted, created, done, canceled,
+      return { changed: diff.changes.length, inserted, created, done, canceled, ledCancel,
                priceFilled, sync, hogiDone, warns, tpSync, ord, shipN, tpDlv: ord ? op.summary.tpDelivered : 0 }
     },
     onSuccess: (r) => {
@@ -580,7 +610,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
       const tpMsg = ts && (ts.created || ts.updated || ts.unlinked)
         ? ` · 3rd party 생산관리(신규 ${ts.created}, 갱신 ${ts.updated}${ts.unlinked ? `, 연결 해제 ${ts.unlinked}` : ''})` : ''
       const ordMsg = r.ord ? ` · 수주대장(새 PO ${r.ord.created} · 바뀐 품목 ${r.ord.changed}${r.ord.resets ? ` · 재회신 ${r.ord.resets}` : ''}${r.ord.orderDate ? ` · 발주일 채움 ${r.ord.orderDate}` : ''})` : ''
-      const shipMsg = `${r.tpDlv ? ` · 3rd party 납품 ${r.tpDlv}줄` : ''}${r.shipN ? ` · 🚚 배송중 ${r.shipN}줄` : ''}`
+      const shipMsg = `${r.ledCancel ? ` · 수주대장 취소 ${r.ledCancel}줄` : ''}${r.tpDlv ? ` · 3rd party 납품 ${r.tpDlv}줄` : ''}${r.shipN ? ` · 🚚 배송중 ${r.shipN}줄` : ''}`
       setResult(`적용 완료 —${shipMsg ? shipMsg.slice(2) + ' ·' : ''} 변경 ${r.changed}건, 신규 ${r.inserted}건${r.created ? `, 자동등록 ${r.created}건` : ''}${r.done ? `, 납품완료 ${r.done}건` : ''}${r.canceled ? `, 취소 ${r.canceled}건` : ''}${r.priceFilled ? `, 완료건 단가채움 ${r.priceFilled}건` : ''}${syncMsg}${doneMsg}${tpMsg}${ordMsg}`)
       setRows([]); setDiff(null); setDisCheck({}); setTp({ rows: [], skipped: [] }); setShipped([])
       qc.invalidateQueries(['cpo']); qc.invalidateQueries(['shortage'])

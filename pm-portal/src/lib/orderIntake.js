@@ -669,6 +669,41 @@ export async function axSyncRun(pv, meName) {
   return { created, changed: pv.upd.length + pv.add.length, logs: all.length, resets: pv.summary.resets, orderDate: pv.headFill?.length || 0 }
 }
 
+// PO 엑셀 업로드에서 사람이 「취소」로 고른 줄 → 수주대장 줄도 취소 (v4.260.0)
+//   예전엔 고객사 PO 만 취소되고 수주대장 · 생산관리에는 진행 중으로 남았다 (110140450 · 47970HKF)
+//   PO · 라인 · 분할 · 품번이 다 같고 납품이 없는 줄만. 취소되면 손 안 댄 생산 호기는 DB 가 같이 뺀다 (취소호기_반영_261201.sql)
+export async function cancelAxPicked(list, meName) {
+  const want = new Map()   // 줄 → 품번들 (같은 줄에 품번이 둘일 수 있다)
+  for (const d of list) { const k = `${d.po_number}|${d.order_line || '1'}/${d.del_line || '1'}`; if (!want.has(k)) want.set(k, new Set()); want.get(k).add(String(d.code || '').toUpperCase()) }
+  const nos = [...new Set(list.map((d) => d.po_number).filter(Boolean))]
+  const hit = [], kept = []
+  for (let i = 0; i < nos.length; i += 100) {
+    const { data: os, error } = await supabase.from('pm_order').select('id,po_no').eq('customer_code', 'AX').in('po_no', nos.slice(i, i + 100))
+    if (error) throw error
+    if (!os?.length) continue
+    const noOf = new Map(os.map((o) => [o.id, o.po_no]))
+    const ls = await fetchAll(() => supabase.from('pm_order_line').select('id,order_id,line_no,del_line,raw_pn,qty,delivered_qty,cancelled,items(std_code)').in('order_id', os.map((o) => o.id)).order('id'))
+    for (const l of ls) {
+      const codes = want.get(`${noOf.get(l.order_id)}|${l.line_no}/${l.del_line}`)
+      if (!codes || l.cancelled) continue
+      const mine = String(l.items?.std_code || (l.raw_pn ? `AX-${l.raw_pn}` : '')).toUpperCase()
+      if (!codes.has(mine) || +l.delivered_qty > 0) { kept.push(l); continue }
+      hit.push(l)
+    }
+  }
+  if (!hit.length) return { n: 0, kept: kept.length, ids: [] }
+  const t = new Date().toISOString(), text = '고객사 취소 — PO 엑셀에서 빠진 줄을 취소로 고름'
+  for (let i = 0; i < hit.length; i += 150) {
+    const { error } = await supabase.from('pm_order_line')
+      .update({ cancelled: true, cancel_reason: text, cancelled_name: meName || null, cancelled_at: t, updated_at: t }).in('id', hit.slice(i, i + 150).map((l) => l.id))
+    if (error) throw error
+  }
+  const { error: e2 } = await supabase.from('pm_order_change').insert(hit.map((l) => ({
+    order_id: l.order_id, line_key: `${l.line_no}/${l.del_line}`, field: 'line_del', before_val: `${l.items?.std_code || l.raw_pn || ''} ×${+l.qty}`, after_val: `취소 — ${text}`, source: 'po_file', changed_name: meName || null })))
+  if (e2) throw e2
+  return { n: hit.length, kept: kept.length, ids: hit.map((l) => l.id) }
+}
+
 // ── 목록 ────────────────────────────────────────────────────
 // 큰 표를 1,000줄씩 「동시에」 받는다 — 예전엔 13,000줄을 14번 차례로 받아 화면 열기 · 작업 뒤마다 오래 걸렸다 (v4.90.6)
 async function fetchParallel(table, cols, { order = 'id', first = 3, conc = 6, page = 1000 } = {}) {

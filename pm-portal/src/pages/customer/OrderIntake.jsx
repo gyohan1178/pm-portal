@@ -868,12 +868,12 @@ export default function OrderIntake() {
   // 줄 취소 · 되돌리기 · 정식 PO 번호 · 명세서번호 — 편집 권한이면 누구나 (v4.94.0)
   const cancelMut = useMutation({
     mutationFn: ({ ls, reason, memo }) => cancelLines(ls, reason, memo, meName),
-    onSuccess: (r) => { const ids = new Set(r.ids); patchLines((l) => (ids.has(l.id) ? r.patch : null)); toastSuccess(`${r.ids.length}품목 취소 — 변경 이력에 남았습니다`) },
+    onSuccess: (r) => { const ids = new Set(r.ids); patchLines((l) => (ids.has(l.id) ? r.patch : null)); qc.invalidateQueries({ queryKey: ['production'], exact: false }); qc.invalidateQueries({ queryKey: ['lineProdMap'] }); toastSuccess(`${r.ids.length}품목 취소 — 변경 이력에 남았습니다`) },
     onError: (e) => toastError(e.message),
   })
   const uncancelMut = useMutation({
     mutationFn: (ls) => uncancelLines(ls, meName),
-    onSuccess: (r) => { const ids = new Set(r.ids); patchLines((l) => (ids.has(l.id) ? r.patch : null)); toastSuccess('취소를 되돌렸습니다') },
+    onSuccess: (r) => { const ids = new Set(r.ids); patchLines((l) => (ids.has(l.id) ? r.patch : null)); qc.invalidateQueries({ queryKey: ['production'], exact: false }); qc.invalidateQueries({ queryKey: ['lineProdMap'] }); toastSuccess('취소를 되돌렸습니다') },
     onError: (e) => toastError(e.message),
   })
   const promoteMut = useMutation({

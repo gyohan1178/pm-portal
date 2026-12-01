@@ -11,6 +11,15 @@ function ResizeHandle({ onMouseDown }) {
   )
 }
 
+// 한 칸에 합친 값의 정렬 (v4.260.0) — cols 에 sub: [{key,label}] 을 주면 머리글에 「/ 이름」이 붙고 따로 눌러 정렬한다
+function SubHeads({ subs, onSort, mark }) {
+  return (subs || []).map((x) => (
+    <span key={x.key}><span className="text-slate-300"> / </span>
+      <span data-sub-sort={x.key} onClick={onSort ? () => onSort(x.key) : undefined} className={onSort ? 'cursor-pointer select-none hover:text-slate-600' : ''}>{x.label}{mark(x.key)}</span>
+    </span>
+  ))
+}
+
 /**
  * cols: [{ key, label, defaultWidth, style, align }]
  * storageKey: localStorage 키
@@ -54,6 +63,7 @@ export function ResizableTable({ cols, storageKey, children, stickyHeader = true
                       className={onSort && c.sortable !== false ? 'cursor-pointer select-none hover:text-slate-600' : ''}>
                       {c.label}{sortMark(c.key)}
                     </span>
+                    <SubHeads subs={c.sub} onSort={onSort} mark={sortMark} />
                     <ResizeHandle onMouseDown={e => startResize(e, c.key)} />
                   </th>
                 ))}
@@ -97,6 +107,7 @@ export function ResizableTable({ cols, storageKey, children, stickyHeader = true
                       className={onSort && c.sortable !== false ? 'cursor-pointer select-none hover:text-slate-600' : ''}>
                       {c.label}{sortMark(c.key)}
                     </span>
+                    <SubHeads subs={c.sub} onSort={onSort} mark={sortMark} />
                     <ResizeHandle onMouseDown={e => startResize(e, c.key)} />
                   </th>
                 ))}

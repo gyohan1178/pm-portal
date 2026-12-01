@@ -149,23 +149,18 @@ function exportEcount(items, vendors, staffCode, revOf = {}, custName = '') {
   XLSX.writeFile(wb, `이카운트발주서_${yyyymmdd}.xlsx`)
 }
 
+// v4.260.0 — 노트북(1366)에 다 들어오게 두 값을 한 칸에 두 줄로 · 머리글의 「/ 이름」을 누르면 그 값으로 정렬
 const PO_COLS = [
-  {key:'check',         label:'',         defaultWidth:36, sortable:false},
-  {key:'po_number',     label:'발주번호', defaultWidth:100},
-  {key:'order_date',     label:'발주일자', defaultWidth:96},
-  {key:'std_code',      label:'기준코드·품명', defaultWidth:150},
-  {key:'mfg',           label:'제조사·품번', defaultWidth:120},
-  {key:'type',          label:'구분',     defaultWidth:72},
-  {key:'qty_ordered',   label:'발주량',   defaultWidth:60},
-  {key:'qty_received',  label:'입고',     defaultWidth:50},
-  {key:'qty_remaining', label:'미입고',   defaultWidth:55},
-  {key:'unit_price',    label:'단가',     defaultWidth:75},
-  {key:'supply',        label:'공급가',   defaultWidth:80},
-  {key:'promise_date',  label:'받을 날 · 요청 납기',defaultWidth:140},
-  {key:'vendor',        label:'구매처',   defaultWidth:80},
-  {key:'memo',          label:'메모',     defaultWidth:110},
-  {key:'status',        label:'상태',     defaultWidth:65},
-  {key:'actions',       label:'',         defaultWidth:120, sortable:false},
+  {key:'check',         label:'',         defaultWidth:32, sortable:false},
+  {key:'po_number',     label:'발주번호', defaultWidth:110, sub:[{key:'order_date',label:'일자'}]},
+  {key:'std_code',      label:'기준코드·품명', defaultWidth:164},
+  {key:'mfg',           label:'제조사·품번', defaultWidth:108},
+  {key:'qty_ordered',   label:'발주', defaultWidth:132, sub:[{key:'qty_received',label:'입고'},{key:'qty_remaining',label:'남음'}]},
+  {key:'supply',        label:'공급가', defaultWidth:104, sub:[{key:'unit_price',label:'단가'}]},
+  {key:'promise_date',  label:'받을 날',  defaultWidth:120},
+  {key:'vendor',        label:'구매처', defaultWidth:100, sub:[{key:'memo',label:'메모'}]},
+  {key:'status',        label:'상태',     defaultWidth:92, sub:[{key:'type',label:'구분'}]},
+  {key:'actions',       label:'',         defaultWidth:96, sortable:false},
 ]
 
 const HIST_COLS = [
@@ -834,7 +829,7 @@ export default function PurchasePage() {
     if (prev[i].dir === 'asc') return prev.map((s, j) => j === i ? { ...s, dir:'desc' } : s)
     return prev.filter((_, j) => j !== i)
   })
-  const sortLabel = k => PO_COLS.find(c => c.key === k)?.label || k
+  const sortLabel = k => PO_COLS.flatMap(c => [c, ...(c.sub || [])]).find(c => c.key === k)?.label || k
   const checkedPOs = filtered.filter(p=>checked[p.id])
   // 📱 휴대폰 목록 (v4.152.1) — 조건 칩 없이 검색만. 미입고 = 진행 중 발주 (받을 날 빠른 순) · 입고 완료 = 최근 다 들어온 것 (발주일 최근 순)
   const mOpen = useMemo(() => (narrow ? purchases.filter(p => !qm || qm(poHay(p))) : []), [narrow, purchases, qm])
@@ -1661,7 +1656,7 @@ export default function PurchasePage() {
                 )}
               </div>
             ) : (
-            <ResizableTable cols={PO_COLS} storageKey="purchase_cols" sorts={sorts} onSort={onSort} fill fillMin={360}
+            <ResizableTable cols={PO_COLS} storageKey="purchase_cols2" sorts={sorts} onSort={onSort} fill fillMin={360}
               after={sorted.length > visibleCount && (
             <div className="flex items-center justify-center gap-3 py-3">
               <span className="text-xs text-slate-400">
@@ -1693,8 +1688,7 @@ export default function PurchasePage() {
                           className={`border-b border-slate-100 group cursor-pointer select-none ${
                             checked[p.id] ? 'bg-indigo-50' : p.isDelayed ? 'bg-red-50/30 hover:bg-red-50/50' : 'hover:bg-slate-50'}`}>
                           <td className="px-3 py-2"><input type="checkbox" checked={!!checked[p.id]} onChange={e=>setChecked(prev=>({...prev,[p.id]:e.target.checked}))} className="w-3.5 h-3.5 accent-indigo-600"/></td>
-                          <td className="px-3 py-2 font-mono text-slate-500 overflow-hidden truncate">{p.po_number||'-'}</td>
-                          <td className="px-3 py-2 text-slate-500 font-mono whitespace-nowrap">{p.order_date||'-'}</td>
+                          <td className="px-2 py-2 overflow-hidden"><div className="font-mono text-slate-600 truncate" title={p.po_number||''}>{p.po_number||'-'}</div><div className="font-mono text-[11px] text-slate-400">{p.order_date||'-'}</div></td>
                           <td className="px-3 py-2 overflow-hidden">
                             <div className="font-mono text-xs text-indigo-600 truncate">{p.items?.std_code||'-'}{p.item_rev && <span className="ml-1 text-[10px] font-bold text-violet-600" title="발주할 때 BOM 에서 따라온 도면 REV">REV {p.item_rev}</span>}</div>
                             <div className="text-[11px] text-slate-500 truncate">{p.items?.name||''}</div>
@@ -1703,33 +1697,34 @@ export default function PurchasePage() {
                             <div className="text-xs text-slate-700 truncate">{p.items?.manufacturer||'-'}</div>
                             <div className="font-mono text-[11px] text-slate-400 truncate">{poMpn(p)}</div>
                           </td>
-                          <td className="px-3 py-2"><span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold ${PROC_CATS.has(catOf(p.items))?'bg-violet-50 text-violet-700':'bg-blue-50 text-blue-600'}`}>{catOf(p.items)}</span></td>
-                          <td className="px-3 py-2 text-right font-semibold text-slate-700">{p.qty_ordered}</td>
-                          <td className="px-3 py-2 text-right text-emerald-600">{p.qty_received}</td>
-                          <td className="px-3 py-2 text-right font-bold text-slate-900">{p.qty_remaining}</td>
-                          <td className="px-3 py-2 text-right text-slate-500">{p.unit_price?Number(p.unit_price).toLocaleString():'-'}</td>
-                          <td className="px-3 py-2 text-right text-slate-500">{supply?supply.toLocaleString():'-'}</td>
-                          <td className="px-3 py-2 whitespace-nowrap"><span data-due-main className={`font-mono ${diff!==null&&diff<0?'text-red-600 font-bold':diff!==null&&diff<=7?'text-amber-700 font-semibold':'text-slate-600'}`}>{due||'-'}</span>{diff!==null && (diff<0 ? <span data-due-badge className="ml-1 px-1.5 py-[1px] rounded-full bg-red-50 text-red-600 text-[10.5px] font-bold">{-diff}일 지남</span> : diff<=7 ? <span data-due-badge className="ml-1 px-1.5 py-[1px] rounded-full bg-amber-50 text-amber-700 text-[10.5px] font-bold">D-{diff}</span> : null)}
+                          <td className="px-2 py-2 text-right tabular-nums overflow-hidden whitespace-nowrap" data-po-qty title={`발주 ${p.qty_ordered} · 입고 ${p.qty_received} · 미입고 ${p.qty_remaining}`}>
+                            <div className="text-slate-700">발주 <b>{p.qty_ordered}</b></div>
+                            <div className="text-[11px] text-slate-400 truncate">입고 <span className="text-emerald-600">{p.qty_received}</span> · 남음 <b className="text-slate-900">{p.qty_remaining}</b></div>
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums overflow-hidden"><div className="text-slate-600 truncate">{supply?supply.toLocaleString():'-'}</div><div className="text-[11px] text-slate-400 truncate">{p.unit_price?`@ ${Number(p.unit_price).toLocaleString()}`:'-'}</div></td>
+                          <td className="px-2 py-2 whitespace-nowrap overflow-hidden" title={[`받을 날 ${due||'-'}`, diff!==null&&diff<0&&`${-diff}일 지남`, p.vendor_date&&`요청 납기 ${p.promise_date||'-'} → 협력사 변경 ${p.vendor_date}`].filter(Boolean).join('\n')}><span data-due-main className={`font-mono ${diff!==null&&diff<0?'text-red-600 font-bold':diff!==null&&diff<=7?'text-amber-700 font-semibold':'text-slate-600'}`}>{due?String(due).slice(2):'-'}</span>{diff!==null && (diff<0 ? <span data-due-badge className="ml-1 px-1.5 py-[1px] rounded-full bg-red-50 text-red-600 text-[10.5px] font-bold">{-diff}일 지남</span> : diff<=7 ? <span data-due-badge className="ml-1 px-1.5 py-[1px] rounded-full bg-amber-50 text-amber-700 text-[10.5px] font-bold">D-{diff}</span> : null)}
                             {/* 위 날짜 = 받을 날. 협력사 변경 납기가 있으면 아래에 원래 요청 납기 (v4.108.0) — 누르면 바꾸기 · 이력 */}
                             <button type="button" onClick={e=>{e.stopPropagation();setDueDlg([p])}} data-vendor-date={p.vendor_date||''}
                               className={`block text-[10.5px] text-left ${p.vendor_date?'font-semibold text-slate-400 hover:text-indigo-600':'font-bold text-slate-300 opacity-0 group-hover:opacity-100'}`}>
-                              {p.vendor_date?<>요청 {String(p.promise_date||'-').slice(5)} → <span className="text-amber-700">협력사 변경</span></>:'＋ 변경 납기'}</button></td>
-                          <td className="px-3 py-2 text-slate-500 overflow-hidden truncate">{p.vendors?.name||'-'}</td>
-                          <td className="px-3 py-2 text-slate-500 overflow-hidden truncate" title={p.memo||''}>{p.memo||'-'}</td>
-                          <td className="px-3 py-2"><span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${p.isDelayed?'bg-red-50 text-red-600':p.vendor_date?'bg-amber-50 text-amber-700':'bg-emerald-50 text-emerald-700'}`}>{p.isDelayed?(p.vendor_date?'지연 · 변경 납기도 지남':'지연 · 독촉'):p.vendor_date?'진행중 · 변경 납기':'진행중'}</span></td>
-                          <td className="px-3 py-2">
-                            <div className="flex gap-1">
+                              {p.vendor_date?<>요청 {String(p.promise_date||'-').slice(5)} → <span className="text-amber-700">변경</span></>:'＋ 변경 납기'}</button></td>
+                          <td className="px-2 py-2 overflow-hidden"><div className="text-slate-600 truncate" title={p.vendors?.name||''}>{p.vendors?.name||'-'}</div>{p.memo && <div className="text-[11px] text-amber-700 truncate" title={p.memo}>{p.memo}</div>}</td>
+                          <td className="px-2 py-2 overflow-hidden" title={p.isDelayed?(p.vendor_date?'지연 · 변경 납기도 지남':'지연 · 독촉'):p.vendor_date?'진행중 · 변경 납기':'진행중'}>
+                            <span data-po-status className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${p.isDelayed?'bg-red-50 text-red-600':p.vendor_date?'bg-amber-50 text-amber-700':'bg-emerald-50 text-emerald-700'}`}>{p.isDelayed?(p.vendor_date?'지연 · 변경':'지연'):p.vendor_date?'변경 납기':'진행중'}</span>
+                            <div className={`text-[11px] font-semibold truncate ${PROC_CATS.has(catOf(p.items))?'text-violet-600':'text-slate-400'}`}>{catOf(p.items)}</div>
+                          </td>
+                          <td className="px-1 py-2">
+                            <div className="flex gap-1 justify-end">
                               {Number(p.qty_remaining)>0 && (
                                 <button onClick={()=>goInbound([p])} title="입고 화면에서 이 발주가 체크된 채 열립니다"
-                                  className="px-2 py-1 text-xs font-semibold rounded border border-emerald-200 text-emerald-600 hover:bg-emerald-50">입고</button>
+                                  className="px-1.5 py-1 text-xs font-semibold rounded border border-emerald-200 text-emerald-600 hover:bg-emerald-50 whitespace-nowrap">입고</button>
                               )}
-                              <button onClick={()=>handleEdit(p)} className="px-2 py-1 text-xs font-semibold rounded border border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600">수정</button>
+                              <button onClick={()=>handleEdit(p)} className="whitespace-nowrap px-1.5 py-1 text-xs font-semibold rounded border border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600">수정</button>
                               <button data-po-del onClick={async()=>{
                                 const ok = await ask({ title: `${p.items?.std_code || p.po_number || '이 발주'} 발주를 지울까요?`,
                                   desc: '발주 줄이 지워지고 되돌릴 수 없습니다. 이미 입고가 잡힌 발주는 지워지지 않습니다.',
                                   items: [`${p.po_number || '발주번호 없음'} · ${p.vendors?.name || '구매처 미정'}`, `${p.items?.name || ''} · ${Number(p.qty_ordered || 0).toLocaleString()}개 · 납기 ${p.promise_date || '—'}`],
                                   okText: '발주 삭제', danger: true })
-                                if (ok) deleteMut.mutate(p.id) }} className="px-2 py-1 text-xs font-semibold rounded border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-500">삭제</button>
+                                if (ok) deleteMut.mutate(p.id) }} title="발주 삭제" aria-label="발주 삭제" className="px-1.5 py-1 text-xs font-semibold rounded border border-slate-200 text-slate-400 hover:border-red-300 hover:text-red-500">✕</button>
                             </div>
                           </td>
                         </tr>

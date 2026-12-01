@@ -407,7 +407,7 @@ export default function Inbound() {
   })
   const PROC_COLS = [
     { key:'order_date', label:'발주일자', get:po=>po.order_date||'', num:false },
-    { key:'promise_date', label:'입고요청일', get:po=>po.vendor_date||po.promise_date||'', num:false },   // 정렬은 받을 날(변경 납기 > 요청일) 순 (v4.108.0)
+    { key:'promise_date', label:'입고요청일', short:'받을 날', get:po=>po.vendor_date||po.promise_date||'', num:false },   // 정렬은 받을 날(변경 납기 > 요청일) 순 (v4.108.0)
     { key:'std_code', label:'기준코드·품명', get:po=>po.items?.std_code||'', num:false },
     { key:'mfg', label:'제조사·품번', get:po=>po.items?.manufacturer||'', num:false },
     { key:'vendor', label:'구매처', get:po=>po.vendors?.name||'', num:false },
@@ -418,6 +418,8 @@ export default function Inbound() {
     { key:'unit_price', label:'발주단가', get:po=>po.unit_price||0, num:true },
     { key:'qty_input', label:'입고수량', sortable:false },
   ]
+  // 화면 머리글 — 노트북(1366)에 다 들어오게 두 값을 한 칸에 (v4.260.0). 첫 값은 칸 너비, 뒤는 그 칸에서 정렬할 값들
+  const PROC_HEADS = [['112px', 'promise_date', 'order_date'], ['auto', 'std_code'], ['150px', 'mfg'], ['128px', 'vendor', 'customer'], ['130px', 'qty_ordered', 'qty_received', 'qty_remaining'], ['116px', 'unit_price'], ['102px', 'qty_input']]
   function toggleSort(key) {
     setSort(s => s.key===key ? { key, dir: s.dir==='asc'?'desc':'asc' } : { key, dir:'asc' })
   }
@@ -679,7 +681,7 @@ export default function Inbound() {
             {isLoading && !pendingPOs.length ? (
               <div data-inb-loading className="rounded-xl border border-slate-200 overflow-hidden">
                 <div className="bg-slate-100 border-b border-slate-200 px-3 py-2.5 flex gap-6" data-skeleton>{[40, 56, 90, 80, 60, 44].map((w, i) => <SkelBar key={i} w={w} h={9} />)}</div>
-                <table className="w-full text-xs"><tbody><SkeletonRows cols={PROC_COLS.length + 1} rows={8} first={1} two={[3, 4]} /></tbody></table>
+                <table className="w-full text-xs"><tbody><SkeletonRows cols={PROC_HEADS.length + 1} rows={8} first={1} two={[3, 4]} /></tbody></table>
               </div>)
             : rows.length === 0
               ? <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-slate-400 text-xs" data-inb-empty>
@@ -751,17 +753,19 @@ export default function Inbound() {
                         })}
                       </div>
                     ) : (
-                    <table className="w-full text-xs whitespace-nowrap">
+                    <table className="w-full text-xs whitespace-nowrap" style={{ tableLayout: 'fixed', minWidth: 960 }} data-inb-grid>
                       <thead className="sticky top-0 z-10">
                         <tr className="bg-slate-100 border-b border-slate-200 text-slate-500">
-                          <th className="px-2 py-2 text-center">
+                          <th style={{ width: 32 }} className="px-2 py-2 text-center">
                             <input type="checkbox" checked={rows.length>0 && rows.every(r=>checked[r.id])} onChange={toggleAll} />
                           </th>
-                          {PROC_COLS.map(c=>(
-                            <th key={c.key} onClick={c.sortable===false?undefined:()=>toggleSort(c.key)}
-                              className={`px-3 py-2 text-left font-bold whitespace-nowrap ${c.sortable===false?'':'cursor-pointer select-none hover:text-indigo-600'}`}>
-                              {c.label}
-                              {sort.key===c.key && <span className="ml-0.5 text-indigo-500">{sort.dir==='asc'?'▲':'▼'}</span>}
+                          {PROC_HEADS.map(([w, ...keys])=>(
+                            <th key={keys[0]} style={{ width: w }} className="px-2 py-2 text-left font-bold whitespace-nowrap overflow-hidden">
+                              {keys.map((k, i)=>{
+                                const c = PROC_COLS.find(x=>x.key===k)
+                                return <span key={k}>{i>0 && <span className="text-slate-300"> / </span>}<span data-inb-sort={k} onClick={c.sortable===false?undefined:()=>toggleSort(k)} className={c.sortable===false?'':'cursor-pointer select-none hover:text-indigo-600'}>{c.short||c.label}
+                                  {sort.key===k && <span className="ml-0.5 text-indigo-500">{sort.dir==='asc'?'▲':'▼'}</span>}</span></span>
+                              })}
                             </th>
                           ))}
                         </tr>
@@ -779,36 +783,36 @@ export default function Inbound() {
                                   ? <span className="pm-stamp w-4 h-4 rounded-full bg-emerald-500 items-center justify-center" aria-label="입고됨"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg></span>
                                   : <input type="checkbox" checked={on} onChange={()=>toggleRow(po)} />}
                               </td>
-                              <td className="px-3 py-2 text-slate-500">{po.order_date||'-'}</td>
-                              <td className="px-3 py-2 text-slate-500">{po.promise_date||'-'}{delayed && <span className="ml-1 text-red-500 font-bold">지연</span>}
-                                {/* 협력사 변경 납기 (v4.98.0) — 지연은 받을 날(변경 납기) 기준 (v4.108.0) */}
-                                {po.vendor_date && <span data-inb-vendor-date className={`block text-[10.5px] font-bold ${po.vendor_date < today ? 'text-red-600' : 'text-amber-700'}`}>→ 변경 {po.vendor_date.slice(5)}{po.vendor_date < today ? ' (지남)' : ''}</span>}</td>
-                              <td className="px-3 py-1.5">
-                                <div className="flex items-center gap-1.5 max-w-[260px]">
+                              <td className="px-2 py-2 overflow-hidden" title={[`발주일 ${po.order_date||'-'}`, `입고요청일 ${po.promise_date||'-'}`, po.vendor_date && `협력사 변경 ${po.vendor_date}`].filter(Boolean).join('\n')}>
+                                {/* 받을 날 = 협력사 변경 납기가 있으면 그 날 (v4.108.0). 아래는 발주일 */}
+                                <div className={`font-mono ${delayed ? 'text-red-600 font-bold' : 'text-slate-600'}`}>{String(po.vendor_date||po.promise_date||'-').slice(2)}{delayed && <span className="ml-1 font-sans text-[10.5px]">지연</span>}
+                                  {po.vendor_date && <span data-inb-vendor-date className={`ml-1 font-sans text-[10.5px] font-bold ${po.vendor_date < today ? 'text-red-600' : 'text-amber-700'}`}>변경</span>}</div>
+                                <div className="font-mono text-[11px] text-slate-400">발주 {String(po.order_date||'-').slice(5)}</div></td>
+                              <td className="px-2 py-1.5 overflow-hidden">
+                                <div className="flex items-center gap-1.5">
                                   <span className="font-mono text-indigo-600 shrink-0">{po.items?.std_code}</span>
                                   <WaitInfo w={wait?.of(po.item_id, po.items?.std_code)} part="loc" />
                                   {/* 발주할 때 적어 둔 메모. 입고 때도 봐야 한다 — 줄이 높아지지 않게 품번 옆에 (v4.62.0) */}
                                   {po.memo && <span className="text-[10.5px] text-amber-700 bg-amber-50 rounded px-1 truncate" title={po.memo}>{po.memo}</span>}
                                 </div>
-                                <div className="flex items-center gap-1.5 max-w-[260px]">
+                                <div className="flex items-center gap-1.5">
                                   <span className="text-[11px] text-slate-500 truncate min-w-0" title={po.items?.name||''}>{po.items?.name||''}</span>
                                   <WaitInfo w={wait?.of(po.item_id, po.items?.std_code)} part="wait" />
                                 </div>
                               </td>
-                              <td className="px-3 py-2">
-                                <div className="text-slate-700 truncate max-w-[130px]">{po.items?.manufacturer||'-'}</div>
-                                <div className="font-mono text-[11px] text-slate-400 truncate max-w-[130px]">{po.items?.manufacturer_code||''}</div>
+                              <td className="px-2 py-2 overflow-hidden">
+                                <div className="text-slate-700 truncate" title={po.items?.manufacturer||''}>{po.items?.manufacturer||'-'}</div>
+                                <div className="font-mono text-[11px] text-slate-400 truncate" title={po.items?.manufacturer_code||''}>{po.items?.manufacturer_code||''}</div>
                               </td>
-                              <td className="px-3 py-2 text-slate-500">{po.vendors?.name||'-'}</td>
-                              <td className="px-3 py-2 text-indigo-500 font-semibold">{po.customers?.code||po.customers?.name||'-'}</td>
-                              <td className="px-3 py-2 text-right text-slate-600">{po.qty_ordered}</td>
-                              <td className="px-3 py-2 text-right text-emerald-600">{po.qty_received}</td>
-                              <td className="px-3 py-2 text-right font-bold text-slate-900">{po.qty_remaining}</td>
-                              <td className="px-3 py-2" onClick={e=>e.stopPropagation()}>
+                              <td className="px-2 py-2 overflow-hidden"><div className="text-slate-600 truncate" title={po.vendors?.name||''}>{po.vendors?.name||'-'}</div><div className="text-[11px] text-indigo-500 font-semibold truncate">{po.customers?.code||po.customers?.name||'-'}</div></td>
+                              <td className="px-2 py-2 text-right tabular-nums overflow-hidden" data-inb-qty3 title={`발주 ${po.qty_ordered} · 입고 ${po.qty_received} · 잔량 ${po.qty_remaining}`}>
+                                <div className="text-slate-600">발주 {po.qty_ordered}</div>
+                                <div className="text-[11px] text-slate-400 truncate">입고 <span className="text-emerald-600">{po.qty_received}</span> · 잔량 <b className="text-slate-900">{po.qty_remaining}</b></div></td>
+                              <td className="px-2 py-2" onClick={e=>e.stopPropagation()}>
                                 <input type="number" min={0} value={inboundData[po.id]?.unit_price??''}
                                   onChange={e=>updateData(po.id,'unit_price',e.target.value)}
                                   placeholder={po.unit_price||'단가'} disabled={!on}
-                                  className="w-24 px-2 py-1 text-xs border border-slate-200 rounded text-right disabled:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-indigo-500"/>
+                                  className="w-full px-2 py-1 text-xs border border-slate-200 rounded text-right disabled:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-indigo-500"/>
                                 {(() => { const g = priceGap(po); return g && <span data-inb-price-gap={g.pct} title={`직전 입고 단가 ${g.last.toLocaleString()}원과 ${g.pct > 0 ? '+' : ''}${g.pct}% 차이 — 단가 확인`}
                                   className={`block mt-0.5 text-[10.5px] font-bold ${g.pct > 0 ? 'text-red-600' : 'text-blue-600'}`}>{g.pct > 0 ? '▲' : '▼'} {Math.abs(g.pct)}% · 직전 {g.last.toLocaleString()}</span> })()}
                               </td>
@@ -816,7 +820,7 @@ export default function Inbound() {
                                 <input type="number" min={0} value={inboundData[po.id]?.qty??''}
                                   onChange={e=>updateData(po.id,'qty',e.target.value)} disabled={!on}
                                   title={Number(inboundData[po.id]?.qty||0) > (po.qty_remaining||0) ? '잔량 초과 입고 (MOQ 등)' : ''}
-                                  className={`w-20 px-2 py-1 text-xs border rounded text-right disabled:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${Number(inboundData[po.id]?.qty||0) > (po.qty_remaining||0) ? 'border-amber-400 text-amber-700 font-bold' : 'border-slate-200'}`}/>
+                                  className={`w-full px-2 py-1 text-xs border rounded text-right disabled:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${Number(inboundData[po.id]?.qty||0) > (po.qty_remaining||0) ? 'border-amber-400 text-amber-700 font-bold' : 'border-slate-200'}`}/>
                               </td>
                             </tr>
                           )

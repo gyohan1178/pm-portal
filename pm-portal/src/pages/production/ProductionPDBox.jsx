@@ -963,10 +963,10 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
           {/* v4.151.0 — 일괄 작업 줄은 목록에서 늘 보인다 (안 고르면 흐리게). 예전엔 고를 때 생겨 표가 아래로 밀렸다 */}
           {view === 'list' && (() => { const has = sel.size > 0; return (
             <div className={`flex items-center gap-2 flex-wrap px-3 py-2 mb-2 rounded-xl border ${has ? 'border-indigo-200 bg-indigo-50/60' : 'border-slate-200 bg-slate-50/60'}`} data-pd-bulkbar>
-              <span className="text-xs whitespace-nowrap" style={{ width: 92 }} data-pd-selcount>{has ? <b className="text-indigo-700">✓ {sel.size}건 선택</b> : <span className="text-slate-400">호기를 체크</span>}</span>
+              <span className="text-xs whitespace-nowrap" style={{ width: 76 }} data-pd-selcount>{has ? <b className="text-indigo-700">✓ {sel.size}건 선택</b> : <span className="text-slate-400">호기를 체크</span>}</span>
               <fieldset disabled={!has} className="contents [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed [&_select:disabled]:opacity-40 [&_input:disabled]:opacity-40">
               <select value={bulkField} onChange={e=>setBulkField(e.target.value)}
-                className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                className="max-w-[128px] px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400">
                 <option value="arrival_date">{isED ? '⚙ Frame 입고 (확정)' : '⚙ 가공물 입고예정'}</option>
                 {isED && <option value="due_fix">📅 확정 납기</option>}
                 <option value="machine_date">⚙ 가공물 발주일</option>
@@ -989,7 +989,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                 {bulkMut.isPending?<><Spin />적용 중...</>:'일괄 적용'}
               </button>
               {/* 진행 상태 일괄 변경 — 줄마다 상태 칸을 누르는 것과 같은 저장 */}
-              <span className="flex items-center gap-1.5 pl-2 ml-1 border-l border-indigo-200">
+              <span className="flex items-center gap-1.5 pl-2 border-l border-indigo-200">
                 <select value={bulkStatus} onChange={e=>setBulkStatus(e.target.value)} data-bulk-status
                   className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400">
                   <option value="">상태 고르기…</option>
@@ -1142,7 +1142,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               qcLatest={qcLatest} qcHist={qcHist} qcSetup={qcSetup} onQc={saveQc}
               statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} />
           ) : (
-          <table className="w-full text-xs whitespace-nowrap">
+          <table className={`w-full text-xs whitespace-nowrap ${isVM ? '[&_td]:!px-1 [&_th]:!px-1' : ''}`}>
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-400 text-center">
                 <th rowSpan={2} className="px-1 py-1.5 w-7">
@@ -1160,13 +1160,12 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                   </>
                 ) : (
                   <>
-                    <th rowSpan={2} className="px-2 py-1.5 text-left font-bold">{isVM ? '구분' : '품번'}</th>
-                    <th rowSpan={2} className="px-2 py-1.5 text-left font-bold">{isVM ? '구성' : 'PD명'}</th>
+                    {/* v4.260.0 — 노트북(1366)에 다 들어오게: 품번 + PD명, PO + REV, 미불출 + 담당자를 한 칸 두 줄로 */}
+                    <th rowSpan={2} className="px-2 py-1.5 text-left font-bold">{isVM ? '구분 · 구성' : '품번 · PD명'}</th>
                   </>
                 )}
                 <th rowSpan={2} className="px-2 py-1.5 font-bold">{isVM ? '프로젝트' : '호기'}</th>
-                <th rowSpan={2} className="px-2 py-1.5 font-bold">PO</th>
-                <th rowSpan={2} className="px-2 py-1.5 font-bold">REV</th>
+                <th rowSpan={2} className="px-2 py-1.5 font-bold">PO · REV</th>
                 <th rowSpan={2} className="px-2 py-1.5 font-bold">상태</th>
                 <th rowSpan={2} className="px-2 py-1.5 font-bold">납품일</th>
                 <th colSpan={1} className="px-2 py-1 font-bold text-amber-600 border-l border-slate-200">⚙ 가공물 <span className="text-[9px] text-slate-300 font-normal">(고정)</span></th>
@@ -1174,10 +1173,9 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                   ? <th colSpan={1} className="px-2 py-1 font-bold text-violet-600 border-l border-slate-200">🔧 제작</th>   /* VM 은 전장 칸 대신 제작완료 하나 (v4.116.0) */
                   : <th colSpan={3} className="px-2 py-1 font-bold text-violet-600 border-l border-slate-200">⚡ 전장</th>}
                 <th colSpan={1} className="px-2 py-1 font-bold text-rose-600 border-l border-slate-200">✅ 품질</th>
-                {vmCols && VM_MAT.map(([k, l]) => <th key={k} data-vm-box={k} colSpan={2} className="px-2 py-1 font-bold text-slate-600 border-l border-slate-200">{l}</th>)}
+                {vmCols && VM_MAT.map(([k, l]) => <th key={k} data-vm-box={k} colSpan={1} className="px-1 py-1 font-bold text-slate-600 border-l border-slate-200">{l}</th>)}
                 <th rowSpan={2} className="px-2 py-1.5 text-left font-bold border-l border-slate-200">비고</th>
-                <th rowSpan={2} className="px-2 py-1.5 font-bold border-l border-slate-200">미불출</th>
-                <th rowSpan={2} className="px-2 py-1.5 text-left font-bold">담당자</th>
+                <th rowSpan={2} className="px-2 py-1.5 font-bold border-l border-slate-200">미불출<br />담당자</th>
               </tr>
               <tr className="border-b border-slate-200 bg-slate-50 text-[10px] text-slate-400 text-center">
                 <th className="px-2 py-1 font-semibold border-l border-slate-200">입고예정<br /><span className="text-slate-300">클릭시완료</span></th>
@@ -1188,17 +1186,16 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                 <th className="px-2 py-1 font-semibold">전장<br />불출</th>
                 <th className="px-2 py-1 font-semibold">완료예정<br /><span className="text-slate-300">MD역산·✎수정</span></th>
                 </>)}
-                <th className="px-2 py-1 font-semibold border-l border-slate-200">완료요청<br /><span className="text-slate-300">{isVM ? '박스 검수 다 합격=완료' : '역산·클릭완료'}</span></th>
+                <th className="px-2 py-1 font-semibold border-l border-slate-200">완료요청<br /><span className="text-slate-300">{isVM ? '검수 합격=완료' : '역산·클릭완료'}</span></th>
                 {vmCols && VM_MAT.map(([k]) => (<Fragment key={k}>
-                  <th className="px-1.5 py-1 font-semibold border-l border-slate-200">자재불출</th>
-                  <th className="px-1.5 py-1 font-semibold bg-violet-50/60 text-violet-500">검수</th>
+                  <th className="px-1 py-1 font-semibold border-l border-slate-200" title="자재불출 · 박스 검수">자재<br /><span className="text-violet-500">검수</span></th>
                 </Fragment>))}
               </tr>
             </thead>
             <tbody>
               {filtered.map((r, i) => r._month ? (
                 <tr key={'m' + i} className="bg-indigo-50/60">
-                  <td colSpan={isED ? 17 : vmCols ? 26 : isVM ? 14 : 16} className="px-3 py-1.5 text-[11px] font-bold text-indigo-600">
+                  <td colSpan={isED ? 16 : vmCols ? 17 : isVM ? 11 : 13} className="px-3 py-1.5 text-[11px] font-bold text-indigo-600">
                     {r._month === '미정' ? '납품일 미정' : `${r._month.slice(0, 4)}년 ${+r._month.slice(5, 7)}월`}
                   </td>
                 </tr>
@@ -1229,23 +1226,22 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                     </>
                   ) : (
                     <>
-                      <td data-no-select className="px-2 py-2 font-mono text-slate-700 text-left cursor-pointer hover:text-indigo-600"
+                      <td data-no-select className="px-2 py-1.5 font-mono text-slate-700 text-left cursor-pointer hover:text-indigo-600"
                         onClick={() => openEdit(r)}>
                         {r.pn}{isTpRow(r)
                           ? <span data-tp-badge className="ml-1 px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[10px] font-bold align-middle font-sans" title="3rd party 발주 건 — PO 한 줄이 한 줄 (호기 칸 = 수량)">{r.company}</span>
                           : !isMainRow(r.pn, csCode) && <span className="ml-1 px-1 rounded bg-slate-100 text-slate-400 text-[9px] font-bold align-middle">sub</span>}
+                        <div className={`font-sans text-[11px] text-slate-500 truncate ${isVM ? 'max-w-[104px]' : 'max-w-[150px]'}`} title={r.name}>{r.name}</div>
                       </td>
-                      <td className="px-2 py-2 text-slate-700 text-left max-w-[180px] overflow-hidden text-ellipsis">{r.name}</td>
                     </>
                   )}
-                  <td className="px-2 py-2 font-mono font-bold text-indigo-600">{r.hogi || '-'}</td>
+                  <td className="px-1 py-2 font-mono font-bold text-indigo-600">{r.hogi || '-'}</td>
                   {/* 어느 발주 건인지 — Sub Assy 에서 특히 필요하다 */}
                   <td className="px-2 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
                     {r.po_number || <span className="text-slate-300">-</span>}
                     {r._po_src === 'order' && <span data-po-src-order title="수주대장(직접 등록 · PDF)에만 있는 PO — PO 엑셀에 들어오면 그 PO 에 붙습니다" className="ml-1 px-1 py-px rounded bg-sky-50 text-sky-600 text-[9.5px] font-sans font-bold">수주대장</span>}
                     {r._plan_exc && <PlanBadge plan={r._plan_exc} changes={r._po_changes} since={false} className="ml-1" />}
-                  </td>
-                  <td className="px-2 py-2 text-slate-400">
+                    <div className="text-slate-400">
                     {(() => {
                       // SREV / BREV.
                       //   BREV = PO 발행 시점 Rev (제작은 최소 BREV 까지) · SREV = 지금 고객사 Rev (바뀔 수 있다)
@@ -1268,6 +1264,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                         </span>
                       )
                     })()}
+                    </div>
                   </td>
                   <td data-no-select className="px-2 py-2"><select value={r.status || 'PO접수'} onChange={e => toggleMut.mutate({ id: r.id, field: 'status', value: e.target.value })} onClick={e => e.stopPropagation()} className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-400 ${STATUS_COLOR[r.status] || 'bg-slate-100 text-slate-500'}`}>{statusOpts.map(o => <option key={o} value={o}>{o}</option>)}</select></td>
                   <td className={`px-2 py-2 font-semibold whitespace-nowrap ${r.status === '완료' || r.status === '현장작업' ? 'text-slate-400' : ddayCls(dday(r.req_date))}`}>
@@ -1336,17 +1333,17 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                         className={`px-1 py-0.5 rounded text-[10px] font-bold border-0 cursor-pointer appearance-none text-center focus:outline-none focus:ring-1 focus:ring-indigo-400 ${VM_MAT_CLS[v] || 'bg-transparent text-slate-300'}`}>
                         {VM_MAT_OPTS.map(o => <option key={o} value={o}>{o || '—'}</option>)}
                       </select>
-                    </td>
                     {/* 박스 검수 (v4.116.0) — 자재 칸이 비면 검수 대상 아님(—) · 그래도 누를 수 있음 */}
-                    <td data-no-select data-vm-qc={k} className="px-1 py-2 text-center bg-violet-50/30">
+                    <div data-vm-qc={k} className="mt-0.5 rounded bg-violet-50/50">
                       <QcCell testId={`${r.id}|${k}`} title={`${r.hogi || ''} · ${l} 검수`} cur={qcLatest.get(qcKey(r.id, k))} hist={qcHist.get(qcKey(r.id, k))}
                         need={need.has(k)} disabled={!qcSetup} disabledWhy="검수 기록 표가 아직 없습니다 — 생산관리_검수_반영_261029.sql 실행 필요"
                         onSave={(res, memo) => saveQc(r, k, res, memo)} />
+                    </div>
                     </td>
                   </Fragment>) }) })()}
                   {/* 비고 — 로컬 작업·외주 입고 시기 등. 눌러서 바로 적는다. */}
-                  <td data-no-select className="px-2 py-2 border-l border-slate-100 text-left max-w-[150px]">
-                    <input value={memoDraft[r.id] ?? r.memo ?? ''}
+                  <td data-no-select className="px-1 py-2 border-l border-slate-100 text-left max-w-[120px]">
+                    <input title={memoDraft[r.id] ?? r.memo ?? ''} value={memoDraft[r.id] ?? r.memo ?? ''}
                       onClick={e => e.stopPropagation()}
                       onChange={e => setMemoDraft(m => ({ ...m, [r.id]: e.target.value }))}
                       onBlur={e => {
@@ -1355,17 +1352,13 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                         setMemoDraft(m => { const n = { ...m }; delete n[r.id]; return n })
                       }}
                       placeholder="—"
-                      className="w-full px-1 py-0.5 text-[11px] bg-transparent border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none" />
+                      className={`${isVM ? 'w-20' : 'w-full'} px-1 py-0.5 text-[11px] bg-transparent border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none`} />
                   </td>
                   <td className="px-2 py-2 border-l border-slate-100">
                     {Array.isArray(r.missing_parts) && r.missing_parts.length > 0
                       ? <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 text-[10px] font-bold">{r.missing_parts.length}건</span>
                       : <span className="text-slate-200">—</span>}
-                  </td>
-                  <td className="px-2 py-2 text-left max-w-[110px] overflow-hidden text-ellipsis">
-                    {r.manager
-                      ? <span className="truncate font-semibold text-slate-600">{r.manager}</span>
-                      : <span className="text-slate-200">—</span>}
+                    <div className="truncate max-w-[70px] mx-auto text-[11px] font-semibold text-slate-600" title={r.manager || ''}>{r.manager || ''}</div>
                   </td>
                 </tr>
               ))}

@@ -258,18 +258,18 @@ function QualityCell({ r, rules, onField }) {
 function MemoCell({ r, onField }) {
   const [draft, setDraft] = useState(null)
   return (
-    <td data-no-select className="px-2 py-2 border-l border-slate-100 text-left max-w-[150px]">
-      <input value={draft ?? r.memo ?? ''}
+    <td data-no-select className="px-1 py-2 border-l border-slate-100 text-left">
+      <input title={draft ?? r.memo ?? ''} value={draft ?? r.memo ?? ''}
         onChange={e => setDraft(e.target.value)}
         onBlur={e => { const v = e.target.value; if (v !== (r.memo || '')) onField(r.id, 'memo', v || null); setDraft(null) }}
         placeholder="—"
-        className="w-full px-1 py-0.5 text-[11px] bg-transparent border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none" />
+        className="w-24 px-1 py-0.5 text-[11px] bg-transparent border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none" />
     </td>
   )
 }
 
 // ── 표 ──────────────────────────────────────────────────────────────
-export const ED_COLS = 12
+export const ED_COLS = 11   // v4.260.0 — 「구분」을 파트 옆으로 (노트북 1366 에 다 들어오게)
 //   v4.118.0 — 「🗂 호기로 묶기」: 프로젝트 #호기 한 줄 아래에 파트 줄 (접고 펼치기) · 「🧾 발주서」 칸 (수주대장 발주 · 줄 · 금액)
 const GROUP_KEY = 'pm.edGrouped.v1'
 export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false }) {
@@ -327,13 +327,13 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
         data-ed-part={inGroup ? '1' : undefined}
         className={`border-b border-slate-100 hover:bg-slate-50 text-center select-none ${sel.has(r.id) ? 'bg-indigo-50/50' : 'bg-white'} ${r.status === '완료' ? 'text-slate-400' : ''}`}>
         <td className="px-1 py-2"><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
-        <td data-no-select className={`py-2 text-left cursor-pointer whitespace-nowrap ${inGroup ? 'pl-8 pr-2' : 'px-2'}`} onClick={() => onEdit(r)}
+        <td data-no-select className={`py-2 text-left cursor-pointer whitespace-normal ${inGroup ? 'pl-7 pr-2' : 'px-2'}`} onClick={() => onEdit(r)}
           title={`${r.pn} ${r.hogi || ''} · ${r.part || '파트 없음'} — 누르면 편집`}>
           {pi && !r.part ? <PartnerChip p={pi} /> : r.part ? <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${partColor(r.part)}`}>{r.part}</span> : <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-400">미분류</span>}
           {!inGroup && <span className="ml-2 text-slate-700 hover:text-indigo-600">{r.pn} <span className="font-mono font-bold text-indigo-600">{r.hogi || ''}</span></span>}
           {r.fc_new && <span className="ml-1 px-1 rounded bg-sky-50 text-sky-600 text-[9px] font-bold align-middle" title="포캐스트로 만든 줄">FC</span>}
+          {r.part2 && r.part2 !== r.part && <span data-ed-part2 className="ml-1.5 text-[11px] text-slate-500" title={`구분 ${r.part2}`}>{r.part2}</span>}
         </td>
-        <td className="px-2 py-2 text-left text-[11px] text-slate-500 max-w-[110px] overflow-hidden text-ellipsis" title={r.part2 || ''}>{r.part2 && r.part2 !== r.part ? r.part2 : <span className="text-slate-300">—</span>}</td>
         {pi && !o ? (
           <td className="px-2 py-2 text-left whitespace-nowrap" data-ed-order={pi.po} title={`협력사 발주서 ${pi.po} ${pi.line} (수주대장 · 기타 ${pi.company})`}>
             <span className="font-mono text-[11px] text-fuchsia-700">{pi.po}</span><span className="text-[10px] text-slate-400"> {pi.line}</span>
@@ -358,7 +358,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
         <IssueCell r={r} rules={rules} which="harn" onField={onField} need={need[`${r.id}|harn`]} bom={bomCode(r, 'harn')} onNeed={onNeed} />
         <IssueCell r={r} rules={rules} which="elec" onField={onField} need={need[`${r.id}|elec`]} bom={bomCode(r, 'elec')} onNeed={onNeed} />
         <QualityCell r={r} rules={rules} onField={onField} />
-        <td data-no-select className="px-2 py-2 border-l border-slate-100 cursor-pointer text-left max-w-[170px] overflow-hidden text-ellipsis" onClick={() => onMissing(r)}
+        <td data-no-select className="px-2 py-2 border-l border-slate-100 cursor-pointer text-left max-w-[130px] overflow-hidden text-ellipsis" onClick={() => onMissing(r)}
           title={mp.length ? mp.map(m => `${m.pn || ''} ${m.name || ''} ${m.qty ? '× ' + m.qty : ''}`.trim()).join('\n') : '누르면 미불출 자재 입력'}>
           {mp.length
             ? <><span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 text-[10px] font-bold">{mp.length}건</span>
@@ -391,14 +391,13 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
             <input type="checkbox" checked={ids.length > 0 && ids.every(id => sel.has(id))}
               onChange={e => setSel(e.target.checked ? new Set(ids) : new Set())} />
           </th>
-          <th className="px-2 py-2 text-left font-bold">프로젝트 #호기 / 파트</th>
-          <th className="px-2 py-2 text-left font-bold" title="H2D HP · H2D LH 등 (발주서 메모 두 번째 칸)">구분</th>
+          <th className="px-2 py-2 text-left font-bold" title="구분 = H2D HP · H2D LH 등 (발주서 메모 두 번째 칸)">프로젝트 #호기 / 파트 · 구분</th>
           <th className="px-2 py-2 text-left font-bold" title="수주대장의 진행 중 발주 (같은 프로젝트 · 호기 · 파트)">🧾 발주서</th>
           <th className="px-2 py-2 font-bold text-indigo-600 border-l border-slate-200" title="확정 납기(✎) → 수주대장 PO 납기(가장 빠른 발주 납기) → 포캐스트(발주서 없을 때) · ✎ 로 확정">📅 납기</th>
           <th className="px-2 py-2 font-bold">상태</th>
-          <th className="px-2 py-2 font-bold text-amber-600 border-l border-slate-200" title="Frame · 누르면 입고 · ✎ 로 확정일">⚙ 가공물 입고</th>
-          <th className="px-2 py-2 font-bold text-teal-600 border-l border-slate-200" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 하네스 불출</th>
-          <th className="px-2 py-2 font-bold text-blue-600" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 전장 불출</th>
+          <th className="px-2 py-2 font-bold text-amber-600 border-l border-slate-200" title="Frame · 누르면 입고 · ✎ 로 확정일">⚙ 가공물<br />입고</th>
+          <th className="px-2 py-2 font-bold text-teal-600 border-l border-slate-200" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 하네스<br />불출</th>
+          <th className="px-2 py-2 font-bold text-blue-600" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 전장<br />불출</th>
           <th className="px-2 py-2 font-bold text-rose-600 border-l border-slate-200" title={`납기 − ${rules?.qcDays ?? 4}일 · 누르면 검수 완료`}>✅ 품질</th>
           <th className="px-2 py-2 text-left font-bold text-red-600 border-l border-slate-200">⚠ 미불출</th>
           <th className="px-2 py-2 text-left font-bold border-l border-slate-200">비고</th>
@@ -437,11 +436,11 @@ function GroupRow({ g, open, onToggle, sel, setSel, statusOpts, statusColor, par
       <td className="px-1 py-2.5" onClick={e => e.stopPropagation()}>
         <input type="checkbox" checked={all} onChange={e => setSel(s => { const x = new Set(s); rows.forEach(r => (e.target.checked ? x.add(r.id) : x.delete(r.id))); return x })} />
       </td>
-      <td colSpan={2} className="px-2 py-2.5 text-left">
-        <span className="inline-block w-3 text-[10px] text-violet-500">{open ? '▼' : '▶'}</span>
+      <td className="px-2 py-2 text-left whitespace-normal max-w-[270px]">
+        <div className="whitespace-nowrap"><span className="inline-block w-3 text-[10px] text-violet-500">{open ? '▼' : '▶'}</span>
         <span className="font-bold text-slate-800">{g.pn}</span>
-        <span className="ml-1.5 px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-extrabold font-mono text-[11px]">{g.hogi || '-'}</span>
-        <span className="ml-2">{rows.map((r, i) => { const p = !r.part && partnerInfo(r); return p ? <span key={i} className="mr-1"><PartnerChip p={p} /></span> : <span key={i} className={`mr-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${r.part ? partColor(r.part) : 'bg-slate-100 text-slate-400'}`}>{r.part || '미분류'}</span> })}</span>
+        <span className="ml-1.5 px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-extrabold font-mono text-[11px]">{g.hogi || '-'}</span></div>
+        <div className="mt-0.5 pl-3 flex flex-wrap gap-y-0.5">{rows.map((r, i) => { const p = !r.part && partnerInfo(r); return p ? <span key={i} className="mr-1"><PartnerChip p={p} /></span> : <span key={i} className={`mr-1 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-bold ${r.part ? partColor(r.part) : 'bg-slate-100 text-slate-400'}`}>{r.part || '미분류'}</span> })}</div>
       </td>
       <td className="px-2 py-2.5 text-left" title={oPos.length ? `발주서 ${oPos.join(', ')}` : '수주대장에 진행 중인 발주가 없습니다'}>
         {(orderSetup || pis.length) && oPos.length ? <span className="text-[11px] font-bold text-slate-700">발주 {oPos.length}건</span> : <span className="text-[10px] text-slate-300">{orderSetup ? '발주 없음' : '—'}</span>}
@@ -449,7 +448,7 @@ function GroupRow({ g, open, onToggle, sel, setSel, statusOpts, statusColor, par
       <td className="px-2 py-2.5 border-l border-violet-100 whitespace-nowrap" title="가장 빠른 파트 납기">
         {g.first ? <span className={n != null && n < 0 ? 'text-red-600 font-bold' : n != null && n <= 7 ? 'text-orange-600 font-bold' : 'text-slate-700'}>{md(g.first)}{n != null && n >= 0 && <span className="ml-1 text-[10px] font-bold">{n === 0 ? 'D-Day' : `D-${n}`}</span>}</span> : <span className="text-slate-300">—</span>}
       </td>
-      <td className="px-2 py-2.5 whitespace-nowrap" title="가장 늦은 파트 기준 · 칸 하나 = 파트 하나">
+      <td className="px-2 py-2.5 whitespace-normal" title="가장 늦은 파트 기준 · 칸 하나 = 파트 하나">
         <span className="inline-flex gap-0.5 align-middle mr-1">{rows.map((r, i) => <span key={i} className={`w-2 h-2 rounded-sm ${dot(r.status)}`} title={`${r.part || '-'} ${r.status || 'PO접수'}`} />)}</span>
         <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${statusColor[low] || 'bg-slate-100 text-slate-500'}`}>{low}</span>
       </td>

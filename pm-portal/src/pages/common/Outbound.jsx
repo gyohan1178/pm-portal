@@ -31,6 +31,8 @@ import { fetchProjHogis, defaultHogis, writeHogiMissing, restoreHogis } from '..
 import { recordAssyBatch } from '../../lib/issueAssy'
 import { swallow } from '../../lib/errorLog'
 
+// 빈 목록은 늘 같은 것 — 새 [] 를 주면 프로젝트를 고르기 전 화면이 끝없이 다시 그려졌다 (v4.260.0)
+const NO_HOGI = []
 async function fetchProjects(customerId) {
   const { data } = await supabase.from('projects').select('id,code,name,rev').eq('customer_id', customerId).order('code')
   return data || []
@@ -186,7 +188,7 @@ export default function Outbound() {
   useEffect(() => { setSelVer('') }, [selCustomer, selProject])
   const curProj = projects.find(p => p.id === selProject) || null
   // 생산관리 호기 (v4.241.0) — 이 상위품번의 진행 중 호기. 고르면 덜 뺀 수량이 그 호기 미불출로 · 파트 불출 체크
-  const { data: hogis = [] } = useQuery({
+  const { data: hogis = NO_HOGI } = useQuery({
     queryKey: ['outHogis', curProj?.code || ''],
     enabled: !!curProj?.code,
     queryFn: () => fetchProjHogis(curProj.code),
@@ -707,19 +709,16 @@ export default function Outbound() {
           checked={outItems.length > 0 && outItems.every(o => selectedIds.has(o.item_id))}
           onChange={e => { setSelectedIds(e.target.checked ? new Set(outItems.map(o => o.item_id)) : new Set()) }} />
       ) },
-    { key: 'no',    label: 'No',        defaultWidth: 42,  style: { textAlign: 'center' } },
+    // v4.260.0 — 노트북(1366)에 다 들어오게: 기준코드 + 품명, 제조사 + 품번, BOM/대 + 단위를 한 칸에
+    { key: 'no',    label: 'No',        defaultWidth: 38,  style: { textAlign: 'center' } },
     { key: 'loc',   label: '위치',      defaultWidth: 78 },
-    { key: 'cat',   label: '카테고리',  defaultWidth: 92 },
-    { key: 'maker', label: '제조사',    defaultWidth: 120 },
-    { key: 'mkpn',  label: '제조사품번', defaultWidth: 200 },
-    { key: 'std',   label: '기준코드',  defaultWidth: 130 },
-    { key: 'name',  label: '품명',      defaultWidth: 260 },
-    { key: 'unit',  label: '단위',      defaultWidth: 52 },
+    { key: 'std',   label: '기준코드 · 품명', defaultWidth: 220 },
+    { key: 'mkpn',  label: '제조사 · 품번', defaultWidth: 146 },
     { key: 'bomq',  label: 'BOM/대',    defaultWidth: 70,  style: { textAlign: 'right' } },
-    { key: 'outq',  label: '출고수량',  defaultWidth: 88 },
-    { key: 'mt',    label: '제작구분',  defaultWidth: 128 },
-    { key: 'label', label: '라벨',      defaultWidth: 190 },
-    { key: 'note',  label: '비고',      defaultWidth: 150 },
+    { key: 'outq',  label: '출고수량',  defaultWidth: 94 },
+    { key: 'mt',    label: '제작구분',  defaultWidth: 112 },
+    { key: 'label', label: '라벨',      defaultWidth: 178 },
+    { key: 'note',  label: '비고',      defaultWidth: 82 },
   ]
 
   // 박스 불출표 — 정상 + 현장재고 + 하네스. 제외는 안 나옴.
@@ -985,7 +984,7 @@ export default function Outbound() {
                   </fieldset>
                 </div>
               )}
-              <ResizableTable cols={OUT_COLS} storageKey="outbound_bom_cols" fill={outItems.length > 0} fillMin={300}
+              <ResizableTable cols={OUT_COLS} storageKey="outbound_bom_cols2" fill={outItems.length > 0} fillMin={300}
                 footer={outItems.length > 0 && (
                   // 비고 · 출고 처리 — 표 바로 아래 한 줄 (노트북에서도 화면 안에, v4.64.0)
                   <div className="flex items-center gap-2">
@@ -1003,10 +1002,10 @@ export default function Outbound() {
                   <tbody>
                     {outItems.length===0
                       ? (!selProject
-                          ? <EmptyRow cols={14} icon="👆" title="프로젝트를 고르세요" desc="프로젝트를 고르면 BOM 이 자동으로 불러와집니다." />
+                          ? <EmptyRow cols={OUT_COLS.length} icon="👆" title="프로젝트를 고르세요" desc="프로젝트를 고르면 BOM 이 자동으로 불러와집니다." />
                           : bomItems.length
-                            ? <EmptyRow cols={14} icon="🔎" title="이 보기 · 검색에 맞는 줄이 없습니다" desc="검색어나 보기 조건을 풀어 보세요." />
-                            : <EmptyRow cols={14} icon="🧬" title="BOM 데이터가 없습니다" desc="이 프로젝트의 BOM 이 등록돼 있지 않습니다. 기초자료 › BOM 에서 확인하세요." />)
+                            ? <EmptyRow cols={OUT_COLS.length} icon="🔎" title="이 보기 · 검색에 맞는 줄이 없습니다" desc="검색어나 보기 조건을 풀어 보세요." />
+                            : <EmptyRow cols={OUT_COLS.length} icon="🧬" title="BOM 데이터가 없습니다" desc="이 프로젝트의 BOM 이 등록돼 있지 않습니다. 기초자료 › BOM 에서 확인하세요." />)
                       : outItems.map((item,idx)=>{
                         const mt = mtOf(item.item_id)
                         const dim = mt !== 'normal'
@@ -1033,14 +1032,8 @@ export default function Outbound() {
                               title="실사 때 센 칸을 품목 위치로 저장" className="block mt-0.5 text-[10px] font-bold text-amber-700 hover:underline">실사 칸 ✓ 저장</button>}
                             </>) })()}
                           </td>
-                          <td className="px-2 py-2 text-slate-500 truncate" title={item.cat||''}>{item.cat||'—'}</td>
-                          {/* 제조사·제조사품번이 80/100px 로 못 박혀 있어 긴 것은 뒤가 안 보였다.
-                              이제 열 너비로만 잘리고, 헤더를 끌어 넓히면 다 보인다. */}
-                          <td className={`px-2 py-2 truncate ${dim?'text-slate-400':'text-slate-500'}`} title={item.maker}>{item.maker||'—'}</td>
-                          <td className="px-2 py-2 overflow-hidden"><div className="font-mono text-xs text-violet-600 truncate" title={item.makerPn}>{item.makerPn||'—'}</div>
-                            {(() => { const a = altFor(item); return a && <div className="text-[10.5px] text-emerald-700 truncate" title={a.title} data-alt-mfr>대체 {a.short}</div> })()}</td>
-                          <td className="px-2 py-2 font-mono text-xs text-indigo-600 truncate" title={item.std_code}>{item.std_code}</td>
-                          <td className={`px-2 py-2 font-semibold overflow-hidden ${dim?'text-slate-400':'text-slate-800'}`} title={item.name}>
+                          <td className={`px-2 py-1.5 font-semibold overflow-hidden ${dim?'text-slate-400':'text-slate-800'}`} title={`${item.std_code} · ${item.name}${item.cat ? ` · ${item.cat}` : ''}`}>
+                            <div className="flex items-center gap-1.5 min-w-0"><span className="font-mono text-xs text-indigo-600 truncate">{item.std_code}</span>{item.cat && <span className="shrink-0 px-1 rounded bg-slate-100 text-[10px] font-semibold text-slate-500">{item.cat}</span>}</div>
                             <div className="truncate">{item.name}</div>
                             {(() => {
                               // 로트 관리 품목이면 먼저 쓸 시리얼을 알려준다
@@ -1071,8 +1064,11 @@ export default function Outbound() {
                               )
                             })()}
                           </td>
-                          <td className="px-2 py-2 text-slate-500">{item.unit}</td>
-                          <td className="px-2 py-2 text-right text-slate-600">{item.bom_qty}</td>
+                          <td className="px-2 py-1.5 overflow-hidden">
+                            <div className={`truncate text-[11px] ${dim?'text-slate-400':'text-slate-500'}`} title={item.maker}>{item.maker||'—'}</div>
+                            <div className="font-mono text-xs text-violet-600 truncate" title={item.makerPn}>{item.makerPn||'—'}</div>
+                            {(() => { const a = altFor(item); return a && <div className="text-[10.5px] text-emerald-700 truncate" title={a.title} data-alt-mfr>대체 {a.short}</div> })()}</td>
+                          <td className="px-2 py-2 text-right text-slate-600 whitespace-nowrap">{item.bom_qty} <span className="text-[10.5px] text-slate-400">{item.unit}</span></td>
                           <td className="px-2 py-2">
                             <input type="number" min={0} step="0.01" disabled={mt!=='normal'}
                               value={mt==='normal' ? (outQtys[item.item_id]??'') : ''}
@@ -1088,7 +1084,7 @@ export default function Outbound() {
                           </td>
                           <td className="px-2 py-2">
                             <select value={mt} onChange={e=>saveMakeType([item.item_id], e.target.value)}
-                              className={`text-xs border border-slate-200 rounded px-1 py-1 ${MT_COLOR[mt]}`}>
+                              className={`w-full text-xs border border-slate-200 rounded px-1 py-1 ${MT_COLOR[mt]}`}>
                               <option value="normal">전장</option>
                               <option value="field_stock">전장(현장재고)</option>
                               <option value="harness">하네스자재</option>
@@ -1101,7 +1097,7 @@ export default function Outbound() {
                               const pq = packQtyOf(item)
                               const q = Number(outQtys[item.item_id]||0)
                               return (
-                                <div className="flex items-center gap-1 whitespace-nowrap">
+                                <div className="flex flex-wrap items-center gap-1 whitespace-nowrap">
                                   <div className="inline-flex rounded border border-slate-200 overflow-hidden">
                                     {[['sum','합산','bg-teal-600'],['each','개별','bg-amber-500'],['none','미출력','bg-slate-400']].map(([m2,l2,bg])=>(
                                       <button key={m2} onClick={()=>saveLabelMode(item.item_id, m2)}
@@ -1123,7 +1119,7 @@ export default function Outbound() {
                             })() : <span className="text-slate-300 text-[10px]">—</span>}
                           </td>
                           <td className="px-2 py-2">
-                            <input defaultValue={noteOf(item.item_id)} placeholder="비고"
+                            <input defaultValue={noteOf(item.item_id)} title={noteOf(item.item_id)} placeholder="비고"
                               onBlur={e=>{ if(e.target.value!==noteOf(item.item_id)) saveMakeType([item.item_id], mt, e.target.value) }}
                               className="w-full px-1.5 py-1 text-xs border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"/>
                           </td>
