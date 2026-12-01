@@ -51,6 +51,18 @@ export function decorate(g, today = ymdLocal()) {
     readyLate: late.length > 0, readyLateDays: late.length ? -Math.min(...late) : 0, bucket }
 }
 
+// 처리자로 걸렀을 때 — 다른 사람에게 넘긴 줄은 빼고 그 사람 줄만 (2026-12-01)
+//   아직 아무도 안 맡은 줄은 누구에게든 보인다 (빼면 아무 데서도 안 보이게 된다)
+//   그 사람의 진행 중인 줄이 하나도 없으면 null (다 넘긴 요청은 목록에서 빠진다)
+const nameOf = (r) => String(r.handler || '').trim()
+export function ownPart(g, isMine, today = ymdLocal()) {
+  const items = g.items.filter((r) => !nameOf(r) || isMine(nameOf(r)))
+  const own = items.filter((r) => isMine(nameOf(r)))
+  if (!own.length || (g.live && !items.some((r) => isOpen(r.status)))) return null
+  if (items.length === g.items.length) return g
+  return { ...decorate({ key: g.key, head: own.find((r) => isOpen(r.status)) || own[0], items }, today), total: g.items.length, orig: g.head }
+}
+
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const SORT = {
   // 긴급 먼저 → 오래 지난 순
@@ -93,23 +105,21 @@ export function buildView(list, { who = null, kpi = null, me = '', today = ymdLo
   const byHandler = new Map()
   groups.forEach((g) => {
     Object.keys(counts).forEach((k) => { if (KPI_TEST[k](g)) counts[k]++ })
-    g.handlers.forEach((hn) => byHandler.set(hn, (byHandler.get(hn) || 0) + 1))
+    g.handlers.forEach((hn) => { if (ownPart(g, (x) => x === hn, today)) byHandler.set(hn, (byHandler.get(hn) || 0) + 1) })
   })
   const ranked = [...byHandler.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))
   const named = ranked.slice(0, top), rest = ranked.slice(top)
   const etcNames = new Set(rest.map(([nm]) => nm))
   const myName = String(me || '').trim()
   const chips = [{ key: null, label: '전체', count: groups.length }]
-  if (myName) chips.push({ key: '__me', label: '내 담당', count: groups.filter((g) => g.handlers.includes(myName)).length, me: true })
+  if (myName) chips.push({ key: '__me', label: '내 담당', count: groups.filter((g) => ownPart(g, (x) => x === myName, today)).length, me: true })
   named.forEach(([nm, c]) => chips.push({ key: nm, label: nm, count: c }))
-  if (rest.length) chips.push({ key: '__etc', label: '그 외', count: groups.filter((g) => g.handlers.some((x) => etcNames.has(x))).length })
+  if (rest.length) chips.push({ key: '__etc', label: '그 외', count: groups.filter((g) => ownPart(g, (x) => etcNames.has(x), today)).length })
   chips.push({ key: '__none', label: '미배정', count: groups.filter((g) => g.handlers.length === 0).length, none: true })
 
-  const passWho = (g) => who === null ? true
-    : who === '__me' ? g.handlers.includes(myName)
-    : who === '__none' ? g.handlers.length === 0
-    : who === '__etc' ? g.handlers.some((x) => etcNames.has(x))
-    : g.handlers.includes(who)
+  const pickWho = (g) => who === null ? g
+    : who === '__none' ? (g.handlers.length === 0 ? g : null)
+    : ownPart(g, who === '__me' ? (x) => !!myName && x === myName : who === '__etc' ? (x) => etcNames.has(x) : (x) => x === who, today)
   const custOf = (g) => String(g.head.customer_code || '').trim().toUpperCase()
   const byCust = new Map()
   groups.forEach((g) => { const c = custOf(g) || '__none'; byCust.set(c, (byCust.get(c) || 0) + 1) })
@@ -119,7 +129,7 @@ export function buildView(list, { who = null, kpi = null, me = '', today = ymdLo
   const passCust = (g) => cust === null || (cust === '__none' ? !custOf(g) : custOf(g) === cust)
   const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
   const passQ = (g) => !words.length || (() => { const h = g.items.map((r) => HAY_KEYS.map((k) => r[k] ?? '').join(' ')).join(' ').toLowerCase(); return words.every((w) => h.includes(w)) })()
-  const shown = groups.filter((g) => passWho(g) && passCust(g) && passQ(g) && (!kpi || KPI_TEST[kpi](g)))
+  const shown = groups.map(pickWho).filter((g) => g && passCust(g) && passQ(g) && (!kpi || KPI_TEST[kpi](g)))
   const flat = LIVE_CMP[sort]
   const sections = flat
     ? [{ key: 'all', label: LIVE_SORTS.find((x) => x.key === sort).label, tone: 'gray', groups: [...shown].sort(flat) }]

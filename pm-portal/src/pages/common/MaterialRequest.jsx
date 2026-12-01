@@ -329,7 +329,6 @@ export default function MaterialRequest() {
   })
   const { data: mrChkForm } = useQuery({ queryKey: ['mrCheck', 'form', formItemIds.join(',')], queryFn: () => fetchMrCheck(formItemIds), enabled: formItemIds.length > 0, staleTime: 5 * 60 * 1000 })
 
-  const checked = list.filter(r => sel[r.id])
   // 휴대폰 — 지표 4칸은 한 줄로 접고, 처리 버튼 줄은 요청을 체크했을 때만 (v4.194.0). 없애지 않고 접기만 한다
   const narrow = useNarrow()
   const [kpiOpenM, setKpiOpenM] = useState(false)
@@ -365,6 +364,42 @@ export default function MaterialRequest() {
         ? `SQL ${force ? 'pm_request_reassign_handler_261006' : 'pm_request_assign_261006'} 을 먼저 실행하세요` : '배정 실패: ' + e.message)
     }
   }
+  // 고른 줄만 다른 담당자에게 넘기기 (v4.270.0) — 되묻지 않고 바로, 대신 되돌리기
+  //   되돌리기는 줄마다 원래 처리자에게. 원래 비어 있던 줄은 비울 길이 없어 그 줄이 섞이면 되돌리기를 안 보인다
+  const [handing, setHanding] = useState(false)
+  async function handOver(rows, handlerId) {
+    const nm = handlers.find(h => h.id === handlerId)?.name || ''
+    const go = rows.filter(r => !['완료', '반려'].includes(r.status) && String(r.handler || '').trim() !== nm)
+    if (!go.length) { toastError(`고른 줄은 이미 ${nm} 담당입니다`); return }
+    if (handing) return
+    setHanding(true)
+    try {
+      const assign = async (ids, to) => {
+        const { data, error } = await supabase.rpc('pm_request_assign', { p_ids: ids, p_handler: to, p_force: true })
+        if (error) throw error
+        return Number((Array.isArray(data) ? data[0] : data)?.updated ?? 0)
+      }
+      const upd = await assign(go.map(r => r.id), handlerId)
+      setSel(s2 => { const x = { ...s2 }; go.forEach(r => delete x[r.id]); return x })   // 다른 카드에서 고른 것은 그대로
+      qc.invalidateQueries({ queryKey: ['materialRequests'] })
+      if (!upd) { toastError('넘긴 줄이 없습니다 — 이미 그 사람이거나 끝난 요청입니다'); return }
+      const back = new Map()
+      go.forEach(r => { const id = handlers.find(h => h.name === String(r.handler || '').trim())?.id || ''; if (!back.has(id)) back.set(id, []); back.get(id).push(r.id) })
+      const canUndo = upd === go.length && !back.has('')
+      const msg = `${nm} 에게 ${n(upd)}줄을 넘겼습니다${upd < go.length ? ` · ${n(go.length - upd)}줄은 그대로` : ''}`
+      if (!canUndo) { toastSuccess(msg); return }
+      snack.show(msg, async () => {
+        try {                                    // 실패하면 던진다 — 알림은 되돌리기 쪽에서
+          let done = 0
+          for (const [id, ids] of back) done += await assign(ids, id)
+          if (done < upd) throw new Error(`${n(upd)}줄 중 ${n(done)}줄만 되돌아갔습니다 — 그 사이 처리된 줄이 있습니다`)
+        } finally { qc.invalidateQueries({ queryKey: ['materialRequests'] }) }
+      })
+    } catch (e) {
+      toastError('넘기지 못했습니다: ' + e.message)
+      qc.invalidateQueries({ queryKey: ['materialRequests'] })
+    } finally { setHanding(false) }
+  }
   // 진행 중 목록에서만 구간 · 지표를 쓴다 (완료 · 반려 · 전체는 예전처럼 한 줄 목록)
   const liveTab = filter === null
   // 완료 · 반려 · 전체 탭 — 검색 · 처리유형 · 정렬 (v4.82.0)
@@ -374,6 +409,8 @@ export default function MaterialRequest() {
   const reqView = useMemo(
     () => buildView(list, { who: liveTab ? who : null, kpi: liveTab ? kpi : null, me: me?.name || '', sort: liveTab ? liveSort : 'urgent', cust: liveTab ? custSel : null, q: liveTab ? liveQ : '' }),
     [list, who, kpi, me?.name, liveTab, liveSort, custSel, liveQ])
+  // 진행 중에는 화면에 보이는 줄만 — 체크한 뒤 남에게 넘어가 안 보이게 된 줄까지 처리하지 않게 (v4.270.0)
+  const checked = (liveTab ? reqView.shown.flatMap(g => g.items) : list).filter(r => sel[r.id])
   const doneV = useMemo(() => doneView(reqView.groups, { q: dQ, type: dType, sort: dSort }), [reqView, dQ, dType, dSort])
 
   // ── 내가 낸 요청 중 아직 안 본 알림 ──
@@ -2195,6 +2232,12 @@ export default function MaterialRequest() {
                 //   머리 1줄: 상태 · 긴급 · 제목 · 제품코드 · 종류 · 필요일   /   2줄: 요청번호 · 고객사 · 부서 | 요청자 → 처리자
                 //   체크는 왼쪽, 불출 예정은 오른쪽. 품목은 품번 | 품명·사유 | 제조사·품번 | 수량 | 예정 | 불출 칸을 맞춘다
                 const first = g.items[0]
+                const openSel = g.items.filter(x => sel[x.id] && !['완료', '반려'].includes(x.status))
+                // 사람별 줄 수 — 진행 중인 줄의 처리자가 둘 이상이면 머리와 줄에 이름을 보인다
+                const byWho = new Map()
+                if (g.live) g.items.forEach(x => { if (!['완료', '반려'].includes(x.status)) { const k = String(x.handler || '').trim(); byWho.set(k, (byWho.get(k) || 0) + 1) } })
+                const split = [...byWho.keys()].filter(Boolean).length > 1
+                const whoCls = (nm) => !nm ? 'bg-sky-50 text-sky-700' : nm === String(me?.name || '').trim() ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'
                 return (
                   <div key={g.key} data-req-card
                     className={`rounded-xl border overflow-hidden transition-all ${
@@ -2243,9 +2286,9 @@ export default function MaterialRequest() {
 
                           <div className="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
                             <span className="font-mono">{h.req_no}</span>
-                            {g.items.length > 1 && (
-                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-[10px] font-bold text-indigo-700">
-                                {n(g.items.length)}품목
+                            {(g.items.length > 1 || g.total) && (
+                              <span data-req-cnt title={g.total ? '나머지 줄은 다른 담당자에게 있습니다 — 「전체」에서 모두 보입니다' : undefined} className="px-1.5 py-0.5 rounded bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                                {g.total ? `${n(g.total)}품목 중 ${n(g.items.length)}` : `${n(g.items.length)}품목`}
                               </span>
                             )}
                             {h.is_mine && (
@@ -2266,7 +2309,12 @@ export default function MaterialRequest() {
                             {(() => { const liveIt = g.items.filter(x => !['완료', '반려'].includes(x.status)); const hs = [...new Set(liveIt.map(x => x.handler).filter(Boolean))]; const hd = h.handler || g.items.find(x => x.handler)?.handler; return hd && (
                               <>
                                 <span className="text-slate-300">→</span>
-                                {canEdit && handlers.length > 0 && g.live ? (
+                                {split ? (
+                                  <span className="inline-flex items-center gap-1 flex-wrap" data-req-split>
+                                    <span className="font-semibold text-slate-500">처리</span>
+                                    {[...byWho].map(([nm, c]) => <span key={nm || '_'} className={`px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${whoCls(nm)}`}>{nm || '미배정'} {n(c)}</span>)}
+                                  </span>
+                                ) : canEdit && handlers.length > 0 && g.live ? (
                                   <span className="inline-flex items-center gap-1">
                                     <span className="font-semibold text-slate-500">처리</span>
                                     <select data-reassign value={handlers.find(hh => hh.name === hd)?.id || ''} onClick={e => e.stopPropagation()}
@@ -2335,6 +2383,15 @@ export default function MaterialRequest() {
                           )}
                         </div>
                         <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                          {canEdit && handlers.length > 0 && openSel.length > 0 && (
+                            <select data-hand-over value="" disabled={handing} onClick={e => e.stopPropagation()}
+                              onChange={e => { const to = e.target.value; if (to) handOver(openSel, to) }}
+                              title="이 요청에서 체크한 줄만 다른 담당자에게 넘깁니다"
+                              className="px-2 py-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50">
+                              <option value="">선택 {n(openSel.length)}줄 넘기기</option>
+                              {handlers.map(hh => <option key={hh.id} value={hh.id} className="bg-white text-slate-700">{hh.name}{hh.id === me?.id ? ' (나)' : ''}</option>)}
+                            </select>
+                          )}
                           {/* 현장이 "언제 준비되나" 를 한눈에 보게 한다.
                               품목마다 날짜가 다르면 가장 늦은 것이 곧 이 요청이 끝나는 날이다. */}
                           {(() => {
@@ -2357,8 +2414,9 @@ export default function MaterialRequest() {
                               </div>
                             )
                           })()}
-                          {h.is_mine && ['요청','확인'].includes(h.status) && (
-                            <button onClick={e => { e.stopPropagation(); cancelMine(h.id) }}
+                          {/* 처리자로 걸러도 취소는 원래 요청의 첫 줄 기준 (걸렀다고 다른 줄이 취소되지 않게) */}
+                          {(g.orig || h).is_mine && ['요청','확인'].includes((g.orig || h).status) && (
+                            <button onClick={e => { e.stopPropagation(); cancelMine((g.orig || h).id) }}
                               className="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500 whitespace-nowrap">
                               취소
                             </button>
@@ -2392,6 +2450,9 @@ export default function MaterialRequest() {
                           <span className="flex-1 min-w-[10rem] md:min-w-0">
                             <span className="flex items-center gap-1.5 min-w-0">
                               <span className="text-slate-700 truncate">{r.item_name}</span>
+                              {split && !['완료', '반려'].includes(r.status) && (
+                                <span data-item-who className={`flex-shrink-0 px-1.5 rounded text-[10px] font-bold whitespace-nowrap ${whoCls(String(r.handler || '').trim())}`}>{String(r.handler || '').trim() || '미배정'}</span>
+                              )}
                               {cutLabel(r) && (
                                 <span className="flex-shrink-0 px-1.5 py-0.5 rounded-md border border-amber-300 bg-amber-50 text-[10px] font-bold text-amber-800 whitespace-nowrap"
                                   title="절단 요청 — 총 절단길이 · 좌/우 탈피길이">
