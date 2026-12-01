@@ -8,6 +8,18 @@ export const VENDORS = [
   { id: 'olc', name: 'OnlineComponents', full: 'OnlineComponents.com', gap: 650 },
   { id: 'element14', name: '엘리먼트14', full: 'element14 (Farnell)', gap: 600 },
 ]
+export const MC = { id: 'mcmaster', name: 'McMaster', full: 'McMaster-Carr', gap: 400 }
+// McMaster 품번인가 — 제조사가 McMaster 이거나, 제조사가 비었고 품번 모양이 맞을 때 (92949A108). 이 품번은 McMaster 만, 그 밖은 나머지 업체만 조회
+export const isMc = (r) => /mc\s*-?master/i.test(r.mfr || '') || (!String(r.mfr || '').trim() && /^\d{5}[A-Z]\d{3}$/i.test(String(r.mpn || '').trim()))
+// 키 받는 곳 · 넣을 이름 (화면 「키 연결」)
+export const SECRETS_URL = 'https://supabase.com/dashboard/project/zlmdxxginskguqqitsbp/functions/secrets'
+export const KEYS = [
+  { id: 'digikey', url: 'https://developer.digikey.com/', names: ['DIGIKEY_CLIENT_ID', 'DIGIKEY_CLIENT_SECRET'], how: '가입 → Organizations 만들기 → Production Apps → Create Production App (Product Information V4) → 앱 이름을 누르면 Client ID · Secret' },
+  { id: 'mouser', url: 'https://www.mouser.com/api-search/', names: ['MOUSER_API_KEY'], how: 'My Mouser 로그인 → Search API 신청 → 키가 메일로 옴' },
+  { id: 'olc', url: 'https://www.onlinecomponents.com/en/gettingstarted/', names: ['OLC_API_NAME', 'OLC_API_KEY'], how: '로그인 → My Profile → API Access and Services → production 키 (API 이름도 같이 확인 · 승인에 며칠 걸릴 수 있음)' },
+  { id: 'element14', url: 'https://partner.element14.com/member/register', names: ['ELEMENT14_API_KEY'], how: '가입(Asia Pacific) → 메일 확인 → Apps 등록 → My Keys 의 키' },
+  { id: 'mcmaster', url: 'https://www.mcmaster.com/help/api/', names: ['MCMASTER_USER', 'MCMASTER_PASSWORD', 'MCMASTER_CERT', 'MCMASTER_KEY'], how: 'eprocurement@mcmaster.com 으로 신청 → 승인되면 인증서와 암호를 받음 → 인증서를 PEM 두 개(CERT · KEY)로 바꿔 넣기' },
+]
 export const MAX_PARTS = 30
 
 async function call(body) {

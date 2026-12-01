@@ -7,6 +7,7 @@
 //   시크릿 (Supabase → Edge Functions → Secrets) — 넣은 업체만 조회된다
 //     DIGIKEY_CLIENT_ID · DIGIKEY_CLIENT_SECRET (· DIGIKEY_ACCOUNT_ID 있으면)
 //     MOUSER_API_KEY / ELEMENT14_API_KEY / OLC_API_NAME · OLC_API_KEY
+//     MCMASTER_USER · MCMASTER_PASSWORD · MCMASTER_CERT · MCMASTER_KEY (인증서 · 개인키 PEM 글 — 받은 .pfx 를 바꿔서)
 //   ⚠ 마우저 · 엘리먼트 · OnlineComponents 는 키가 주소에 들어간다 → 오류에 주소를 싣지 않는다
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
@@ -35,7 +36,7 @@ const httpUrl = (v: unknown) => (/^https:\/\//i.test(txt(v)) ? txt(v) : '')
 const brk = (a: { q: number | null, p: number | null }[]) => a.filter((x) => x.q !== null && x.p !== null && x.p > 0).map((x) => ({ q: Number(x.q), p: Number(x.p) })).sort((x, y) => x.q - y.q)
 
 class Stop extends Error {}   // 키 · 한도 문제 — 남은 품번도 더 부르지 않는다
-async function call(url: string, init: RequestInit = {}) {
+async function call(url: string, init: RequestInit & { client?: unknown } = {}) {
   let r: Response
   try { r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) }) } catch { throw new Error('연결 실패 (응답 없음)') }
   const t = await r.text().catch(() => '')
@@ -148,12 +149,59 @@ async function olc(mpn: string): Promise<Offer[]> {
   }))
 }
 
+// ── McMaster ── 승인받은 계정 + 클라이언트 인증서. 품번을 먼저 등록(구독)해야 단가를 준다 · 재고 · 납기 없음
+//   등록은 조회할 때 처음 한 번 (업체 쪽 등록 수 · 하루 등록 한도 있음, 숫자는 비공개)
+let mc: { c: unknown, t: string, until: number } | null = null
+const pem = (k: string) => env(k).replace(/\\n/g, '\n')
+async function mcLogin() {
+  if (mc && mc.until > Date.now()) return mc
+  let c = mc?.c
+  if (!c) {
+    const make = (Deno as any).createHttpClient
+    if (typeof make !== 'function') throw new Stop('이 서버에서는 인증서 접속이 안 됨')
+    try { c = make({ cert: pem('MCMASTER_CERT'), key: pem('MCMASTER_KEY') }) } catch { throw new Stop('인증서를 읽지 못함 — PEM 글 전체를 넣었는지 확인하세요') }
+  }
+  let r: Awaited<ReturnType<typeof call>>
+  try { r = await call('https://api.mcmaster.com/v1/login', { method: 'POST', client: c, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ UserName: env('MCMASTER_USER'), Password: env('MCMASTER_PASSWORD') }) }) } catch { throw new Stop('McMaster 접속 실패 — 인증서를 확인하세요') }
+  // 로그인 실패를 되풀이하면 잠길 수 있어 바로 멈춘다
+  if (!r.j?.AuthToken) throw new Stop(`로그인 실패 (${r.status}) — 인증서 · 계정을 확인하세요`)
+  mc = { c, t: r.j.AuthToken, until: Date.now() + 12 * 3600e3 }
+  return mc
+}
+async function mcmaster(mpn: string, again = false): Promise<Offer[]> {
+  const pn = mpn.toUpperCase()
+  if (!/^[0-9A-Z-]{3,20}$/.test(pn)) return []
+  const m = await mcLogin()
+  const h = { Authorization: `Bearer ${m.t}`, Accept: 'application/json', 'Content-Type': 'application/json' }
+  const price = () => call(`https://api.mcmaster.com/v1/products/${pn}/price`, { client: m.c, headers: h })
+  const code = (r: { j: any }) => `${r.j?.ErrorCode || ''} ${r.j?.ErrorMessage || ''} ${r.j?.ErrorDescription || ''}`
+  let p = await price(), info: any = null
+  if (p.status === 403 && /NOT_SUBSCRIBED/i.test(code(p))) {
+    const s = await call('https://api.mcmaster.com/v1/products', { method: 'PUT', client: m.c, headers: h, body: JSON.stringify({ URL: `https://mcmaster.com/${pn}` }) })
+    if (s.status === 400 || s.status === 404) return []   // 없는 품번
+    if (s.status !== 200 && s.status !== 201) throw new Stop(`조회 실패 (품번 등록 ${s.status})`)
+    info = s.j
+    p = await price()
+  }
+  if (p.status === 401 || (p.status === 403 && /EXPIRED|TOKEN/i.test(code(p)))) { if (mc) mc.until = 0; if (!again) return mcmaster(mpn, true) }
+  if (p.status === 400 || p.status === 404) return []
+  gate(p.status, p.over)
+  if (p.status !== 200 || !Array.isArray(p.j)) throw new Error(`조회 실패 (${p.status})`)
+  if (!info) { const g = await call(`https://api.mcmaster.com/v1/products/${pn}`, { client: m.c, headers: h }).catch(() => null); info = g && g.status === 200 ? g.j : null }   // 이름 · 단종 여부 (못 받아도 단가는 보여 준다)
+  const uoms = [...new Set(p.j.map((x: any) => txt(x?.UnitOfMeasure)))]
+  return [{ mfr: 'McMaster-Carr', mpn: pn, sku: pn, stock: null, lead: '', moq: null, mult: null, pack: uoms.join(' / '), cur: 'USD',
+    breaks: brk(p.j.map((x: any) => ({ q: num(x?.MinimumQuantity), p: num(x?.Amount) }))), url: `https://www.mcmaster.com/${pn}`,
+    note: [info && !/^active$/i.test(txt(info.ProductStatus)) ? txt(info.ProductStatus) : '', txt(info?.FamilyDescription), txt(info?.DetailDescription)].filter(Boolean).join(' · '),
+    unsure: uoms.length === 1 && /^(each|ea)$/i.test(String(uoms[0])) ? '' : `단가 단위 ${uoms.join(' / ') || '모름'}` }]
+}
+
 // gap = 품번 사이 쉬는 시간 (마우저 분당 30 · 디지키 120 · OnlineComponents 100)
 const VENDORS: Record<string, { need: string[], gap: number, run: (mpn: string) => Promise<Offer[]> }> = {
   digikey: { need: ['DIGIKEY_CLIENT_ID', 'DIGIKEY_CLIENT_SECRET'], gap: 550, run: digikey },
   mouser: { need: ['MOUSER_API_KEY'], gap: 2100, run: mouser },
   element14: { need: ['ELEMENT14_API_KEY'], gap: 600, run: element14 },
   olc: { need: ['OLC_API_NAME', 'OLC_API_KEY'], gap: 650, run: olc },
+  mcmaster: { need: ['MCMASTER_USER', 'MCMASTER_PASSWORD', 'MCMASTER_CERT', 'MCMASTER_KEY'], gap: 400, run: mcmaster },
 }
 const ready = (v: string) => VENDORS[v].need.every((k) => env(k))
 
@@ -181,8 +229,10 @@ Deno.serve(async (req) => {
   const parts = (Array.isArray(body.parts) ? body.parts : []).slice(0, 6).map((p: any) => ({ key: txt(p?.key).slice(0, 80), mpn: txt(p?.mpn).slice(0, 80) })).filter((p: any) => p.key && p.mpn)
   const results: unknown[] = []
   let stop = ''
+  const t0 = Date.now()   // 서버 함수는 150초쯤에 끊긴다 — 그 전에 받은 것까지 돌려준다
   for (const [i, p] of parts.entries()) {
     if (stop) { results.push({ key: p.key, error: stop }); continue }
+    if (Date.now() - t0 > 60000) { results.push({ key: p.key, error: '시간 초과 — 다시 조회하세요' }); continue }
     if (i) await sleep(V.gap)
     try { results.push({ key: p.key, offers: await V.run(p.mpn) }) }
     catch (e) {
