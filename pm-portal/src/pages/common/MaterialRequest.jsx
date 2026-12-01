@@ -24,6 +24,7 @@ import { useConfirm } from '../../components/ux/ConfirmDialog'
 import { useUndoSnack } from '../../components/ux/UndoSnack'
 import InfoTip from '../../components/ux/InfoTip'
 import Spin from '../../components/ux/Spin'
+import MrPaste from '../../components/MrPaste'
 import { useCoach } from '../../components/ux/CoachMarks'
 import { useRemember } from '../../hooks/useRemember'
 import { useNarrow } from '../../hooks/useNarrow'
@@ -284,6 +285,7 @@ export default function MaterialRequest() {
   const [rows, setRows] = useState([emptyRow()])
   // ASSY 로 요청 — 그 BOM 부품을 제작구분별로 한꺼번에 가져온다
   const [assyOpen, setAssyOpen] = useState(false)
+  const [pasteOpen, setPasteOpen] = useState(false)   // 엑셀 붙여넣기 — 하위 품목 한 번에 (v4.262.0)
   const [assyQ, setAssyQ] = useState('')
   const [assyHits, setAssyHits] = useState([])
   const [assy, setAssy] = useState(null)         // { code, name, part_count }
@@ -507,7 +509,7 @@ export default function MaterialRequest() {
 
       const label = type === 'harness' ? '하네스' : '전장'
 
-      setRows([{
+      setRows(v => [{
         key: Math.random().toString(36).slice(2),
         item_id: null,
         std_code: a.code,
@@ -515,8 +517,9 @@ export default function MaterialRequest() {
         maker: '', maker_code: '',
         qty: String(Number(qty) || 1), unit: '대분', reason: '',
         _assy: true, _parts: data.length,
-      }])
-      setHead(h => ({
+      }, ...v.filter(r => !r._assy && (r.std_code || r.item_name))])
+      // 이미 다른 PD 의 줄이 있으면 대상 제품은 그대로 둔다 (ASSY 줄에 ASSY 번호가 남는다)
+      if (!(head.product_code && head.product_code !== a.code && rows.some(r => !r._assy && (r.std_code || r.item_name)))) setHead(h => ({
         ...h,
         product_code: a.code,
         product_name: a.name || '',
@@ -526,6 +529,24 @@ export default function MaterialRequest() {
     } catch (e) {
       toastError('불러오기 실패: ' + e.message)
     } finally { setBusy(false) }
+  }
+
+  // 붙여넣은 하위 품목을 요청 줄로 — 빈 줄은 치우고, 이미 있는 품목이면 수량을 더한다 (v4.262.0)
+  function applyPaste({ rows: add, parent, parentName, sets, left }) {
+    const base = rows.filter(r => r.std_code || r.item_name)      // 이미 적은 줄 · ASSY 줄은 그대로 둔다
+    const other = !!(parent && head.product_code && head.product_code !== parent && base.length)   // 다른 PD 것을 더 붙임 → 대상 제품은 그대로, 줄 사유에 적는다
+    const out = base.map(r => ({ ...r }))
+    let merged = 0
+    for (const a0 of add) {
+      const a = other ? { ...a0, reason: `상위 ${parent}` } : a0
+      // 절단은 길이가 다를 수 있어 합치지 않는다
+      const f = a.item_id && !isCut && !other ? out.find(r => r.item_id === a.item_id && !r._assy) : null
+      if (f) { f.qty = String(Math.round(((Number(f.qty) || 0) + Number(a.qty)) * 1000) / 1000); merged++ } else out.push(a)
+    }
+    setRows(out.length ? out : [emptyRow()])
+    if (parent && !other) setHead(h => ({ ...h, product_code: parent, product_name: parentName || (h.product_code === parent ? h.product_name : ''), purpose: h.purpose || `${parent} 하위 자재 요청${sets > 1 ? ` (${sets}대)` : ''}` }))
+    setPasteOpen(false)
+    toastSuccess(`${n(add.length)}품목을 넣었습니다${merged ? ` · ${merged}품목은 있던 줄에 더함` : ''}${left ? ` · ${left}줄은 빠짐` : ''} — 확인하고 「요청 등록」을 누르세요`)
   }
 
   // 빠진 칸 — 한꺼번에 찾아 그 칸 아래에 적는다 (예전엔 위에 알림 하나씩)
@@ -538,6 +559,7 @@ export default function MaterialRequest() {
     else if (head.check_dept === '하네스팀' && !head.req_kind) e.kind = '제작 · 절단 · 자재 중 하나를 골라 주세요'
     if (!head.purpose.trim()) e.purpose = '무엇에 쓰는지 적어 주세요 — 처리 순서를 정할 때 봅니다'
     if (!valid.length) e.items = rows.some(r => r.std_code || r.item_name) ? '수량을 넣어 주세요' : '품목을 찾아 고르고 수량을 넣어 주세요 (못 찾으면 품명만 적어도 됩니다)'
+    else if (rows.filter(r => r.std_code || r.item_name).length > valid.length) e.items = `수량이 없는 품목이 ${rows.filter(r => r.std_code || r.item_name).length - valid.length}개 있습니다 — 수량을 넣거나 줄을 빼 주세요`
     else if (isCut && valid.some(r => !(Number(r.cut_mm) > 0))) e.cut = '절단은 품목마다 총 절단길이(mm)를 적어 주세요'
     return e
   }
@@ -576,7 +598,7 @@ export default function MaterialRequest() {
       const { data, error } = await supabase.rpc('pm_request_create', { p_rows: payload })
       if (error) throw error
       toastSuccess(`${n(data)}건 요청 등록 — 구매자재팀에 전달됩니다`)
-      setRows([emptyRow()])
+      setRows([emptyRow()]); setAssy(null)
       setHead({ urgency: '보통', purpose: '', product_code: '', product_name: '', unit_no: '', need_date: '', requester_name: '', check_dept: '', customer_code: '' })
       setTried(false)
       setTab('list')
@@ -1306,7 +1328,8 @@ export default function MaterialRequest() {
                 <p className="text-xs text-slate-600 leading-relaxed">
                   <b className="text-indigo-700">🧬 ASSY 로 불러오기</b> 를 누르고<br />
                   ASSY 번호 → <b>전장</b> 또는 <b>하네스</b> 선택<br />
-                  부품을 하나씩 고를 필요 없습니다
+                  부품을 하나씩 고를 필요 없습니다<br />
+                  일부만 필요하면 <b className="text-emerald-700">📋 엑셀 붙여넣기</b> — 품번 · 수량 두 열
                 </p>
               </div>
             </div>
@@ -1435,6 +1458,11 @@ export default function MaterialRequest() {
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div><p className="text-xs font-bold text-slate-500">③ 무엇이 얼마나</p><FErr k="items" /><FErr k="cut" /></div>
               <div className="flex items-center gap-1.5">
+                <button onClick={() => setPasteOpen(true)} data-mr-paste-open
+                  title="엑셀에서 품번 · 수량 두 열을 복사해 붙이면 여러 품목을 한 번에 넣습니다"
+                  className="px-2.5 py-1 text-xs font-bold rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100">
+                  📋 엑셀 붙여넣기
+                </button>
                 <button onClick={() => setAssyOpen(true)}
                   title="ASSY 번호로 그 BOM 부품을 한꺼번에 가져옵니다"
                   className="px-2.5 py-1 text-xs font-bold rounded-lg border border-indigo-300 text-indigo-700 bg-indigo-50 hover:bg-indigo-100">
@@ -1454,12 +1482,44 @@ export default function MaterialRequest() {
                 <span className="px-1.5 py-0.5 rounded bg-white text-[11px] font-bold text-indigo-600">
                   {mkType === 'harness' ? '하네스' : '전장'} · {assyQty}대분
                 </span>
-                <button onClick={() => { setAssy(null); setRows([emptyRow()]) }}
+                <button onClick={() => { setAssy(null); setRows(v => { const x = v.filter(r => !r._assy); return x.length ? x : [emptyRow()] }) }}
                   className="ml-auto text-[11px] text-slate-400 hover:text-slate-600">해제</button>
               </div>
             )}
 
-            {rows.map((r, i) => (
+            {rows.some(r => r._paste) && (
+              <div className="rounded-lg border border-slate-200 overflow-x-auto" data-mr-paste-table>
+                <table className="w-full text-xs" style={{ minWidth: isCut ? 900 : 640 }}>
+                  <thead className="bg-slate-50 text-slate-500"><tr className="text-left">
+                    <th className="px-2 py-1.5 w-32">기준코드</th><th className="px-2 py-1.5">품명 · 제조사품번</th>
+                    {isCut && <><th className="px-2 py-1.5 w-20 text-right text-amber-700">총 절단 *</th><th className="px-2 py-1.5 w-16 text-right text-amber-700">좌 탈피</th><th className="px-2 py-1.5 w-16 text-right text-amber-700">우 탈피</th></>}
+                    <th className="px-2 py-1.5 w-28 text-right">수량</th><th className="px-2 py-1.5 w-48">필요 사유 (선택)</th>
+                    <th className="px-1 py-1.5 w-8 text-center"><button type="button" title="붙여넣은 줄 모두 빼기" onClick={() => setRows(v => { const x = v.filter(r => !r._paste); return x.length ? x : [emptyRow()] })} className="text-slate-300 hover:text-rose-500" data-mr-paste-clear>✕</button></th>
+                  </tr></thead>
+                  <tbody>
+                    {rows.map((r, i) => {
+                      if (!r._paste) return null
+                      const j = r.item_id && mrChkForm ? judgeMr(mrChkForm, r.item_id, r.qty) : null
+                      const set = (p) => setRows(v => v.map((x, k) => k === i ? { ...x, ...p } : x))
+                      return (
+                        <tr key={r.key} className="border-t border-slate-100" data-mr-paste-line={r.std_code || r.item_name}>
+                          <td className="px-2 py-1 font-mono font-bold text-indigo-600">{r.std_code || <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[11px] font-sans text-amber-700">미등록</span>}</td>
+                          <td className="px-2 py-1"><span className="text-slate-700">{r.item_name}</span>{r.maker_code && <span className="ml-1.5 text-[11px] text-slate-400">{r.maker} <span className="font-mono">{r.maker_code}</span></span>}
+                            {j?.warn && <div className="text-[11px] text-amber-700" data-mr-form-check>⚠ {mrCheckText(j).filter(x => x.warn).map(x => x.t).join(' · ')}</div>}</td>
+                          {isCut && [['cut_mm', ferr.cut && !(Number(r.cut_mm) > 0)], ['strip_l_mm'], ['strip_r_mm']].map(([f, bad]) => <td key={f} className="px-1 py-1"><input type="number" min="0" value={r[f] || ''} onChange={e => set({ [f]: e.target.value })} className={`w-full px-1 py-1 text-right border rounded ${bad ? 'border-rose-500 ring-2 ring-rose-100' : 'border-amber-200'}`} /></td>)}
+                          <td className="px-2 py-1 whitespace-nowrap text-right"><input type="number" inputMode="decimal" min="0" step="any" value={r.qty} onChange={e => set({ qty: e.target.value })}
+                            className={`w-16 px-1.5 py-1 text-right font-bold border rounded ${ferr.items && !(Number(r.qty) > 0) ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'}`} /> <span className="text-slate-400">{r.unit}</span></td>
+                          <td className="px-2 py-1"><input value={r.reason} onChange={e => set({ reason: e.target.value })} className="w-full px-1.5 py-1 border border-slate-200 rounded" /></td>
+                          <td className="px-1 text-center"><button type="button" onClick={() => setRows(v => { const x = v.filter((_, k) => k !== i); return x.length ? x : [emptyRow()] })} className="text-slate-300 hover:text-rose-500" aria-label="이 줄 빼기">✕</button></td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {rows.map((r, i) => r._paste ? null : (
               <div key={r.key} className="rounded-lg border border-slate-200 p-3 space-y-2">
                 <div className="flex items-start gap-2">
                   <div className="flex-1 min-w-0">
@@ -1522,7 +1582,7 @@ export default function MaterialRequest() {
                     className={`w-24 px-2 py-2 text-sm text-right font-bold border border-slate-200 rounded-lg${ferr.items && (r.std_code || r.item_name) && !(Number(r.qty) > 0) ? ' !border-rose-400 ring-2 ring-rose-100' : ''} ${head.check_dept === '하네스팀' && head.req_kind === '절단' ? 'mt-[15px]' : ''}`} />
                   <span className={`text-xs text-slate-400 pt-2.5 w-8 ${head.check_dept === '하네스팀' && head.req_kind === '절단' ? 'mt-[15px]' : ''}`}>{r.unit}</span>
                   {rows.length > 1 && (
-                    <button onClick={() => setRows(v => v.filter((_, k) => k !== i))}
+                    <button onClick={() => { setRows(v => v.filter((_, k) => k !== i)); if (r._assy) setAssy(null) }}
                       className="text-slate-300 hover:text-rose-500 px-1 pt-2">✕</button>
                   )}
                 </div>
@@ -1562,6 +1622,8 @@ export default function MaterialRequest() {
           </p>
         </div>
       )}
+
+      {pasteOpen && <MrPaste parent={head.product_code} custCode={head.customer_code} isCut={isCut} onClose={() => setPasteOpen(false)} onApply={applyPaste} />}
 
       {/* ───────── ASSY 선택 ───────── */}
       {assyOpen && (
