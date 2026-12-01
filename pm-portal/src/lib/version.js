@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.270.2'
+export const APP_VERSION = 'v4.271.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.270.2'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.271.0',
+    date: '2026-12-01',
+    changes: [
+      '🔖 구매발주 — 이카운트에서 직접 발행한 발주서 번호를 체크한 줄에 넣기 (빈 줄에만 · 되돌리기 있음)',
+    ],
+  },
   {
     version: 'v4.270.2',
     date: '2026-12-01',

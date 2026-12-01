@@ -26,6 +26,7 @@ import DueRequestDialog from '../../components/DueRequestDialog'
 import VendorScorecard from '../../components/VendorScorecard'
 import { printForeignPO } from '../../lib/foreignPO'
 import { buildPoSlips, enqueueEcount } from '../../lib/ecountSend'
+import { isEcountPoNo, portalPoNo } from '../../lib/poNumber'
 import { ecountCodeOf, isOnlineVendor, onlineMemo, memoCust } from '../../lib/ecountOnline'
 import EcountJobBar from '../../components/EcountJobBar'
 import { createPurchaseOrders, assignPoNumbers, poGroupKey } from '../../lib/createPO'
@@ -235,7 +236,6 @@ export default function PurchasePage() {
   const narrow = useNarrow()                    // 휴대폰 — 고객사별 발주 · 입고 확인만 (v4.152.1)
   const [mStat, setMStat] = useState('open')    // 휴대폰 — open 미입고 · done 입고 완료 · all 전체 (v4.152.1)
   useEffect(() => { if (narrow && tab !== 'po') setTab('po') }, [narrow])   // eslint-disable-line react-hooks/exhaustive-deps
-  const [bulkPo, setBulkPo] = useState('')
   // 일괄 삭제 확인 — '삭제' 를 직접 쳐야 진행된다
   const [delAsk, setDelAsk] = useState(false)
   const [dueReq, setDueReq] = useState(null)   // 협력사 납기 회신 요청 창 (v4.184.0)
@@ -471,19 +471,61 @@ export default function PurchasePage() {
     qc.invalidateQueries(['purchase'])
   }
   const prevOf = (ids, field) => { const m = new Map(purchases.map((p) => [p.id, p[field] ?? null])); return ids.map((id) => [id, m.get(id) ?? null]) }
-  const bulkPoMut = useMutation({
-    mutationFn:async({ids,poNo})=>{
-      const prev = prevOf(ids, 'po_number')
+  // 🔖 이카운트에서 직접 발행한 번호 넣기 (v4.271.0) — 빈 줄에만. 보내기는 「⚡ 이카운트로 보내기」가 기본이다
+  const [poNoBusy, setPoNoBusy] = useState(false)
+  async function putPoNo(rows) {
+    if (poNoBusy) return
+    const blank = rows.filter(r => !String(r.po_number || '').trim()), has = rows.length - blank.length
+    if (!blank.length) { toastError(`고른 ${rows.length}줄에 이미 발주번호가 있습니다`); return }
+    const vs = [...new Set(blank.map(r => r.vendor_id || ''))]
+    if (vs.length > 1) { toastError('업체가 다른 줄이 섞여 있습니다 — 이카운트 발주서 한 장은 한 업체입니다'); return }
+    const vName = (r) => r.vendors?.name || vendorMap[r.vendor_id]?.name || '업체 없음'
+    const r = await ask({
+      title: `${vName(blank[0])} ${blank.length}줄에 이카운트 번호를 넣을까요?`,
+      desc: '이카운트에서 직접 발행한 발주서 번호를 적습니다. 넣은 줄은 「⚡ 이카운트로 보내기」에서 빠집니다.' + (has ? ` (이미 번호가 있는 ${has}줄은 그대로)` : ''),
+      items: blank.slice(0, 6).map(x => `${x.items?.std_code || ''} × ${Number(x.qty_ordered || 0).toLocaleString()} · 발주 ${x.order_date || '-'}`), more: Math.max(0, blank.length - 6),
+      okText: '🔖 번호 넣기',
+      input: { rows: 1, label: '이카운트 발주번호', required: true, placeholder: '예) 2026/12/01 -23', validate: (v) => (isEcountPoNo(v) && portalPoNo(v) ? '' : '「2026/12/01 -23」 모양으로 적어 주세요') },
+    })
+    if (!r?.value) return
+    const no = portalPoNo(r.value)
+    if (!isEcountPoNo(r.value) || !no) { toastError('번호 모양이 다릅니다 — 「2026/12/01 -23」 처럼 적어 주세요'); return }
+    setPoNoBusy(true)
+    const ids = blank.map(x => x.id)
+    try {
+      // 보내는 중인 줄이면 이카운트가 준 번호와 겹친다 · 다른 업체가 쓰는 번호도 막는다
+      const { data: jobs, error: e1 } = await supabase.from('pm_ecount_jobs').select('payload->slips').eq('kind', 'po').in('status', ['wait', 'run'])
+      if (e1) throw e1
+      const busyIds = new Set((jobs || []).flatMap(j => (j.slips || []).flatMap(x => x.refs || [])))
+      if (ids.some(id => busyIds.has(id))) { toastError('지금 이카운트로 보내는 중인 줄이 있습니다 — 끝난 뒤 다시 하세요'); return }
+      const { data: same, error: e2 } = await supabase.from('purchase_orders').select('id,vendor_id,vendors(name)').in('po_number', [no, no.replace(' ', ''), no.replace(' -', '- '), no.replace(/[/ ]/g, '')]).limit(200)
+      if (e2) throw e2
+      const oth = (same || []).find(x => (x.vendor_id || '') !== vs[0])
+      if (oth) { toastError(`${no} 는 이미 ${oth.vendors?.name || '다른 업체'} 발주에 있습니다`); return }
+      if (same?.length && !(await ask({ title: `${no} 는 이미 ${same.length}줄에 있습니다`, desc: '같은 발주서에 줄을 더하는 것이면 넣으세요.', okText: '그대로 넣기' }))) return
+      const done = []
       for (let i = 0; i < ids.length; i += 100) {
-        const{error}=await supabase.from('purchase_orders').update({po_number:poNo}).in('id',ids.slice(i, i + 100)); if(error) throw error
+        const { data, error } = await supabase.from('purchase_orders').update({ po_number: no }).in('id', ids.slice(i, i + 100)).or('po_number.is.null,po_number.eq.""').select('id')
+        if (error) { if (done.length) toastError(`${done.length}줄만 들어갔습니다`); throw error }
+        done.push(...(data || []).map(x => x.id))
       }
-      logActivity('update','purchase_orders', poNo, `발주번호 일괄 부여 ${ids.length}건`, null, cs?.name)
-      return { prev, poNo }
-    },
-    onSuccess:(r)=>{ qc.invalidateQueries(['purchase']); setBulkPo(''); setChecked({})
-      snack.show(`발주번호 「${r.poNo}」 ${r.prev.length}건 부여`, () => undoField('po_number', r.prev, '발주번호 부여')) },
-    onError:(e)=>toastError('저장 실패: '+e.message),
-  })
+      if (!done.length) { toastError('넣은 줄이 없습니다 — 그 사이 번호가 들어갔거나 권한이 없습니다'); return }
+      logActivity('update', 'purchase_orders', no, `이카운트 번호 직접 넣기 ${done.length}건`, null, cs?.name)
+      setChecked({})
+      snack.show(`${no} — ${done.length}줄에 넣음${done.length < ids.length ? ` · ${ids.length - done.length}줄은 그대로` : ''}`, async () => {
+        let n = 0
+        for (let i = 0; i < done.length; i += 100) {
+          const { data, error } = await supabase.from('purchase_orders').update({ po_number: null }).in('id', done.slice(i, i + 100)).eq('po_number', no).select('id')
+          if (error) throw error
+          n += (data || []).length
+        }
+        logActivity('update', 'purchase_orders', no, `이카운트 번호 직접 넣기 되돌림 ${n}건`, null, cs?.name)
+        qc.invalidateQueries(['purchase'])
+        if (n < done.length) throw new Error(`${done.length}줄 중 ${n}줄만 되돌아갔습니다`)
+      })
+    } catch (e) { toastError('번호를 넣지 못했습니다: ' + e.message) }
+    finally { setPoNoBusy(false); qc.invalidateQueries(['purchase']) }
+  }
   const bulkDateMut = useMutation({
     mutationFn:async({ids,field,value})=>{
       const prev = prevOf(ids, field)
@@ -1117,7 +1159,7 @@ export default function PurchasePage() {
         <>
           {showForm&&(
             <div id="po-form" className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4 space-y-3">
-              <p className="text-xs font-bold text-slate-700">{editId?'✏️ 구매발주 수정':'구매발주 등록'} <span className="text-slate-400 font-normal">· 발주번호는 이카운트 값 직접 입력(체크 후 일괄부여도 가능)</span></p>
+              <p className="text-xs font-bold text-slate-700">{editId?'✏️ 구매발주 수정':'구매발주 등록'} <span className="text-slate-400 font-normal">· 발주번호는 ⚡ 보내기로 자동 · 이카운트에서 직접 발행했으면 🔖 번호 넣기</span></p>
               {/* 공통값 — 담는 모든 품목에 적용 */}
               <div className="rounded-lg border border-indigo-200 bg-white p-3">
                 <p className="text-[11px] font-bold text-indigo-500 mb-2">📌 공통 · 담는 모든 품목에 함께 적용</p>
@@ -1582,7 +1624,7 @@ export default function PurchasePage() {
 
           <div className="w-px h-5 bg-indigo-200"/>
 
-          {/* 「이카운트 발주번호 + 🔖 발주번호 부여」는 v4.253.1 에 없앰 — 발주번호는 「⚡ 이카운트로 보내기」로 이카운트가 준다 */}
+          {/* 발주번호는 「⚡ 이카운트로 보내기」로 이카운트가 준다 — 이카운트에서 직접 발행한 것만 🔖 로 (v4.271.0) */}
           <button disabled={!has} style={{ width: 112 }} data-po-ecount onClick={async ()=>{
             // REV 없이 만든 가공물 발주(이번 기능 전 · 수기 등록)는 지금 BOM 의 REV 를 찾아 붙인다
             exportEcount(checkedPOs, vendors, ecountStaff, await fillRevOf(checkedPOs), memoCust(cs))
@@ -1590,7 +1632,15 @@ export default function PurchasePage() {
             className={B(has, 'border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-100')}>📑 이카운트 발주서</button>
           {/* ⚡ 이카운트로 바로 보내기 (v4.253.0) — 엑셀 대신 API. 받은 이카운트 번호가 발주번호에 들어간다 */}
           <button disabled={!has} style={{ width: 128 }} data-po-ecount-send onClick={async () => {
-            const b = buildPoSlips(checkedPOs, vendors, ecountStaff, await fillRevOf(checkedPOs), memoCust(cs))
+            // 번호는 지금 값으로 다시 본다 — 다른 사람이 🔖 로 번호를 넣은 줄을 또 보내 발주서가 둘이 되지 않게 (v4.271.0)
+            const nowNo = new Map()
+            for (let i = 0; i < checkedPOs.length; i += 100) {
+              const { data, error } = await supabase.from('purchase_orders').select('id,po_number').in('id', checkedPOs.slice(i, i + 100).map(p => p.id))
+              if (error) { toastError('발주번호를 다시 못 읽어 멈췄습니다: ' + error.message); return }
+              ;(data || []).forEach(x => nowNo.set(x.id, x.po_number))
+            }
+            const rowsNow = checkedPOs.filter(p => nowNo.has(p.id)).map(p => ({ ...p, po_number: nowNo.get(p.id) }))
+            const b = buildPoSlips(rowsNow, vendors, ecountStaff, await fillRevOf(rowsNow), memoCust(cs))
             if (!b.slips.length) { toastError(b.skipped.length ? `보낼 줄이 없습니다 — ${b.skipped[0].why}` : '보낼 줄이 없습니다'); return }
             const ok = await ask({
               title: `이카운트 발주서 ${b.slips.length}장을 보낼까요?`,
@@ -1607,6 +1657,9 @@ export default function PurchasePage() {
             } catch (e) { toastError(e.message) }
           }}
             className={B(has, 'border-violet-300 text-violet-700 bg-white hover:bg-violet-100')}>⚡ 이카운트로 보내기</button>
+          <button disabled={!has || poNoBusy} style={{ width: 88 }} data-po-no onClick={() => putPoNo(checkedPOs)}
+            title="이카운트에서 직접 발행한 발주서 번호를 빈 줄에 넣습니다 (보내지는 않음)"
+            className={B(has && !poNoBusy, 'border-indigo-300 text-indigo-700 bg-white hover:bg-indigo-100')}>🔖 번호 넣기</button>
           {/* 해외 업체 건 — 해외 업체가 한 곳만 섞여 있을 때 영문 발주서 (아니면 흐리게) */}
           <button disabled={!fRows.length} style={{ width: 92 }} data-po-foreign
             onClick={() => {
