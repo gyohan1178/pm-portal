@@ -502,13 +502,13 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
 
       // ①-2 취소로 고른 줄 → 수주대장도 취소 (v4.260.0) — 연동(②)보다 먼저. 생산관리는 수주대장 줄을 따라간다
       //   알림은 따로 모았다가 ② 뒤에 붙인다 — warns 에 바로 넣으면 ②(생산관리 연동)가 막힌다
-      let ledCancel = 0, ledIds = new Set()
+      let ledCancel = 0, ledIds = new Set(), keptIds = new Set()
       const ledWarns = []
       const cancelPick = dis.filter(d => d.kind === '취소' && !d.tp)
       if (cancelPick.length) {
         try {
           const r = await cancelAxPicked(cancelPick, me?.name || null)
-          ledCancel = r.n; ledIds = new Set(r.ids)
+          ledCancel = r.n; ledIds = new Set(r.ids); keptIds = new Set(r.keptIds)
           if (r.kept) ledWarns.push(`수주대장 ${r.kept}줄은 품번이 다르거나 납품이 있어 취소하지 않았습니다 — 수주대장에서 확인하세요`)
         } catch (e) { ledWarns.push('수주대장 취소 실패: ' + (e?.message || e) + ' — 수주대장에서 직접 취소해 주세요') }
       }
@@ -559,7 +559,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
         const unpicked = new Set((diff.disappeared || []).filter(d => !d.tp).map(d => `${d.po_number}|${d.order_line || '1'}/${d.del_line || '1'}`).filter(k => !okCancel.has(k)))
         const keyU = (u) => `${u.po_no}|${u.key}`, keyH = (h) => `${h.po_no}|${h.line_key}`
         const doneKeys = new Set(op.upd.filter(u => ledIds.has(u.id)).map(keyU))
-        const stripKeys = new Set(op.upd.filter(u => u.patch?.cancelled && !ledIds.has(u.id) && unpicked.has(keyU(u))).map(keyU))
+        const stripKeys = new Set(op.upd.filter(u => u.patch?.cancelled && !ledIds.has(u.id) && (keptIds.has(u.id) || unpicked.has(keyU(u)))).map(keyU))
         if (doneKeys.size || stripKeys.size) {
           const upd = op.upd.filter(u => !ledIds.has(u.id))
             .map(u => { if (!stripKeys.has(keyU(u))) return u; const { cancelled: _c, ...patch } = u.patch; return { ...u, patch } })

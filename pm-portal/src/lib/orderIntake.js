@@ -691,7 +691,7 @@ export async function cancelAxPicked(list, meName) {
       hit.push(l)
     }
   }
-  if (!hit.length) return { n: 0, kept: kept.length, ids: [] }
+  if (!hit.length) return { n: 0, kept: kept.length, ids: [], keptIds: kept.map((l) => l.id) }
   const t = new Date().toISOString(), text = '고객사 취소 — PO 엑셀에서 빠진 줄을 취소로 고름'
   for (let i = 0; i < hit.length; i += 150) {
     const { error } = await supabase.from('pm_order_line')
@@ -701,7 +701,7 @@ export async function cancelAxPicked(list, meName) {
   const { error: e2 } = await supabase.from('pm_order_change').insert(hit.map((l) => ({
     order_id: l.order_id, line_key: `${l.line_no}/${l.del_line}`, field: 'line_del', before_val: `${l.items?.std_code || l.raw_pn || ''} ×${+l.qty}`, after_val: `취소 — ${text}`, source: 'po_file', changed_name: meName || null })))
   if (e2) throw e2
-  return { n: hit.length, kept: kept.length, ids: hit.map((l) => l.id) }
+  return { n: hit.length, kept: kept.length, ids: hit.map((l) => l.id), keptIds: kept.map((l) => l.id) }
 }
 
 // ── 목록 ────────────────────────────────────────────────────
