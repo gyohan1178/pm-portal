@@ -4,7 +4,7 @@ import { KpiCard, KpiRow } from '../../components/ui/Kpi'
 import { EmptyRow, ErrorRow } from '../../components/ui/EmptyState'
 import { BTN } from '../../lib/uiText'
 import ItemLink from '../../components/ItemLink'
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useVisibleRows, MoreRows } from '../../hooks/useVisibleRows'
 import { PROC_CATS, catOf, todayISO, kstYmd } from '../../lib/utils'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -30,6 +30,7 @@ import { useCompact } from '../../hooks/useCompact'
 import { useUndo } from '../../components/UndoBar'
 import { SkeletonRows } from '../../components/ux/Skeleton'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
+import { useUndoSnack } from '../../components/ux/UndoSnack'
 import InfoTip from '../../components/ux/InfoTip'
 import Spin from '../../components/ux/Spin'
 import { Stepper, ProgressBar } from '../../components/ux/Stepper'
@@ -72,7 +73,7 @@ function filterInventory(all, search, same) {
 
 // v4.260.0 — 머리글을 누르면 정렬 (숫자는 큰 것부터) · 노트북(1366)에 다 들어오게 두 값을 한 칸에 두 줄로
 const COLS = [
-  {key:'std_code', label:'기준코드', defaultWidth:206, sub:[{key:'name',label:'품명'}]},
+  {key:'std_code', label:'기준코드', defaultWidth:194, sub:[{key:'name',label:'품명'}]},
   {key:'manufacturer', label:'제조사', defaultWidth:150, sub:[{key:'manufacturer_code',label:'품번'}]},
   {key:'type', label:'구분', defaultWidth:92, sub:[{key:'unit',label:'단위'}]},
   {key:'qty', label:'현재고', defaultWidth:80},
@@ -80,7 +81,7 @@ const COLS = [
   {key:'value', label:'재고금액', defaultWidth:132, sub:[{key:'purchase_price',label:'매입가'}]},
   {key:'status', label:'상태', defaultWidth:96, sub:[{key:'safety_stock',label:'안전'}]},
   {key:'stock_managed', label:'재고관리', defaultWidth:80},
-  {key:'cs_codes', label:'고객사 코드', defaultWidth:110},
+  {key:'cs_codes', label:'고객사 코드', defaultWidth:92},
 ]
 const NUM_SORT = new Set(['qty', 'value', 'purchase_price', 'safety_stock'])
 // 정렬 값 — 재고금액은 화면에 보이는 값(현재고 × 매입가)
@@ -116,12 +117,14 @@ export default function Inventory() {
   const [kpiF, setKpiF] = useState(null)   // 지표 눌러 거르기 — 'zero' | 'low' (v4.167.0)
   const [hideExcluded, setHideExcluded] = useState(true)   // 재고관리 제외 품목 숨김(기본)
   const [checked, setChecked] = useState({})
+  const [pick, setPick] = useState({})            // 재고관리 일괄 변경용 선택 { 재고줄 id: true } — 음수 정리의 checked 와 따로 (v4.263.0)
   // 행을 눌러 고르고 끌어서 여러 줄을 한 번에
   const rowSel = useRowSelect(setChecked)
   const [showAudit, setShowAudit] = useState(false)
   const [auditRows, setAuditRows] = useState([])
   const [auditProg, setAuditProg] = useState(null)   // 실사 반영 진행 { done, total } — 화면 표시만 (v4.104.0)
   const qc = useQueryClient()
+  const snack = useUndoSnack(8000)
   const [ask, confirmEl] = useConfirm()   // 브라우저 기본 확인 창 대신 포털 확인 창 (v4.104.0)
 
   // 되돌리기 (v4.58.0) — 직접 고친 재고를 고치기 전 수량으로
@@ -379,6 +382,86 @@ export default function Inventory() {
   const totalValue=condRows.reduce((a,r)=>a+(r.qty*(r.items?.purchase_price||0)),0)
   const negRows=allRows.filter(r=>r.qty<0)
   const checkedIds=Object.keys(checked).filter(k=>checked[k])
+  // ── 재고관리 일괄 변경 (v4.263.0) — 지금 목록(조건 · 검색)에 있는 선택만 대상
+  const managedOf = (r) => (r.items?.stock_managed ?? true)
+  const pickRows = useMemo(() => rows.filter(r => pick[r.id]), [rows, pick])
+  const shownAll = vis.shown.length > 0 && vis.shown.every(r => pick[r.id])
+  const pickSel = useRowSelect(useCallback((u) => setPick(u), []))
+  const cols = canEdit ? [{ key: 'pick', sortable: false, defaultWidth: 34, label: <input type="checkbox" data-inv-pick-all title="보이는 줄 모두 고르기" checked={shownAll}
+    onChange={e => { const on = e.target.checked; setPick(p => { const x = { ...p }; vis.shown.forEach(r => { if (on) x[r.id] = true; else delete x[r.id] }); return x }) }} /> }, ...COLS] : COLS
+  // 조건 · 검색이 바뀌면 선택을 푼다 — 안 보이는 선택이 나중에 같이 바뀌지 않게 (정렬은 그대로 둔다)
+  useEffect(() => { setPick({}) }, [appliedSearch, typeFilter, brandFilter, hideExcluded, kpiF])
+  const afterManaged = () => {
+    qc.invalidateQueries({ queryKey: ['inventory'] }); qc.invalidateQueries({ queryKey: ['items'] })
+    qc.invalidateQueries({ queryKey: ['commonProduct'] }); qc.invalidateQueries({ queryKey: ['bomDetail'] })
+    refreshProcurement(qc)      // 부족자재 · 소요예측
+  }
+  const [bulkProg, setBulkProg] = useState(null)
+  // 쓰기 — 쓰기 직전 값을 다시 읽어 이미 같은 것은 빼고(남이 먼저 바꾼 것), 실제로 바뀐 품목만 before 에 남긴다
+  //   권한에 막히면 오류 없이 0줄이라 돌아온 줄을 센다
+  const bulkManaged = useMutation({
+    mutationFn: async ({ list, value }) => {
+      const ids = [...new Set(list.map(r => r.item_id))]
+      const before = new Map(); let fail = null, same = 0
+      try {
+        for (let i = 0; i < ids.length; i += 150) {
+          const part = ids.slice(i, i + 150)
+          setBulkProg(`${i}/${ids.length}`)
+          const { data: now, error: e1 } = await supabase.from('items').select('id,stock_managed').in('id', part)
+          if (e1) throw e1
+          const todo = (now || []).filter(x => (x.stock_managed ?? true) !== value)
+          same += (now || []).length - todo.length
+          if (!todo.length) continue
+          const { data, error } = await supabase.from('items').update({ stock_managed: value }).in('id', todo.map(x => x.id)).select('id')
+          if (error) throw error
+          const ok = new Set((data || []).map(x => x.id))
+          todo.forEach(x => { if (ok.has(x.id)) before.set(x.id, x.stock_managed) })
+        }
+      } catch (err) { fail = err }
+      return { before, fail, same, value, total: ids.length, list }
+    },
+    onSettled: () => setBulkProg(null),
+    onSuccess: ({ before, fail, same, value, total, list }) => {
+      afterManaged()
+      const word = value ? '관리' : '제외', n = before.size
+      const codes = list.filter(r => before.has(r.item_id)).map(r => r.items?.std_code)
+      const codeTxt = codes.slice(0, 20).join(', ') + (codes.length > 20 ? ` 외 ${codes.length - 20}` : '')
+      if (n || same) setPick(p => { const x = { ...p }; list.forEach(r => { if (before.has(r.item_id) || !fail && n + same === total) delete x[r.id] }); return x })   // 못 바꾼 것은 골라 둔 채로
+      if (n) {
+        logActivity('update', 'items', codeTxt, `재고관리 ${word}(으)로 ${n}품목`, null, null)
+        snack.show(`재고관리 「${word}」 ${n}품목`, async () => {
+          // 바꾸기 전 값(관리 · 제외 · 안 정함)대로 — 그사이 남이 다시 바꾼 품목은 건드리지 않는다
+          const by = new Map()
+          before.forEach((v, id) => { if (!by.has(v)) by.set(v, []); by.get(v).push(id) })
+          let back = 0
+          try {
+            for (const [v, ids] of by) for (let i = 0; i < ids.length; i += 150) {
+              const { data, error } = await supabase.from('items').update({ stock_managed: v }).in('id', ids.slice(i, i + 150)).eq('stock_managed', value).select('id')
+              if (error) throw error
+              back += (data || []).length
+            }
+          } finally {
+            afterManaged()
+            if (back) logActivity('update', 'items', codeTxt, `재고관리 「${word}」 되돌림 ${back}품목`, null, null)
+          }
+          return back < n ? `${back}품목 되돌림 — ${n - back}품목은 그사이 바뀌어 그대로 둠` : undefined
+        })
+      }
+      if (fail) toastError(`${total}품목 중 ${n}품목만 바꿨습니다 — ${fail.message}. 남은 것은 골라 둔 채로 있습니다`)
+      else if (n + same < total) toastError(`${total - n - same}품목은 바뀌지 않았습니다 — 수정 권한을 확인하세요`)
+      else if (!n) toastSuccess(`이미 모두 「${word}」였습니다`)
+    },
+    onError: (e) => toastError('변경 오류: ' + e.message),
+  })
+  async function runManaged(value) {
+    const list = [...new Map(pickRows.filter(r => managedOf(r) !== value).map(r => [r.item_id, r])).values()]
+    const word = value ? '관리' : '제외'
+    if (!list.length) { toastError(`고른 품목이 이미 모두 「${word}」입니다`); return }
+    if (await ask({ title: `${list.length}품목을 재고관리 「${word}」(으)로 바꿀까요?`,
+      desc: `${value ? '부족자재 계산에 다시 들어갑니다.' : '부족자재 계산에서 빠집니다. 재고 수량은 그대로입니다.'} 소요예측은 「재계산」을 눌러야 반영됩니다.`,
+      items: list.slice(0, 6).map(r => `${r.items?.std_code || ''} · ${r.items?.name || ''} · 재고 ${Number(r.qty || 0).toLocaleString('ko-KR')}`), more: Math.max(0, list.length - 6),
+      okText: `「${word}」(으)로 바꾸기` })) bulkManaged.mutate({ list, value })
+  }
   // 지표 기준 (v4.104.0) — 위 계산식 그대로
   const KPI_TIP = {
     all: '재고 표에 있는 품목 수. 위 검색 · 가공/자재 구분 · 브랜드 · 「관리대상만」 조건을 그대로 따릅니다 (「관리대상만」이면 재고관리 제외 품목은 빠짐).',
@@ -606,16 +689,30 @@ export default function Inventory() {
         </div>
       )}
 
+      {canEdit && !isLoading && (
+        <div className={`flex items-center gap-2 flex-wrap rounded-xl border px-3 py-1.5 text-xs ${pickRows.length ? 'border-indigo-200 bg-indigo-50/60' : 'border-slate-200 bg-slate-50/60'}`} data-inv-bulk>
+          <span className="whitespace-nowrap min-w-[92px]" data-inv-pick-n>{pickRows.length ? <b className="text-indigo-700">✓ {pickRows.length.toLocaleString('ko-KR')}품목 선택</b> : <span className="text-slate-400">품목을 체크</span>}</span>
+          {rows.length > 0 && pickRows.length < rows.length && <button type="button" onClick={() => setPick(Object.fromEntries(rows.map(r => [r.id, true])))} data-inv-pick-cond className="text-indigo-600 font-semibold hover:underline">조건의 전체 {rows.length.toLocaleString('ko-KR')} 고르기</button>}
+          <fieldset disabled={!pickRows.length || bulkManaged.isPending} className="contents [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed">
+            <span className="text-slate-400">재고관리 →</span>
+            <button type="button" onClick={() => runManaged(true)} data-inv-to-on className="px-2.5 py-1 font-bold rounded-lg border border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50">📦 관리로</button>
+            <button type="button" onClick={() => runManaged(false)} data-inv-to-off className="px-2.5 py-1 font-bold rounded-lg border border-slate-300 text-slate-600 bg-white hover:bg-slate-100">제외로</button>
+            {bulkManaged.isPending && <span className="inline-flex items-center gap-1.5 text-slate-500"><Spin />바꾸는 중… {bulkProg}</span>}
+          </fieldset>
+          <button type="button" disabled={!pickRows.length || bulkManaged.isPending} onClick={() => setPick({})} className="ml-auto px-2 py-1 font-semibold text-slate-400 hover:text-slate-600 disabled:opacity-40">선택 해제</button>
+        </div>
+      )}
+      {snack.el}
       {isLoading ? (
-        <ResizableTable cols={COLS} storageKey="inventory_cols2" fill fillMin={360}>
+        <ResizableTable cols={COLS} storageKey="inventory_cols3" fill fillMin={360}>
           {() => <tbody data-inv-loading><SkeletonRows cols={COLS.length} rows={10} two={[1]} /></tbody>}
         </ResizableTable>
       ) : (
-        <ResizableTable cols={COLS} storageKey="inventory_cols2" sortKey={srt.key} sortDir={srt.dir} onSort={onSort} fill fillMin={360} after={<MoreRows {...vis} />}>
+        <ResizableTable cols={cols} storageKey="inventory_cols3" sortKey={srt.key} sortDir={srt.dir} onSort={onSort} fill fillMin={360} after={<MoreRows {...vis} />}>
           {() => (
             <tbody>
-              {error ? <ErrorRow cols={COLS.length} error={error} onRetry={refetch} />
-              : rows.length===0 ? <EmptyRow cols={COLS.length} icon="📦" title={(kpiF || appliedSearch || brandFilter!=='전체' || typeFilter!=='전체') ? '이 조건의 품목이 없습니다' : '재고 데이터가 없습니다'}
+              {error ? <ErrorRow cols={cols.length} error={error} onRetry={refetch} />
+              : rows.length===0 ? <EmptyRow cols={cols.length} icon="📦" title={(kpiF || appliedSearch || brandFilter!=='전체' || typeFilter!=='전체') ? '이 조건의 품목이 없습니다' : '재고 데이터가 없습니다'}
                   desc={kpiF ? '지표 거르기가 걸려 있습니다.' : (appliedSearch || brandFilter!=='전체' || typeFilter!=='전체') ? `${[appliedSearch && '검색어', typeFilter!=='전체' && `구분 ${typeFilter}`, brandFilter!=='전체' && `브랜드 ${brandFilter}`].filter(Boolean).join(' · ')} 조건이 걸려 있습니다.` : undefined}
                   action={(kpiF || appliedSearch || brandFilter!=='전체' || typeFilter!=='전체') ? <button type="button" data-clear-filters onClick={() => { setKpiF(null); setTypeFilter('전체'); setBrandFilter('전체'); setSearch(''); setAppliedSearch('') }} className="mt-1 h-[34px] px-3 rounded-lg border border-[#6c5ce7] bg-white text-xs font-bold text-[#6c5ce7] hover:bg-[#eeebfd]">조건 풀기</button> : undefined} />
               : vis.shown.map(r=>{
@@ -623,14 +720,16 @@ export default function Inventory() {
                 const status=r.qty===0?'zero':r.qty<safety&&safety>0?'low':'ok'
                 const itemValue=r.qty*(r.items?.purchase_price||0)
                 return (
-                  <tr key={r.id} className={`border-b border-slate-100 hover:bg-slate-50 ${status==='zero'?'bg-red-50/20':status==='low'?'bg-amber-50/20':''}`}>
-                    <td className="px-3 py-2 font-mono text-xs text-indigo-600 overflow-hidden"><ItemLink code={r.items?.std_code} />
+                  <tr key={r.id} onMouseDown={canEdit ? e => pickSel.start(r.id, e, !!pick[r.id]) : undefined} onMouseEnter={canEdit ? e => pickSel.over(r.id, { target: e.currentTarget, buttons: e.buttons, clientX: e.clientX, clientY: e.clientY }) : undefined}
+                    className={`border-b border-slate-100 hover:bg-slate-50 ${canEdit ? 'select-none cursor-pointer' : ''} ${pick[r.id] ? '!bg-indigo-50' : ''} ${status==='zero'?'bg-red-50/20':status==='low'?'bg-amber-50/20':''}`}>
+                    {canEdit && <td className="px-2 py-2 text-center"><input type="checkbox" checked={!!pick[r.id]} onChange={e => { const on = e.target.checked; setPick(p => { const x = { ...p }; if (on) x[r.id] = true; else delete x[r.id]; return x }) }} data-inv-pick={r.items?.std_code} /></td>}
+                    <td data-no-select className="px-3 py-2 font-mono text-xs text-indigo-600 overflow-hidden select-text cursor-auto"><ItemLink code={r.items?.std_code} />
                       {sameReps.has(r.item_id) && <div className="text-[10px] font-sans font-semibold text-violet-500 truncate" title={`같은품목 묶음 — ${sameReps.get(r.item_id).map(x => x.code).join(', ')} 의 재고가 여기에 합쳐져 있습니다`}>묶음 +{sameReps.get(r.item_id).map(x => x.code).join(', ')}</div>}
                       {same?.has(r.item_id) && <div className="text-[10px] font-sans font-semibold text-violet-500 truncate">묶음 → {same.get(r.item_id).repCode}</div>}
                       <div className="font-sans text-[11.5px] text-slate-600 truncate" title={r.items?.name||''}>{r.items?.name}</div></td>
                     <td className="px-3 py-2 overflow-hidden">
                       <div className="text-slate-600 truncate" title={r.items?.manufacturer||''}>{r.items?.manufacturer||'-'}</div>
-                      <div className="font-mono text-[11px] text-slate-400 truncate" title={r.items?.manufacturer_code||''}>{r.items?.manufacturer_code||''}</div>
+                      <div className="font-mono text-[11px] text-slate-400 truncate" title={r.items?.manufacturer_code||''}><span data-no-select className="select-text cursor-text">{r.items?.manufacturer_code||''}</span></div>
                     </td>
                     <td className="px-3 py-2 overflow-hidden"><span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold ${catBadge(catOf(r.items))}`}>{catOf(r.items)}</span><div className="text-[11px] text-slate-400">{r.items?.unit}</div></td>
                     <QtyCell row={r} canEdit={canEdit} onSave={(qty)=>qtyMut.mutateAsync({ row:r, qty })}
@@ -654,7 +753,7 @@ export default function Inventory() {
                         {(r.items?.stock_managed??true)?'📦 관리':'제외'}
                       </button>
                     </td>
-                    <td className="px-3 py-2 overflow-hidden" title={(r.items?.customer_item_codes||[]).map(c=>`${c.customers?.name||''} ${c.customer_code}`).join('\n')}><div className="flex flex-wrap gap-1">{(r.items?.customer_item_codes||[]).map((c,i)=><span key={i} className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-500"><span className="text-slate-300">{c.customers?.name}</span>{c.customer_code}</span>)}</div></td>
+                    <td data-no-select className="px-3 py-2 overflow-hidden select-text cursor-auto" title={(r.items?.customer_item_codes||[]).map(c=>`${c.customers?.name||''} ${c.customer_code}`).join('\n')}><div className="flex flex-wrap gap-1">{(r.items?.customer_item_codes||[]).map((c,i)=><span key={i} className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-500"><span className="text-slate-300">{c.customers?.name}</span>{c.customer_code}</span>)}</div></td>
                   </tr>
                 )
               })}
@@ -680,14 +779,14 @@ function QtyCell({ row, canEdit, onSave, cls }) {
   }
   if (edit === null) {
     return (
-      <td data-inv-qty={row.items?.std_code}
+      <td data-no-select data-inv-qty={row.items?.std_code}
         onClick={() => canEdit && setEdit(String(row.qty ?? 0))}
         title={canEdit ? '눌러서 재고 수정 (Enter 저장 · Esc 취소)' : ''}
         className={`px-3 py-2 text-right font-bold text-lg ${cls} ${canEdit ? 'cursor-pointer hover:bg-indigo-50 hover:underline decoration-dotted' : ''}`}>{row.qty}</td>
     )
   }
   return (
-    <td className="px-1 py-1 text-right">
+    <td data-no-select className="px-1 py-1 text-right">
       <input autoFocus value={edit} disabled={busy} data-inv-qty-input
         onChange={(e) => setEdit(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEdit(null) }}
@@ -710,7 +809,7 @@ function LocCell({ row, canEdit, aux, onSave }) {
   }
   if (edit === null) {
     return (
-      <td data-inv-loc={row.items?.std_code}
+      <td data-no-select data-inv-loc={row.items?.std_code}
         onClick={() => canEdit && setEdit(row.location || '')}
         title={canEdit ? '눌러서 보관위치 입력 (Enter 저장 · Esc 취소) — 예: A-01-02' : ''}
         className={`px-3 py-2 font-mono text-xs ${row.location ? 'text-slate-700 font-semibold' : 'text-slate-300'} ${canEdit ? 'cursor-pointer hover:bg-indigo-50' : ''}`}>
@@ -719,7 +818,7 @@ function LocCell({ row, canEdit, aux, onSave }) {
     )
   }
   return (
-    <td className="px-1 py-1">
+    <td data-no-select className="px-1 py-1">
       <input autoFocus value={edit} disabled={busy} data-inv-loc-input placeholder="A-01-02"
         onChange={(e) => setEdit(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEdit(null) }}
