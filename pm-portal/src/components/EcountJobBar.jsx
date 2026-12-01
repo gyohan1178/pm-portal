@@ -12,11 +12,12 @@ const hm = (t) => (t ? new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit'
 export default function EcountJobBar({ onDone }) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
-  const { data } = useQuery({
+  const { data, dataUpdatedAt, isFetching, refetch } = useQuery({
     queryKey: ['ecountJobs'],
     queryFn: () => fetchEcountJobs(8),
     refetchInterval: (q) => ((q.state.data?.jobs || []).some((j) => j.status === 'wait' || j.status === 'run') ? 5000 : false),
     refetchIntervalInBackground: false,
+    staleTime: 60 * 1000, refetchOnWindowFocus: true,
   })
   // 보내는 중이던 것이 끝나면 알림 + 목록 새로 고침
   const prev = useRef(new Map())
@@ -37,7 +38,9 @@ export default function EcountJobBar({ onDone }) {
   if (!data || data.missing) return null
   const jobs = data.jobs || []
   const seen = data.relay?.seen_at ? Date.parse(data.relay.seen_at) : 0
-  const alive = seen && Date.now() - seen < 3 * 60_000
+  // 읽은 때를 기준으로 본다 — 안 보내는 동안은 새로 안 읽으므로, 지금 시각과 견주면 3분 뒤 멀쩡한 중계가 「꺼짐」이 된다 (v4.270.1)
+  const alive = seen && dataUpdatedAt - seen < 3 * 60_000
+  const old = Date.now() - dataUpdatedAt > 3 * 60_000
   const pending = jobs.filter((j) => j.status === 'wait' || j.status === 'run').length
   if (!jobs.length && alive) return null
   // 30분 안에 실패한 가장 최근 것 — 펼치지 않아도 이유를 보여 준다
@@ -51,9 +54,9 @@ export default function EcountJobBar({ onDone }) {
     <div className="mb-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" data-ecount-jobs>
       <div className="flex items-center gap-2 flex-wrap">
         <b className="text-slate-700">⚡ 이카운트 보낸 일</b>
-        <span className={`px-1.5 py-0.5 rounded font-bold ${alive ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}
-          title="사무실 중계(교한 PC 의 Gyohan Studio)가 이카운트로 보냅니다. 꺼져 있으면 켜질 때까지 대기합니다.">
-          {alive ? `중계 켜짐 · ${hm(data.relay.seen_at)}` : `중계 꺼짐${seen ? ` (마지막 ${hm(data.relay.seen_at)})` : ''} — 켜지면 차례로 보냄`}</span>
+        <button type="button" data-relay-state onClick={() => refetch()} disabled={isFetching && old} className={`px-1.5 py-0.5 rounded font-bold hover:brightness-95 disabled:opacity-60 ${old ? 'bg-slate-100 text-slate-500' : alive ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}
+          title="사무실 중계(교한 PC 의 Gyohan Studio)가 이카운트로 보냅니다. 꺼져 있으면 켜질 때까지 대기합니다. 누르면 지금 상태를 다시 확인합니다.">
+          {isFetching && old ? '중계 확인 중…' : old ? `${hm(dataUpdatedAt)} 에 ${alive ? '켜져 있었음' : '꺼져 있었음'} — 눌러서 지금 확인` : alive ? `중계 켜짐 · ${hm(dataUpdatedAt)} 확인` : `중계 꺼짐${seen ? ` (마지막 ${hm(data.relay.seen_at)})` : ''} — 켜지면 차례로 보냄`}</button>
         {data.relay?.note && <span className="text-rose-600">{data.relay.note}</span>}
         {pending > 0 && <span className="text-blue-700 font-bold">보내는 중 {pending}건</span>}
         <button className="ml-auto text-slate-500 hover:text-slate-800" onClick={() => setOpen((o) => !o)}>{open ? '접기' : `최근 ${jobs.length}건 보기`}</button>

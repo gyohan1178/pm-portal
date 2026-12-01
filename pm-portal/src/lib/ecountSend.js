@@ -111,10 +111,11 @@ export async function enqueueEcount(kind, slips, requestedName) {
 
 /** 최근 보낸 일 + 중계 상태 */
 export async function fetchEcountJobs(limit = 8) {
-  const [{ data: jobs, error }, { data: relay }] = await Promise.all([
+  const [{ data: jobs, error }, { data: relay, error: rErr }] = await Promise.all([
     supabase.from('pm_ecount_jobs').select('id, kind, status, result, error, requested_name, created_at, done_at, payload->slips').order('id', { ascending: false }).limit(limit),
     supabase.from('pm_ecount_relay').select('seen_at, note').eq('id', 1).maybeSingle(),
   ])
-  if (error) return { missing: /pm_ecount_jobs|schema cache|does not exist/i.test(error.message), jobs: [], relay: null }
+  if (error && /pm_ecount_jobs|schema cache|does not exist/i.test(error.message)) return { missing: true, jobs: [], relay: null }
+  if (error || rErr) throw (error || rErr)   // 못 읽은 것을 「중계 꺼짐」으로 보이지 않게
   return { jobs: jobs || [], relay: relay || null }
 }

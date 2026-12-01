@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.270.0'
+export const APP_VERSION = 'v4.270.1'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.270.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.270.1',
+    date: '2026-12-01',
+    changes: [
+      '⚡ 이카운트 보낸 일 — 켜져 있는 중계가 「꺼짐」으로 보이던 것 고침 (화면이 3분 전 값을 들고 있었음) · 표시를 누르면 지금 상태를 다시 확인',
+    ],
+  },
   {
     version: 'v4.270.0',
     date: '2026-12-01',
