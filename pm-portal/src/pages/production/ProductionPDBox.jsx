@@ -1142,7 +1142,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               qcLatest={qcLatest} qcHist={qcHist} qcSetup={qcSetup} onQc={saveQc}
               statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} />
           ) : (
-          <table className={`w-full text-xs whitespace-nowrap ${isVM ? '[&_td]:!px-1 [&_th]:!px-1' : ''}`}>
+          <table className={`pm-lines w-full text-xs whitespace-nowrap ${isVM ? '[&_td]:!px-1 [&_th]:!px-1' : ''}`}>
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-400 text-center">
                 <th rowSpan={2} className="px-1 py-1.5 w-7">

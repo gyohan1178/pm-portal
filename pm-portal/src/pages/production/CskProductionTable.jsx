@@ -57,7 +57,7 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
   const th = 'px-1.5 py-1.5 font-bold'
   return (
     <>
-      <table className="w-full text-xs whitespace-nowrap" data-csk-table>
+      <table className="pm-lines w-full text-xs whitespace-nowrap" data-csk-table>
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50 text-slate-400 text-center">
             <th className="px-1 py-2 w-7">

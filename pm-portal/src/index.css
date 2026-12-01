@@ -98,6 +98,11 @@ main.pm-main [class*="bg-slate-100"][class*="rounded-lg"][class*="p-0.5"] { back
 main.pm-main thead tr, main.pm-main thead th { background-color: #fafbfc; }
 main.pm-main thead th { color: #8a92a3; border-bottom-color: #eef0f4; }
 main.pm-main tbody td, main.pm-main tbody tr { border-color: #f2f3f6; }
+/* 칸이 촘촘한 표(생산관리) — 줄 · 칸 구분선이 모니터에서도 보이게 (v4.264.0) */
+main.pm-main table.pm-lines > tbody > tr { border-bottom: 1px solid #cfd5e0; }
+main.pm-main table.pm-lines > tbody > tr > td + td { border-left: 1px solid #dfe3eb; }
+main.pm-main table.pm-lines > thead > tr { border-bottom: 1px solid #cfd5e0; }
+main.pm-main table.pm-lines > thead > tr > th + th { border-left: 1px solid #dfe3eb; }
 /* 보조 버튼 — 흰 바탕 + 회색 테두리 → 옅은 회색 바탕 (보라 주요 버튼만 눈에 띄게) */
 main.pm-main button[class*="border-slate-2"][class*="bg-white"]:not(:disabled),
 main.pm-main button[class*="border-slate-3"][class*="bg-white"]:not(:disabled) {

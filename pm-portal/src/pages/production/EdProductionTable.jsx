@@ -384,7 +384,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
         <span className="text-[11px] text-slate-400">호기 {groups.length} · 파트 {ids.length} — 보라 줄을 누르면 파트가 접히고 펼쳐집니다 (납기 14일 안 호기는 펼쳐 둠) · 파트를 누르면 편집</span>
       </>}
     </div>
-    <table className="w-full text-xs whitespace-nowrap">
+    <table className="pm-lines w-full text-xs whitespace-nowrap">
       <thead>
         <tr className="border-b-2 border-slate-200 bg-slate-50 text-slate-500 text-center">
           <th className="px-1 py-2 w-7">
