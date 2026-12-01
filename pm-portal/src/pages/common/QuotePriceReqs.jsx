@@ -22,6 +22,9 @@ import { SkelBar } from '../../components/ux/Skeleton'
 import Spin from '../../components/ux/Spin'
 import { fetchQuoteNotes } from '../../lib/quoteNote'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
+import { PriceModal, krwTxt, rawTxt } from '../../components/PriceBoard'
+import { canPrice, MAX_PARTS, VENDOR_NAME } from '../../lib/priceLookup'
+import { saveQuotes, autoLtOf } from '../../lib/quoteBulk'
 
 const n = (v) => Number(v || 0).toLocaleString('ko-KR')
 const md = (d) => (d ? kst(d).slice(5, 10).replace('-', '/') : '')
@@ -98,6 +101,74 @@ export default function QuotePriceReqs({ onPick }) {
   const [pin, setPin] = useState({})          // 부품표 부품 단가 입력 중 { 키: '1200' } (v4.149.0)
   const [pinBusy, setPinBusy] = useState(null)
   const [ask, confirmEl] = useConfirm()
+  const [price, setPrice] = useState(null)      // 시세 창 (v4.267.0)
+  const [priceBusy, setPriceBusy] = useState(false)
+
+  // 🔎 시세 — 남은 부품 중 제조사품번이 있는 것. 수량은 부품표면 대당 × 견적 수량, 품목이면 견적 수량(대당을 몰라 화면에서 고침)
+  const priceRow = (p) => {
+    const mpn = String(p.item?.manufacturer_code || p.paste?.mpn || '').trim()
+    if (!mpn) return null
+    const lines = [...new Map(p.from.map((f) => [f.line.id, f.line])).values()]
+    // 부품표는 그 견적 품목 자기 부품표의 대당 수량으로 (같은 부품이 여러 줄이면 더함)
+    const per = (l) => (!p.paste ? 1 : (l.paste_parts?.parts || []).filter((x) => pasteKey(x) === p.code).reduce((a, x) => a + (Number(x.qty) || 0), 0) || 1)
+    const qty = Math.max(1, ...lines.map((l) => Math.ceil((Number(l.qty) || 1) * per(l))))
+    return { key: p.code, part: p, code: p.paste ? keyLabel(p.code) : p.code, name: p.item?.name || p.paste?.name || '', unit: p.item?.unit || p.paste?.unit || '', mfr: p.item?.manufacturer || p.paste?.maker || '', mpn, qty, price: p.priced ? Number(p.item.purchase_price) : null, note: p.paste ? '부품표' : '' }
+  }
+  function openPrice(list) {
+    const rs = list.map(priceRow).filter(Boolean)
+    if (!rs.length) { toastError('제조사품번이 있는 부품이 없습니다'); return }
+    if (rs.length > MAX_PARTS) toastError(`한 번에 ${MAX_PARTS}품목까지 — 회신 기한이 빠른 ${MAX_PARTS}품목만 조회합니다`)
+    setPrice(rs.slice(0, MAX_PARTS))
+  }
+  // 고른 단가를 영업 견적에 — 품목은 매입가 · 견적 이력, 부품표는 그 견적 안에. 그 뒤 다시 점검해 견적 접수에 반영
+  async function sendPrices(list) {
+    const raw = (x) => `${x.vendor.name} ${rawTxt(x.offer.at.p, x.offer.cur)}${x.offer.cur === 'USD' ? ` × ${n(x.rate)}` : ''} + ${x.offer.cur === 'USD' ? x.add.usd : x.add.krw}%`
+    const ok = await ask({ title: `${list.length}품목 단가를 영업 견적에 넣을까요?`, desc: '품목은 매입가와 견적 이력에, 부품표 부품은 그 견적에만 들어갑니다. 그 사이 매입가가 들어온 품목은 건너뜁니다.',
+      items: list.slice(0, 8).map((x) => `${x.row.code} · ${krwTxt(x.krw)} (${raw(x)}${x.offer.over ? ` · ${n(x.offer.at.buy)}개부터` : ''}${x.offer.stock === 0 ? ' · ⚠ 재고 0' : !x.offer.enough ? ' · 재고 부족' : ''}${x.offer.mfrOk == null ? ' · 제조사 확인 못 함' : ''})`), more: Math.max(0, list.length - 8), okText: '단가 넣기' })
+    if (!ok) return
+    setPriceBusy(true)
+    const done = [], skip = [], fail = []
+    try {
+      const { data: vs, error: ve } = await supabase.from('vendors').select('id,name')
+      if (ve) throw ve
+      const vid = (id) => { const h = (vs || []).filter((v) => VENDOR_NAME[id]?.test(String(v.name || '').trim())); return h.length === 1 ? h[0].id : null }
+      for (const x of list) {
+        const p = x.row.part
+        try {
+          if (p.item) {
+            // 단가가 아직 비어 있을 때만 넣는다 (그 사이 남이 넣은 것은 안 덮음) — 넣은 뒤 견적 이력을 남긴다
+            const { data: hit, error } = await supabase.from('items').update({ purchase_price: x.krw }).eq('id', p.item.id).or('purchase_price.is.null,purchase_price.lte.0').select('id')
+            if (error) throw error
+            if (!hit?.length) { skip.push(x.row.code); continue }
+            const lead = /^\d+\s*(주|일)$/.test(x.offer.lead) && !x.offer.enough ? x.offer.lead : ''
+            const titles = [...new Set(p.from.map((f) => f.rfq.title).filter(Boolean))].join(' / ')
+            try {
+              await saveQuotes([{ item_id: p.item.id, unit_price: x.krw, lead_time: lead || null, moq: null, updatePrice: false, ltWeeks: autoLtOf(lead) ?? null, ltOnlyEmpty: true }],
+                { vendorId: vid(x.vendor.id), quoteDate: todayISO(), validUntil: null, memo: `시세 ${raw(x)} · ${n(x.offer.at.buy)}개 기준 · 영업 견적 요청${titles ? ` — ${titles}` : ''}` })
+            } catch (e) { toastError(`${x.row.code} — 단가는 넣었는데 견적 이력은 못 남겼습니다 (${e?.message || e})`) }
+          } else {
+            // 지금 DB 에서 아직 단가가 없고 견적 불가도 아닌 견적 줄에만
+            const ids = [...new Set(p.from.map((f) => f.line.id))]
+            const { data: ls, error } = await supabase.from('pm_rfq_line').select('*').in('id', ids)
+            if (error) throw error
+            const open = new Set((ls || []).filter((l) => isOpenLine(l) && missCodes(l).map(String).includes(p.code) && (l.paste_parts?.parts || []).some((y) => pasteKey(y) === p.code && !(Number(y.price) > 0))).map((l) => l.id))
+            const from = p.from.filter((f) => open.has(f.line.id))
+            if (!from.length) { skip.push(x.row.code); continue }
+            await savePastePrice(from, p.code, x.krw, profile?.name || null)
+          }
+          done.push(x.row.code)
+        } catch (e) { fail.push(`${x.row.code} (${e?.message || e})`) }
+      }
+      if (done.length) await recheckAll()
+      else qc.invalidateQueries({ queryKey: PRICE_REQ_KEY })
+      qc.invalidateQueries({ queryKey: ['items'] }); qc.invalidateQueries({ queryKey: ['quoteHistory'] })
+      if (done.length) toastSuccess(`${done.length}품목 단가를 넣었습니다`)
+      if (skip.length) toastError(`${skip.length}품목은 그 사이 단가가 들어왔거나 바꿀 수 없어 건너뜀: ${skip.slice(0, 5).join(', ')}`)
+      if (fail.length) toastError(`${fail.length}품목 실패: ${fail.slice(0, 3).join(', ')}`)
+      if (!fail.length) setPrice(null)
+      else setPrice((r) => r?.filter((y) => fail.some((f) => f.startsWith(y.code + ' ('))) || null)
+    } catch (e) { toastError('단가를 넣지 못했습니다: ' + (e?.message || e)) } finally { setPriceBusy(false) }
+  }
 
   // 부품표 부품 — 포털에 품목이 없어 여기서 바로 단가를 적는다 (품목 등록 없이 그 견적 품목 안에만 저장)
   //   저장하면 그 부품이 든 견적 건을 다시 점검 → 부품이 다 차면 「단가 요청 끝」이 저절로
@@ -134,7 +205,10 @@ export default function QuotePriceReqs({ onPick }) {
   async function recheckAll() {
     setBusy(true)
     let fail = 0
-    for (const r of reqs) {
+    // 지금 DB 값으로 점검한다 — 화면에 있던 옛 줄로 점검하면 방금 넣은 부품표 단가를 옛 값으로 되쓴다 (v4.267.0)
+    let fresh
+    try { fresh = (await fetchPriceReqs()).reqs } catch (e) { setBusy(false); toastError('다시 점검하지 못했습니다 — ' + (e?.message || e)); return }
+    for (const r of fresh) {
       try { await checkRfq(r) } catch { fail++ }
     }
     await qc.invalidateQueries({ queryKey: PRICE_REQ_KEY })
@@ -198,6 +272,7 @@ export default function QuotePriceReqs({ onPick }) {
   return (
     <div className="rounded-xl border border-amber-200 bg-white overflow-hidden" data-price-reqs>
       {confirmEl}
+      {price && <PriceModal key={price.map((r) => r.key).join('|')} title="🔎 견적 단가 — 시세" desc="온라인에서 살 수 있는 부품만 나옵니다. 넣을 품목을 체크하고 「영업 견적에 넣기」 — 수량은 견적 수량이라 대당 수량이 다르면 고치세요." rows={price} onClose={() => setPrice(null)} pick={{ label: '영업 견적에 넣기', busy: priceBusy, onPick: sendPrices }} />}
       <button type="button" onClick={() => setOpen((v) => !v)} className="w-full flex flex-wrap items-center gap-2 px-4 py-3 bg-amber-50/60 text-left" data-price-reqs-toggle>
         <b className="text-sm text-slate-800">📥 영업 견적 단가 요청</b>
         {reqs.length ? <>
@@ -221,6 +296,8 @@ export default function QuotePriceReqs({ onPick }) {
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600"><input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} className="w-4 h-4 accent-violet-600" data-price-reqs-only />남은 것만</label>
             <div className="ml-auto flex gap-2">
+              {canPrice(profile) && <button type="button" onClick={() => openPrice(left)} disabled={!left.length} data-price-reqs-look
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 disabled:opacity-40">🔎 시세 조회</button>}
               <button type="button" onClick={copyCodes} disabled={!left.length} data-price-reqs-copy
                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40">📋 남은 품번 복사 (협력사 견적 요청용)</button>
               {editable && <button type="button" onClick={recheckAll} disabled={busy} data-price-reqs-recheck
@@ -261,6 +338,7 @@ export default function QuotePriceReqs({ onPick }) {
                         {p.note ? <span className="text-[11.5px] text-violet-700" title={`${p.note.by_name || ''} ${md(p.note.updated_at)} · 「단가 넣기」에서 고칩니다`}>{p.note.note}</span> : <span className="text-slate-300">—</span>}
                       </td>
                       <td className="px-3 text-right">
+                        {canPrice(profile) && !p.priced && (p.item?.manufacturer_code || p.paste?.mpn) && <button type="button" onClick={() => openPrice([p])} title="이 부품만 시세 조회" data-price-req-look={p.code} className="mr-1.5 px-2 py-1 rounded-lg text-[11.5px] font-bold border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50">🔎</button>}
                         {p.paste && editable
                           ? <span className="inline-flex items-center gap-1" data-price-req-pin={keyLabel(p.code)}>
                               <input inputMode="numeric" value={pin[p.code] ?? ''} onChange={(e) => setPin((x) => ({ ...x, [p.code]: e.target.value }))}

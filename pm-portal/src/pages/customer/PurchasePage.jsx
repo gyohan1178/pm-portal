@@ -41,6 +41,8 @@ import Spin from '../../components/ux/Spin'
 import { useRemember } from '../../hooks/useRemember'
 import { useUndoSnack } from '../../components/ux/UndoSnack'
 import Hl from '../../components/ux/Hl'
+import { PriceModal } from '../../components/PriceBoard'
+import { canPrice, MAX_PARTS } from '../../lib/priceLookup'
 
 
 function monthAgoStr() {
@@ -245,6 +247,7 @@ export default function PurchasePage() {
   const [dueDlg, setDueDlg] = useState(null)        // 납기 바꾸기 창 — 대상 발주들 (v4.98.0)
   const [showScore, setShowScore] = useState(false) // 협력사 성적표
   const [lines, setLines] = useState([])  // 다품목 담기
+  const [priceRows, setPriceRows] = useState(null)   // 시세 창 (v4.267.0)
   const [showBulk, setShowBulk] = useState(false)
   const [ask, confirmEl] = useConfirm()   // 확인 · 알림 창 (v4.104.0)
   const [bulkText, setBulkText] = useState('')
@@ -322,6 +325,33 @@ export default function PurchasePage() {
     enabled: !!cs?.id && !!bomProject?.id,
   })
   const bomRows = bomData?.rows || []
+
+  // 시세 창 열기 — 품목 정보(제조사품번 · 매입가 · 단위)는 그때 다시 읽는다 (v4.267.0)
+  async function openPrice(list) {
+    const ids = [...new Set(list.map(l => l.id).filter(Boolean))]
+    try {
+      const m = new Map()
+      for (let i = 0; i < ids.length; i += 150) {
+        const { data, error } = await supabase.from('items').select('id,std_code,name,unit,manufacturer,manufacturer_code,purchase_price').in('id', ids.slice(i, i + 150))
+        if (error) throw error
+        ;(data || []).forEach(x => m.set(x.id, x))
+      }
+      const by = new Map()
+      list.forEach(l => {
+        const it = m.get(l.id)
+        const mpn = String(it?.manufacturer_code || l.mpn || '').trim()
+        if (!mpn) return
+        const k = l.id ? `i${l.id}` : `t${mpn.toUpperCase()}`
+        const q = Number(l.qty) || 0
+        if (by.has(k)) { by.get(k).qty += q; return }
+        by.set(k, { key: k, code: it?.std_code || l.code || '', name: it?.name || l.name || '', unit: it?.unit || '', mfr: it?.manufacturer || l.mfr || '', mpn, qty: q, price: Number(it?.purchase_price) > 0 ? Number(it.purchase_price) : null, note: '' })
+      })
+      const all = [...by.values()].map(r => ({ ...r, qty: Math.max(1, r.qty) }))
+      if (!all.length) { toastError('제조사품번이 있는 품목이 없습니다'); return }
+      if (all.length > MAX_PARTS) toastError(`한 번에 ${MAX_PARTS}품목까지 — 앞에서부터 ${MAX_PARTS}품목만 조회합니다`)
+      setPriceRows(all.slice(0, MAX_PARTS))
+    } catch (e) { toastError('품목을 읽지 못했습니다: ' + e.message) }
+  }
 
   const saveMut = useMutation({
     mutationFn: async (data) => {
@@ -1331,7 +1361,9 @@ export default function PurchasePage() {
               )}
               {!editId && lines.length>0 && (
                 <div className="rounded-lg border border-indigo-200 bg-white p-2 space-y-1">
-                  <p className="text-xs font-bold text-indigo-600">담은 품목 {lines.length}건</p>
+                  <div className="flex items-center gap-2"><p className="text-xs font-bold text-indigo-600">담은 품목 {lines.length}건</p>
+                    {canPrice(me) && <button type="button" onClick={() => openPrice(lines.map(l => ({ id: l.item_id, code: l.std_code, name: l.name, mfr: l.maker, mpn: l.makerPn, qty: l.qty_ordered })))} data-po-price
+                      className="ml-auto px-2 py-0.5 text-[11px] font-bold rounded border border-indigo-200 text-indigo-700 bg-white hover:bg-indigo-50">🔎 시세</button>}</div>
                   {/* 붙여넣은 줄은 업체·발주일·입고요청일이 같으면 한 발주서 — 저장 전에 몇 장으로 나뉘는지 보여 준다 */}
                   {(() => {
                     const auto = lines.filter(l => l._autoPo && !String(l.po_number || '').trim())
@@ -1890,6 +1922,7 @@ export default function PurchasePage() {
           )}
         </div>
       )}
+      {priceRows && <PriceModal title="🔎 발주 시세" desc="지금 단가 · 재고 · 납기를 봅니다. 발주 값은 바꾸지 않습니다." rows={priceRows} onClose={() => setPriceRows(null)} />}
       {dueReq && dueReq.length > 0 && <DueRequestDialog pos={dueReq} vendors={vendors} custName={cs?.name || ''} onClose={() => setDueReq(null)} />}
       {dueDlg && dueDlg.length > 0 && <PoDueDialog pos={dueDlg} onClose={()=>setDueDlg(null)} onDone={()=>setChecked({})} />}
     </div>

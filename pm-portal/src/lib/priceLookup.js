@@ -107,3 +107,54 @@ export function bestOffer(offers, { qty, mfr, mpn, rate, add }) {
   list.sort((a, b) => { const p = key(a), q = key(b); for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return p[i] - q[i]; return 0 })
   return { best: list[0] || null, list }
 }
+
+// 쓸 수 있는 사람 — 서버 함수와 같은 기준
+export const canPrice = (me) => me?.role === 'admin' || (me?.role === 'editor' && me?.dept === '구매자재')
+export const isEa = (u) => !String(u || '').trim() || /^(ea|each|pcs?|개)$/i.test(String(u).trim())
+
+// 조금 더 사면 — 다음 구간 수량으로 사는 총액이 지금보다 싸거나, 2배 안에서 개당 5% 넘게 쌀 때 (재고가 되는 만큼만)
+export function breakHint(o, qty) {
+  const now = priceAt(o, qty)
+  if (!now) return null
+  const m = o.mult > 1 ? o.mult : 1
+  const f = (x) => Number(x).toLocaleString('ko-KR', { maximumFractionDigits: 0 })
+  let better = null
+  for (const b of o.breaks || []) {
+    if (b.q <= now.buy || b.p >= now.p) continue
+    const buy = Math.ceil(b.q / m) * m
+    if (o.stock != null && o.stock < buy && o.stock >= now.buy) continue   // 지금 수량은 되는데 그만큼은 재고가 없음
+    const at = priceAt(o, buy)
+    if (!at) continue
+    const t0 = now.p * now.buy, t1 = at.p * at.buy
+    if (t1 < t0) return { buy: at.buy, kind: 'total', text: `${f(at.buy)}개를 사면 총액이 ${((1 - t1 / t0) * 100).toFixed(0) === '0' ? '조금' : `${((1 - t1 / t0) * 100).toFixed(0)}%`} 더 쌉니다 (지금 ${f(now.buy)}개보다)` }
+    const cut = (1 - at.p / now.p) * 100
+    if (!better && at.buy <= now.buy * 2 && cut > 5) better = { buy: at.buy, kind: 'unit', text: `${f(at.buy)}개부터 개당 ${cut.toFixed(0)}% 쌉니다` }
+  }
+  return better
+}
+
+// 단종 · 재고 없음 · 긴 납기 (20주 넘음) — 같은 품번 · 제조사로 본 제안만
+const EOL = /단종|신규 비권장|obsolete|discontinued|end of life|\bnrnd\b|not (?:recommended )?for new|last time buy/i
+const weeksOf = (v) => { const m = String(v || '').match(/^(\d+)\s*(주|일)/); return m ? (m[2] === '일' ? Math.ceil(Number(m[1]) / 7) : Number(m[1])) : null }
+export function partWarn(cells, got) {
+  const all = Object.values(cells).flatMap((c) => c.list || []).filter((o) => o.mfrOk !== false && !o.alike)
+  const hit = all.find((o) => EOL.test(o.note || ''))
+  const eol = hit ? `단종 · 신규 비권장 표시 — ${hit.note}` : ''
+  const out = { eol, short: '', tone: 'amber', title: eol }
+  if (!got.length) return null
+  if (all.length && !all.some((o) => o.enough || o.stock == null)) {
+    const w = all.map((o) => weeksOf(o.lead)).filter((x) => x != null)
+    const min = w.length ? Math.min(...w) : null
+    // 오류로 못 본 업체가 있으면 「재고 없음」이라고 단정하지 않는다
+    const part = got.some((x) => x.error)
+    const some = all.some((o) => o.stock > 0)
+    out.short = min > 20 && !part ? `${min}주` : part ? '재고 ?' : some ? '재고 부족' : '재고 없음'
+    out.tone = !part && (min > 20 || !some) ? 'red' : 'amber'
+    out.title = [eol, part ? '일부 업체는 조회하지 못함' : '', some ? '조회한 곳에 이 수량만큼의 재고가 없습니다' : '조회한 곳에 재고가 없습니다', min != null ? `가장 빠른 납기 ${min}주` : ''].filter(Boolean).join(' · ')
+  }
+  if (eol) { out.short = '단종 주의'; out.tone = 'red' }
+  return out.eol || out.short ? out : null
+}
+
+// 포털 구매처 이름 → 업체
+export const VENDOR_NAME = { digikey: /^(디지키|digi-?\s?key)/i, mouser: /^(마우저|mouser)/i, olc: /^online\s?components?/i, arrow: /^(arrow|애로우)/i, element14: /^(엘리먼트|element\s?14)/i, mcmaster: /^mcmaster/i }

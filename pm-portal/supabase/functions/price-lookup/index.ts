@@ -81,7 +81,7 @@ async function digikey(mpn: string, again = false): Promise<Offer[]> {
       out.push({ mfr: txt(p.Manufacturer?.Name), mpn: txt(p.ManufacturerProductNumber), sku, stock: num(v.QuantityAvailableforPackageType ?? p.QuantityAvailable), lead: num(p.ManufacturerLeadWeeks) ? `${num(p.ManufacturerLeadWeeks)}주` : '',
         moq: num(v.MinimumOrderQuantity), mult: (num(v.StandardPackage) || 0) > 1 && num(v.MinimumOrderQuantity) === num(v.StandardPackage) ? num(v.StandardPackage) : null,   // 릴 통째는 릴 단위로만
         pack: txt(v.PackageType?.Name), cur, breaks: brk((v.StandardPricing || []).map((b: any) => ({ q: num(b.BreakQuantity), p: num(b.UnitPrice) }))), url: httpUrl(p.ProductUrl),
-        note: [p.Discontinued ? '단종' : '', p.EndOfLife ? '단종 예정' : '', v.TariffActive ? '관세 대상' : '', num(v.DigiReelFee) ? `릴 비용 ${num(v.DigiReelFee)}` : ''].filter(Boolean).join(' · ') })
+        note: [p.Discontinued ? '단종' : '', p.EndOfLife ? '단종 예정' : '', /not for new|last time|obsolete/i.test(txt(p.ProductStatus?.Status)) ? `신규 비권장 (${txt(p.ProductStatus?.Status)})` : '', v.TariffActive ? '관세 대상' : '', num(v.DigiReelFee) ? `릴 비용 ${num(v.DigiReelFee)}` : ''].filter(Boolean).join(' · ') })
     }
   }
   return out

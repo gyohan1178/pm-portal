@@ -12,6 +12,9 @@ import { SkelBar } from '../../components/ux/Skeleton'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
 import Spin from '../../components/ux/Spin'
 import { useCustomers } from '../../hooks/useCustomers'
+import { PriceModal } from '../../components/PriceBoard'
+import { canPrice, MAX_PARTS } from '../../lib/priceLookup'
+import { useMyProfile } from '../../hooks/useProfile'
 
 // 발주 담기함 (장바구니) — 자재요청에서 담아 둔 것을 모아 한꺼번에 발주로 등록한다.
 //
@@ -117,6 +120,8 @@ export default function PoCart({ open, onClose }) {
   const [bulkVendor, setBulkVendor] = useState('')
   const [bulkDate, setBulkDate] = useState('')
   const [ask, confirmEl] = useConfirm()   // 브라우저 기본 확인 창 대신 포털 확인 창 (v4.104.0)
+  const { data: priceMe } = useMyProfile()
+  const [price, setPrice] = useState(null)      // 시세 창 (v4.267.0)
   const { data: cart = [], isLoading } = useQuery({ queryKey: ['poCart'], queryFn: fetchCart, enabled: !!open })
   const { data: customers = [] } = useCustomers()   // 담기함에서 고객사 고르기 (v4.161.0)
   const [bulkCs, setBulkCs] = useState('')
@@ -230,6 +235,7 @@ export default function PoCart({ open, onClose }) {
   if (!open) return null
   return (<>
     {confirmEl}
+    {price && <PriceModal title="🔎 담기함 시세" desc="발주 전에 지금 단가 · 재고 · 납기를 봅니다. 담기함 값은 바꾸지 않습니다." rows={price} onClose={() => setPrice(null)} />}
     <div className="fixed inset-0 bg-black/40 flex items-start justify-center z-50 p-4 overflow-auto">
       <div className="bg-white rounded-2xl w-full max-w-6xl my-6" onClick={(e) => e.stopPropagation()}>
         {/* 머리 */}
@@ -263,6 +269,15 @@ export default function PoCart({ open, onClose }) {
                 {customers.map((cu) => <option key={cu.id} value={cu.id}>{cu.name}</option>)}
               </select>
             </div>}
+            {canPrice(priceMe) && <button type="button" disabled={!cart.some((c) => c.items?.manufacturer_code)} data-cart-price
+              onClick={() => {
+                const by = new Map()
+                cart.filter((c) => c.items?.manufacturer_code).forEach((c) => { const f = by.get(c.item_id); if (f) f.qty += Number(c.qty) || 0; else by.set(c.item_id, { key: `i${c.item_id}`, code: c.items.std_code, name: c.items.name, unit: c.items.unit || '', mfr: c.items.manufacturer || '', mpn: String(c.items.manufacturer_code).trim(), qty: Number(c.qty) || 0, price: Number(c.items.purchase_price) > 0 ? Number(c.items.purchase_price) : null, note: '' }) })
+                const all = [...by.values()].map((r) => ({ ...r, qty: Math.max(1, r.qty) }))
+                if (all.length > MAX_PARTS) toastError(`한 번에 ${MAX_PARTS}품목까지 — 앞에서부터 ${MAX_PARTS}품목만 조회합니다`)
+                setPrice(all.slice(0, MAX_PARTS))
+              }}
+              className="px-3 py-2 text-xs font-bold rounded-lg border border-indigo-200 text-indigo-700 bg-white hover:bg-indigo-50 disabled:opacity-40">🔎 시세</button>}
             <span className="text-xs text-slate-400 ml-auto">
               {cart.length.toLocaleString('ko-KR')}줄 · 발주서 {groups.length}장으로 묶임 (같은 번호끼리 한 장)
             </span>
