@@ -21,6 +21,9 @@ export const KEYS = [
   { id: 'mcmaster', url: 'https://www.mcmaster.com/help/api/', names: ['MCMASTER_USER', 'MCMASTER_PASSWORD', 'MCMASTER_CERT', 'MCMASTER_KEY'], how: 'eprocurement@mcmaster.com 으로 신청 → 승인되면 인증서와 암호를 받음 → 인증서를 PEM 두 개(CERT · KEY)로 바꿔 넣기' },
 ]
 export const MAX_PARTS = 30
+// 원화로 볼 때 — 평균 환율 · 관세 운임 몫 (2026-12-01 교한 기준)
+export const DEF_RATE = 1350
+export const DEF_ADD = 20
 
 async function call(body) {
   const { data, error } = await supabase.functions.invoke('price-lookup', { body })
@@ -69,7 +72,11 @@ export function sameMfr(ours, theirs) {
 export const leadTxt = (v) => (/^\d+$/.test(String(v || '')) ? `${v} (단위 미표시)` : v || '')
 
 // 원화 값 — 달러만 환율로 바꾼다. 다른 통화는 null (비교하지 않음)
-export const toKrw = (p, cur, rate) => (p == null ? null : /^KRW\??$/.test(cur) ? p : cur === 'USD' && rate > 0 ? p * rate : null)
+//   add(%) = 관세 · 운임 몫 — 업체 값이 원화로 와도 똑같이 더한다
+export const toKrw = (p, cur, rate, add = 0) => {
+  const k = p == null ? null : /^KRW\??$/.test(cur) ? p : cur === 'USD' && rate > 0 ? p * rate : null
+  return k == null ? null : k * (1 + (Number(add) || 0) / 100)
+}
 
 // 그 수량을 살 때 — 최소 주문 · 배수로 올린 수량과 그 구간 단가
 export function priceAt(o, qty) {
@@ -84,12 +91,12 @@ export function priceAt(o, qty) {
 
 // 업체 제안들 가운데 보여 줄 하나 — 같은 제조사 · 글자 그대로인 품번 먼저, 재고 되는 것 먼저, 그 수량 총액이 싼 것
 //   ok = 가장 싼 곳 비교에 넣어도 되는 것 (제조사가 다르거나 · 하이픈이 다르거나 · 단가 기준이 불분명한 것은 뺀다)
-export function bestOffer(offers, { qty, mfr, mpn, rate }) {
+export function bestOffer(offers, { qty, mfr, mpn, rate, add = 0 }) {
   const flat = (v) => up(v).replace(/\s/g, '')
   const want = Math.max(1, Math.ceil(Number(qty) || 1))
   const list = (offers || []).map((o) => {
     const at = priceAt(o, want)
-    return { ...o, at, krw: at ? toKrw(at.p, o.cur, rate) : null, mfrOk: sameMfr(mfr, o.mfr), enough: o.stock != null && at != null && o.stock >= at.buy, over: !!at && at.buy > want, alike: !!mpn && flat(o.mpn) !== flat(mpn) }
+    return { ...o, at, krw: at ? toKrw(at.p, o.cur, rate, add) : null, mfrOk: sameMfr(mfr, o.mfr), enough: o.stock != null && at != null && o.stock >= at.buy, over: !!at && at.buy > want, alike: !!mpn && flat(o.mpn) !== flat(mpn) }
   }).map((o) => ({ ...o, ok: o.krw != null && o.enough && o.mfrOk !== false && !o.alike && !o.unsure,
     warn: [o.mfrOk === false && `제조사 다름: ${o.mfr}`, o.alike && `품번 표기 다름: ${o.mpn}`, o.unsure].filter(Boolean).join(' · ') }))
   const key = (x) => [x.warn ? 1 : 0, x.at ? 0 : 1, x.enough ? 0 : 1, x.at ? x.at.p * x.at.buy : 0]

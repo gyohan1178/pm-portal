@@ -5,9 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { toastError } from '../../lib/toast'
 import { parseReqPaste, matchReqPaste } from '../../lib/mrPaste'
-import { VENDORS, MC, KEYS, SECRETS_URL, isMc, MAX_PARTS, priceStatus, lookupVendor, bestOffer, toKrw, leadTxt } from '../../lib/priceLookup'
-import { fetchQuoteMarginCfg, QUOTE_CFG_KEY } from '../../lib/quoteSettings'
-import { DEFAULT_CFG } from '../../lib/costAnalysis'
+import { VENDORS, MC, KEYS, SECRETS_URL, isMc, MAX_PARTS, priceStatus, lookupVendor, bestOffer, toKrw, leadTxt, DEF_RATE, DEF_ADD } from '../../lib/priceLookup'
 import { fetchCart } from './PoCart'
 import { useRemember } from '../../hooks/useRemember'
 import { useMyProfile } from '../../hooks/useProfile'
@@ -25,7 +23,6 @@ const ALL = [...VENDORS, MC]
 export default function PriceLookup() {
   const { data: me, isLoading: meLoading } = useMyProfile()
   const can = me?.role === 'admin' || (me?.role === 'editor' && me?.dept === '구매자재')   // 서버 함수와 같은 기준
-  const { data: cfg } = useQuery({ queryKey: QUOTE_CFG_KEY, queryFn: fetchQuoteMarginCfg, staleTime: 300_000, enabled: can })
   const { data: st, error: stErr, isLoading: stLoading } = useQuery({ queryKey: ['priceLookupStatus'], queryFn: priceStatus, staleTime: 300_000, retry: false, enabled: can })
   const [text, setText] = useState('')
   const [open, setOpen] = useState(true)
@@ -33,13 +30,15 @@ export default function PriceLookup() {
   const [res, setRes] = useState({})         // { key: { vendorId: { offers } | { error } | { busy } } }
   const [busy, setBusy] = useState('')       // '' · 'load' · 'look'
   const [at, setAt] = useState(null)
-  const [rateIn, setRateIn] = useRemember('price.rate', '', (v) => typeof v === 'string')   // 한 번 적은 환율은 이 브라우저에 남는다
+  const [rateIn, setRateIn] = useRemember('price.rate', '', (v) => typeof v === 'string')   // 비우면 기준값 · 적으면 이 브라우저에 남는다
+  const [addIn, setAddIn] = useRemember('price.add', '', (v) => typeof v === 'string')
   const [sel, setSel] = useState(null)
   const [keys, setKeys] = useState(false)
   const run = useRef(0)
   useEffect(() => () => { run.current = -1 }, [])
   useEffect(() => { if (!sel) return; const f = (e) => { if (e.key === 'Escape') setSel(null) }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f) }, [sel])
-  const rate = Number(rateIn) > 0 ? Number(rateIn) : (cfg?.buyRate || DEFAULT_CFG.buyRate)
+  const rate = Number(rateIn) > 0 ? Number(rateIn) : DEF_RATE
+  const add = addIn !== '' && Number(addIn) >= 0 ? Number(addIn) : DEF_ADD
   const live = ALL.filter((v) => st?.[v.id])
   const cols = VENDORS.some((v) => st?.[v.id]) ? VENDORS.filter((v) => st?.[v.id]) : VENDORS   // 키 없는 업체 칸은 안 보인다
   const elec = rows.filter((r) => !isMc(r)), mcs = rows.filter(isMc)
@@ -110,14 +109,14 @@ export default function PriceLookup() {
     for (const v of ALL) {
       const x = res[r.key]?.[v.id]
       if (!x?.offers) continue
-      const b = bestOffer(x.offers, { qty: r.qty, mfr: r.mfr, mpn: r.mpn, rate })
+      const b = bestOffer(x.offers, { qty: r.qty, mfr: r.mfr, mpn: r.mpn, rate, add })
       cells[v.id] = b
       const o = b.best
       // 가장 싼 곳 = 같은 품번 · 제조사이고 재고가 되는 것 가운데 (살 수량 총액으로)
       if (o?.ok) { const t = o.krw * o.at.buy; if (!low || t < low.t) low = { v: v.id, t, krw: o.krw, over: o.over ? o.at.buy : 0 } }
     }
     return [r.key, { cells, low }]
-  })), [rows, res, rate])
+  })), [rows, res, rate, add])
 
   if (meLoading) return <div className="p-6 text-sm text-slate-400">불러오는 중…</div>
   if (!can) return <div className="p-6 text-sm text-slate-500">시세 보기는 구매자재 · 관리자만 쓸 수 있습니다</div>
@@ -139,7 +138,9 @@ export default function PriceLookup() {
             : ALL.map((v) => <span key={v.id} className={st?.[v.id] ? 'text-slate-700 font-semibold' : 'text-slate-400'}>{st?.[v.id] ? '🟢' : '⚪'} {v.name}{st?.[v.id] ? '' : ' (키 없음)'}</span>)}
         {me?.role === 'admin' && <button type="button" onClick={() => setKeys((v) => !v)} data-price-keys className="text-indigo-600 font-semibold hover:underline">🔑 키 연결</button>}
         <label className="ml-auto inline-flex items-center gap-1 text-slate-500">달러 환율
-          <input value={rateIn} onChange={(e) => setRateIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(rate)} className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded" /></label>
+          <input value={rateIn} onChange={(e) => setRateIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(DEF_RATE)} data-price-rate className="w-14 px-1.5 py-0.5 text-right border border-slate-200 rounded" /></label>
+        <label className="inline-flex items-center gap-1 text-slate-500" title="업체 단가에 더하는 몫">관세 · 운임 +
+          <input value={addIn} onChange={(e) => setAddIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(DEF_ADD)} data-price-add className="w-10 px-1.5 py-0.5 text-right border border-slate-200 rounded" />%</label>
         {at && <span className="text-slate-400">조회 {at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span>}
       </div>
 
@@ -217,7 +218,7 @@ export default function PriceLookup() {
           </table>
         </div>
       )}
-      <p className="text-[11px] text-slate-400 leading-relaxed">초록 칸 = 같은 품번 · 제조사 재고로 그 수량을 살 수 있는 곳 중 총액이 가장 싼 곳 · ⚠ 제조사 · 품번 표기 · 단가 기준 확인 · ? 제조사 확인 못 함 · 운임 · 관세 · 부가세 · 릴 비용은 빠진 값 · 디지키는 최대 하루 전 값일 수 있음 · 엘리먼트14는 한국 매장 값을 원화로 봄.
+      <p className="text-[11px] text-slate-400 leading-relaxed">초록 칸 = 같은 품번 · 제조사 재고로 그 수량을 살 수 있는 곳 중 총액이 가장 싼 곳 · ⚠ 제조사 · 품번 표기 · 단가 기준 확인 · ? 제조사 확인 못 함 · 원화 = 업체 단가 × 환율 {n(rate)} + 관세 · 운임 {n(add, 1)}% · 부가세 · 릴 비용은 빠진 값 · 디지키는 최대 하루 전 값일 수 있음 · 엘리먼트14는 한국 매장 값을 원화로 봄.
         McMaster 는 재고 · 납기를 주지 않고, 처음 조회한 품번은 McMaster 계정에 등록됨. 정보 제공: {ALL.map((v) => v.full).join(' · ')} — 업체 약관에 따라 조회 결과를 저장하지 않습니다.</p>
 
       {selRow && (
@@ -237,7 +238,7 @@ export default function PriceLookup() {
                         {o.url && <a href={o.url} target="_blank" rel="noreferrer" className="ml-auto text-indigo-600 font-semibold hover:underline">업체 페이지 ↗</a>}</div>
                       <div className="text-slate-500 mt-0.5">{[o.sku, o.pack, o.stock == null ? '재고 모름' : `재고 ${n(o.stock)}`, o.lead && `납기 ${leadTxt(o.lead)}`, o.moq > 1 && `최소 ${n(o.moq)}`, o.mult > 1 && `배수 ${n(o.mult)}`].filter(Boolean).join(' · ')}</div>
                       {(o.warn || o.note) && <div className="text-amber-700 mt-0.5">{[o.mfrOk === false ? '' : o.warn, o.note].filter(Boolean).join(' · ')}</div>}
-                      <div className="flex flex-wrap gap-1 mt-1">{o.breaks.map((b) => { const k = toKrw(b.p, o.cur, rate); return <span key={b.q} className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">{n(b.q)}+ {rawTxt(b.p, o.cur)}{o.cur === 'USD' && k != null ? ` (${krwTxt(k)})` : ''}</span> })}{!o.breaks.length && <span className="text-slate-400">단가 없음</span>}</div>
+                      <div className="flex flex-wrap gap-1 mt-1">{o.breaks.map((b) => { const k = toKrw(b.p, o.cur, rate, add); return <span key={b.q} className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">{n(b.q)}+ {rawTxt(b.p, o.cur)}{k != null ? ` → ${krwTxt(k)}` : ''}</span> })}{!o.breaks.length && <span className="text-slate-400">단가 없음</span>}</div>
                     </div>
                   ))}
                 </div>
