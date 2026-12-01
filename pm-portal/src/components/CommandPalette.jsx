@@ -51,6 +51,7 @@ function buildCommands() {
   push('기초자료', '기준코드 DB', '/master/items', 'items gijun')
   push('기초자료', '협력사', '/master/vendors', 'vendors hyeopryeoksa')
   push('기타', '단가변동이력', '/master/price', 'price danga')
+  push('구매', '시세 보기 (디지키 · 마우저 …)', '/price-lookup', 'price sise digikey mouser element14 onlinecomponents')
   push('구매', '품목 단가 등록', '/quote', 'quote gyeonjeok danga 견적입력')
   push('영업', '매출견적', '/sales-quote', 'sales quote maechul gyeonjeok')
   push('영업', '수주대장', '/orders', 'orders suju po balju')

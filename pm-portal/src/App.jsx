@@ -22,6 +22,7 @@ const Issue = lazy(() => import('./pages/common/Issue'))
 const MissingParts = lazy(() => import('./pages/common/MissingParts'))
 const Inventory = lazy(() => import('./pages/common/Inventory'))
 const Quote = lazy(() => import('./pages/common/Quote'))
+const PriceLookup = lazy(() => import('./pages/common/PriceLookup'))
 const CustomerPO = lazy(() => import('./pages/customer/CustomerPO'))
 const OrderIntake = lazy(() => import('./pages/customer/OrderIntake'))
 const PurchasePage = lazy(() => import('./pages/customer/PurchasePage'))
@@ -184,6 +185,7 @@ export default function App() {
         <Route path="missing"   element={<MissingParts />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="quote"     element={<Quote />} />
+        <Route path="price-lookup" element={<PriceLookup />} />
         <Route path="cost"      element={<CostAnalysis />} />
         <Route path="quality/fai" element={<FaiNavigator />} />
         <Route path="quality/drawing-dist" element={<DrawingDist />} />

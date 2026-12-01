@@ -72,7 +72,7 @@ const MENU_META = {
   '/rack-layout': ['🗺','창고 배치도'],
   '/control-tower': ['🎯','관제탑'], '/flow': ['🧭','업무 흐름'], '/todo': ['📋','할 일'], '/search': ['🔎','통합 검색'], '/inventory': ['📦','재고현황'],
   '/outbound': ['📤','ASSY 출고'], '/issue': ['🧺','다품목 출고'],
-  '/inbound': ['📥','입고'], '/quote': ['💲','품목 단가 등록'], '/payment-plan': ['💳','결제 계획'],
+  '/inbound': ['📥','입고'], '/quote': ['💲','품목 단가 등록'], '/price-lookup': ['🔎','시세 보기'], '/payment-plan': ['💳','결제 계획'],
   '/sales-quote': ['📤','매출견적'], '/orders': ['📨','수주대장'],
   '/field-search': ['🔎','현장 검색'], '/production': ['🏭','공정 현황판'],
   '/production/AX': ['🔧','생산 관리'], '/production/targets': ['🎯','생산관리 대상'], '/production/harness-release': ['🧵','하네스 출도·불출'], '/drawings': ['📐','도면 조회'], '/work-std': ['📋','작업 기준'],
@@ -525,7 +525,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           <MenuItem to={`/customer/${pcs}/purchase`} icon="🛒" onNavigate={onNavigate} badge={isPurchasing(profile) ? alerts['/purchase'] : 0}>구매발주</MenuItem>
           <MenuItem to="/inbound" icon="📥" onNavigate={onNavigate}>입고</MenuItem>
           {/* v4.187.0 메뉴 묶음 — 단가 등록 + 변동 이력 · 부족자재 + 결품 현황 (화면 위 탭으로 오감) · 결제 계획은 안 써서 메뉴에서 뺌 (주소 /payment-plan 은 그대로) */}
-          <MenuItem to="/quote"   icon="💲" onNavigate={onNavigate} also={['/master/price']}>단가 등록 · 이력</MenuItem>
+          <MenuItem to="/quote"   icon="💲" onNavigate={onNavigate} also={['/master/price', '/price-lookup']}>단가 등록 · 이력</MenuItem>
           {/* v4.249.1 결품 현황(호기별 미불출)을 먼저 연다 — 부족자재는 화면 위 탭으로 */}
           <MenuItem to="/missing" icon="🚨" onNavigate={onNavigate} also={[/^\/customer\/[^/]+\/short(\/|$)/]}>부족자재 · 결품</MenuItem>
         </CollapseSection>

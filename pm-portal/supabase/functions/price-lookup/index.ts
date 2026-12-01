@@ -1,0 +1,195 @@
+// 시세 보기 — 온라인 쇼핑몰 단가 · 재고 · 납기 조회 (v4.265.0)
+//   조회만 한다. 주문 · 저장 없음 (업체 약관: 결과를 보관하거나 자기 DB 를 만들면 안 됨 → 어디에도 쓰지 않고 그대로 돌려준다)
+//   action
+//     status : 업체마다 키가 들어 있는지 (있음 · 없음만, 값은 돌려주지 않음)
+//     lookup : { vendor, parts: [{ key, mpn }] } — 한 번에 6품번까지
+//   쓸 수 있는 사람: 승인된 계정 중 관리자 · 구매자재(편집)
+//   시크릿 (Supabase → Edge Functions → Secrets) — 넣은 업체만 조회된다
+//     DIGIKEY_CLIENT_ID · DIGIKEY_CLIENT_SECRET (· DIGIKEY_ACCOUNT_ID 있으면)
+//     MOUSER_API_KEY / ELEMENT14_API_KEY / OLC_API_NAME · OLC_API_KEY
+//   ⚠ 마우저 · 엘리먼트 · OnlineComponents 는 키가 주소에 들어간다 → 오류에 주소를 싣지 않는다
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+const env = (k: string) => (Deno.env.get(k) || '').trim()
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+type Offer = { mfr: string, mpn: string, sku: string, stock: number | null, lead: string, moq: number | null, mult: number | null, pack: string, cur: string, breaks: { q: number, p: number }[], url: string, note: string, unsure?: string }
+
+const txt = (v: unknown) => String(v ?? '').trim()
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null
+  const m = String(v).replace(/,/g, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)/)
+  return m ? Number(m[0]) : null
+}
+// 품번은 띄어쓰기 · 하이픈만 다른 것까지 같은 것으로 본다 (점 · 빗금이 다르면 다른 품번)
+const same = (a: unknown, b: unknown) => txt(a).toUpperCase().replace(/[\s-]/g, '') === txt(b).toUpperCase().replace(/[\s-]/g, '')
+const httpUrl = (v: unknown) => (/^https:\/\//i.test(txt(v)) ? txt(v) : '')
+// 구간은 수량순 · 값 없는 것은 뺀다
+const brk = (a: { q: number | null, p: number | null }[]) => a.filter((x) => x.q !== null && x.p !== null && x.p > 0).map((x) => ({ q: Number(x.q), p: Number(x.p) })).sort((x, y) => x.q - y.q)
+
+class Stop extends Error {}   // 키 · 한도 문제 — 남은 품번도 더 부르지 않는다
+async function call(url: string, init: RequestInit = {}) {
+  let r: Response
+  try { r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) }) } catch { throw new Error('연결 실패 (응답 없음)') }
+  const t = await r.text().catch(() => '')
+  let j: any = null
+  try { j = JSON.parse(t) } catch { /* 글로 온 오류 */ }
+  return { status: r.status, j, over: /over (qps|rate|quota)|too ?many/i.test(t.slice(0, 500)) }
+}
+function gate(status: number, over = false) {
+  if (over) throw new Stop('조회 한도 초과 — 잠시 뒤 다시 하세요')
+  if (status === 401 || status === 403) throw new Stop('키가 거절됨 — 키 · 승인 상태를 확인하세요')
+  if (status === 429) throw new Stop('조회 한도 초과 — 잠시 뒤 다시 하세요')
+  if (status >= 500) throw new Error(`업체 서버 오류 ${status}`)
+}
+
+// ── 디지키 ── 토큰 10분
+let dk: { t: string, until: number } | null = null
+async function digikey(mpn: string, again = false): Promise<Offer[]> {
+  const id = env('DIGIKEY_CLIENT_ID')
+  if (!dk || dk.until < Date.now()) {
+    const r = await call('https://api.digikey.com/v1/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: id, client_secret: env('DIGIKEY_CLIENT_SECRET'), grant_type: 'client_credentials' }) })
+    if (!r.j?.access_token) { if (r.status === 429) gate(429); throw new Stop(`로그인 실패 (${r.status}) — 키를 확인하세요`) }
+    dk = { t: r.j.access_token, until: Date.now() + (Number(r.j.expires_in || 599) - 60) * 1000 }
+  }
+  const acc = env('DIGIKEY_ACCOUNT_ID')
+  const r = await call('https://api.digikey.com/products/v4/search/keyword', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${dk.t}`, 'X-DIGIKEY-Client-Id': id, 'X-DIGIKEY-Locale-Site': 'KR', 'X-DIGIKEY-Locale-Currency': 'KRW', 'X-DIGIKEY-Locale-Language': 'en', ...(acc ? { 'X-DIGIKEY-Account-Id': acc } : {}), 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ Keywords: mpn.slice(0, 250), Limit: 20, Offset: 0, FilterOptionsRequest: { MarketPlaceFilter: 'ExcludeMarketPlace' } }),
+  })
+  if (r.status === 401) { dk = null; if (!again) return digikey(mpn, true) }
+  gate(r.status)
+  if (r.status === 404) return []
+  if (r.status !== 200 || !r.j) throw new Error(`조회 실패 (${r.status})`)
+  const cur = txt(r.j.SearchLocaleUsed?.Currency)
+  const seen = new Set<string>(), out: Offer[] = []
+  for (const p of [...(r.j.ExactMatches || []), ...(r.j.Products || [])]) {
+    if (!same(p.ManufacturerProductNumber, mpn)) continue
+    for (const v of p.ProductVariations || []) {
+      const sku = txt(v.DigiKeyProductNumber)
+      if (seen.has(sku) || v.MarketPlace) continue
+      seen.add(sku)
+      out.push({ mfr: txt(p.Manufacturer?.Name), mpn: txt(p.ManufacturerProductNumber), sku, stock: num(v.QuantityAvailableforPackageType ?? p.QuantityAvailable), lead: num(p.ManufacturerLeadWeeks) ? `${num(p.ManufacturerLeadWeeks)}주` : '',
+        moq: num(v.MinimumOrderQuantity), mult: (num(v.StandardPackage) || 0) > 1 && num(v.MinimumOrderQuantity) === num(v.StandardPackage) ? num(v.StandardPackage) : null,   // 릴 통째는 릴 단위로만
+        pack: txt(v.PackageType?.Name), cur, breaks: brk((v.StandardPricing || []).map((b: any) => ({ q: num(b.BreakQuantity), p: num(b.UnitPrice) }))), url: httpUrl(p.ProductUrl),
+        note: [p.Discontinued ? '단종' : '', p.EndOfLife ? '단종 예정' : '', v.TariffActive ? '관세 대상' : '', num(v.DigiReelFee) ? `릴 비용 ${num(v.DigiReelFee)}` : ''].filter(Boolean).join(' · ') })
+    }
+  }
+  return out
+}
+
+// ── 마우저 ── 3~40자
+async function mouser(mpn: string): Promise<Offer[]> {
+  if (mpn.length < 3 || mpn.length > 40 || mpn.includes('|')) return []
+  const r = await call(`https://api.mouser.com/api/v1/search/partnumber?apiKey=${encodeURIComponent(env('MOUSER_API_KEY'))}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ SearchByPartRequest: { mouserPartNumber: mpn, partSearchOptions: 'None' } }),
+  })
+  // 한도 · 키 오류가 200 · 403 으로 섞여 온다 — Errors 를 먼저 본다
+  const er = (r.j?.Errors || [])[0]
+  if (er) {
+    const c = `${er.Code || ''} ${er.Message || ''} ${er.PropertyName || ''}`
+    if (/TooMany|MaxCall|limit|exceed/i.test(c)) throw new Stop('조회 한도 초과 — 잠시 뒤 다시 하세요')
+    if (/api ?key|unauthor|forbidden/i.test(c)) throw new Stop('키가 거절됨 — 키 · 승인 상태를 확인하세요')
+    throw new Error(`조회 실패 (${txt(er.Code) || r.status})`)
+  }
+  gate(r.status)
+  if (r.status !== 200 || !r.j) throw new Error(`조회 실패 (${r.status})`)
+  return (r.j.SearchResults?.Parts || []).filter((p: any) => same(p.ManufacturerPartNumber, mpn)).map((p: any) => {
+    const days = /day/i.test(txt(p.LeadTime)) ? num(p.LeadTime) : null
+    return { mfr: txt(p.Manufacturer), mpn: txt(p.ManufacturerPartNumber), sku: txt(p.MouserPartNumber), stock: num(p.AvailabilityInStock) ?? (/in stock/i.test(txt(p.Availability)) ? num(p.Availability) : 0),
+      lead: days ? `${Math.ceil(days / 7)}주` : txt(p.LeadTime), moq: num(p.Min), mult: num(p.Mult), pack: '', cur: txt(p.PriceBreaks?.[0]?.Currency),
+      // RawPrice 가 없으면 글로 온 값 — 쉼표가 소수점인 표기(0,58)는 읽지 않는다 (잘못 읽느니 비움)
+      breaks: brk((p.PriceBreaks || []).map((b: any) => { const s = txt(b.Price).replace(/[^\d.,]/g, ''); return { q: num(b.Quantity), p: Number(b.RawPrice) > 0 ? Number(b.RawPrice) : /^\d{1,3}(,\d{3})*(\.\d+)?$|^\d+(\.\d+)?$/.test(s) ? num(s) : null } })),
+      url: httpUrl(p.ProductDetailUrl), note: [txt(p.IsDiscontinued) === 'true' ? '단종' : '', txt(p.LifecycleStatus), txt(p.RestrictionMessage)].filter(Boolean).join(' · ') }
+  })
+}
+
+// ── 엘리먼트14 (한국 매장) — 통화 칸이 없다 → 화면에 「원화로 봄」이라고 적는다
+async function element14(mpn: string): Promise<Offer[]> {
+  const q = new URLSearchParams({ term: `manuPartNum:${mpn}`, 'storeInfo.id': 'kr.element14.com', 'resultsSettings.offset': '0', 'resultsSettings.numberOfResults': '20', 'resultsSettings.responseGroup': 'medium', 'callInfo.responseDataFormat': 'JSON', 'callInfo.apiKey': env('ELEMENT14_API_KEY') })
+  const r = await call(`https://api.element14.com/catalog/products?${q}`)
+  gate(r.status, r.status !== 200 && r.over)
+  if (!r.j) throw new Error(`조회 실패 (${r.status})`)
+  const root = r.j.manufacturerPartNumberSearchReturn || r.j.keywordSearchReturn || r.j[Object.keys(r.j).find((k) => /Return$/.test(k)) || '']
+  if (!root) {
+    if (r.status === 400 || r.status === 404) return []   // 없는 품번(200004)
+    throw new Error(`조회 실패 (${r.status})`)
+  }
+  return (root.products || []).filter((p: any) => same(p.translatedManufacturerPartNumber, mpn)).map((p: any) => ({
+    mfr: txt(p.brandName || p.vendorName), mpn: txt(p.translatedManufacturerPartNumber), sku: txt(p.sku), stock: num(p.stock?.level), lead: num(p.stock?.leastLeadTime) ? `${num(p.stock.leastLeadTime)}일` : '',
+    moq: num(p.translatedMinimumOrderQuality), mult: null, pack: [num(p.packSize) && Number(num(p.packSize)) > 1 ? `${num(p.packSize)}개 묶음` : '', txt(p.unitOfMeasure)].filter(Boolean).join(' '), cur: 'KRW?',
+    breaks: brk((p.prices || []).map((b: any) => ({ q: num(b.from), p: num(b.cost) }))),
+    url: txt(p.sku) ? `https://kr.element14.com/search?st=${encodeURIComponent(txt(p.sku))}` : '', note: '', unsure: (num(p.packSize) || 1) > 1 ? `${num(p.packSize)}개 묶음 — 단가가 묶음 값일 수 있음` : '',
+  }))
+}
+
+// ── OnlineComponents — 값이 모두 글자로 온다. 품번에 「/」가 있을 수 있어 여러 품번 조회(POST)를 쓴다
+async function olc(mpn: string): Promise<Offer[]> {
+  const r = await call(`https://api.onlinecomponents.com/wapi/v1/${encodeURIComponent(env('OLC_API_NAME'))}/multisearch/1/20/${encodeURIComponent(env('OLC_API_KEY'))}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ multiPartSearchItems: [{ partNumber: mpn }] }),
+  })
+  gate(r.status)
+  if (r.status === 404) throw new Stop('주소를 찾지 못함 — API 이름 · 키를 확인하세요')
+  if (r.status !== 200 || !Array.isArray(r.j)) throw new Error(`조회 실패 (${r.status})`)
+  return r.j.filter((p: any) => same(p.partNumber, mpn)).map((p: any) => ({
+    mfr: txt(p.manufacturer), mpn: txt(p.partNumber), sku: txt(p.productid), stock: num(p.quantityAvailable), lead: txt(p.factoryLeadTimeTxt) || txt(p.factoryLeadTime),
+    moq: num(p.moq), mult: num(p.multiple), pack: txt(p.packageType), cur: txt(p.currency), breaks: brk((p.price_breaks || []).map((b: any) => ({ q: num(b.pricebreak), p: num(b.pricelist) }))),
+    url: httpUrl(p.productUrl), note: num(p.onOrderQuantity) ? `입고 예정 ${num(p.onOrderQuantity)}` : '', unsure: txt(p.pricingBasis) && !/^(each|ea|1|per ?each|unit)$/i.test(txt(p.pricingBasis)) ? `단가 기준 ${txt(p.pricingBasis)}` : '',
+  }))
+}
+
+// gap = 품번 사이 쉬는 시간 (마우저 분당 30 · 디지키 120 · OnlineComponents 100)
+const VENDORS: Record<string, { need: string[], gap: number, run: (mpn: string) => Promise<Offer[]> }> = {
+  digikey: { need: ['DIGIKEY_CLIENT_ID', 'DIGIKEY_CLIENT_SECRET'], gap: 550, run: digikey },
+  mouser: { need: ['MOUSER_API_KEY'], gap: 2100, run: mouser },
+  element14: { need: ['ELEMENT14_API_KEY'], gap: 600, run: element14 },
+  olc: { need: ['OLC_API_NAME', 'OLC_API_KEY'], gap: 650, run: olc },
+}
+const ready = (v: string) => VENDORS[v].need.every((k) => env(k))
+
+async function allowed(req: Request) {
+  const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
+  if (!tok) return false
+  const { data, error } = await db.auth.getUser(tok)
+  if (error || !data.user) return false
+  const { data: p } = await db.from('pm_profiles').select('role,status,dept').eq('id', data.user.id).maybeSingle()
+  return !!p && p.status === 'approved' && (p.role === 'admin' || (p.role === 'editor' && p.dept === '구매자재'))
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  if (!(await allowed(req))) return json({ error: '구매자재 · 관리자만 쓸 수 있습니다' }, 403)
+  let body: any = {}
+  try { body = await req.json() } catch { /* 빈 몸 */ }
+  if (body?.action === 'status') return json({ vendors: Object.fromEntries(Object.keys(VENDORS).map((v) => [v, ready(v)])) })
+  if (body?.action !== 'lookup') return json({ error: 'unknown action' }, 400)
+
+  const name = txt(body.vendor)
+  if (!Object.hasOwn(VENDORS, name)) return json({ error: '모르는 업체' }, 400)
+  if (!ready(name)) return json({ error: '키가 아직 없습니다' }, 400)
+  const V = VENDORS[name]
+  const parts = (Array.isArray(body.parts) ? body.parts : []).slice(0, 6).map((p: any) => ({ key: txt(p?.key).slice(0, 80), mpn: txt(p?.mpn).slice(0, 80) })).filter((p: any) => p.key && p.mpn)
+  const results: unknown[] = []
+  let stop = ''
+  for (const [i, p] of parts.entries()) {
+    if (stop) { results.push({ key: p.key, error: stop }); continue }
+    if (i) await sleep(V.gap)
+    try { results.push({ key: p.key, offers: await V.run(p.mpn) }) }
+    catch (e) {
+      if (e instanceof Stop) stop = e.message
+      // 우리가 쓴 글만 내보낸다 — 그 밖의 오류 글에는 주소(키)가 섞일 수 있다
+      results.push({ key: p.key, error: e instanceof Stop || /^(연결 실패|업체 서버 오류|조회 실패)/.test((e as Error).message) ? (e as Error).message : '응답을 읽지 못함' })
+    }
+  }
+  return json({ vendor: name, at: new Date().toISOString(), stop, results })
+})

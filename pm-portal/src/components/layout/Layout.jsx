@@ -62,6 +62,7 @@ const PATH_LABELS = {
   'rack-layout':      ['자재', '창고 배치도'],
   'production/harness-release': ['자재', '하네스 출도·불출'],
   'payment-plan':     ['구매', '결제 계획'],
+  'price-lookup':     ['구매', '시세 보기'],
   ecount:             ['구매', '확정매입 (ecount)'],
   'sales-quote':      ['영업', '매출견적'],
   orders:             ['영업', '수주대장'],

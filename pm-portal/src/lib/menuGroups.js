@@ -13,6 +13,7 @@ export const MENU_GROUPS = [
   { id: 'price', tabs: [
     { to: '/quote', label: '💲 단가 등록' },
     { to: '/master/price', label: '📈 단가 변동 이력' },
+    { to: '/price-lookup', label: '🔎 시세 보기' },
   ] },
   { id: 'short', tabs: [
     { to: '/missing', label: '🧩 결품 현황 (호기별 미불출)' },
