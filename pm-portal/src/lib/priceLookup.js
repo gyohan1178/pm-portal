@@ -23,7 +23,8 @@ export const KEYS = [
 export const MAX_PARTS = 30
 // 원화로 볼 때 — 평균 환율 · 관세 운임 몫 (2026-12-01 교한 기준)
 export const DEF_RATE = 1350
-export const DEF_ADD = 20
+export const DEF_ADD = 20       // 달러로 오는 업체 — 관세 · 운임 %
+export const DEF_ADD_KRW = 8    // 원화로 오는 업체 — 관세 %
 
 async function call(body) {
   const { data, error } = await supabase.functions.invoke('price-lookup', { body })
@@ -58,7 +59,7 @@ const up = (v) => String(v || '').toUpperCase()
 const FILLER = new Set(['CONNECTIVITY', 'ELECTRONICS', 'ELECTRIC', 'INC', 'CORP', 'CO', 'LTD', 'THE', 'CORPORATION', 'COMPANY', 'INTERNATIONAL', 'GMBH', 'USA', 'AMERICA', 'PRODUCTS', 'CONTACT',
   'SEMICONDUCTOR', 'SEMICONDUCTORS', 'SEMI', 'TECHNOLOGY', 'TECHNOLOGIES', 'DEVICES', 'POWER', 'SYSTEMS', 'COMPONENTS', 'INDUSTRIES', 'INDUSTRIAL', 'GROUP', 'GLOBAL', 'AUTOMATION', 'SOLUTIONS', 'INSTRUMENTS', 'GENERAL', 'CONNECTORS', 'CABLE', 'WIRE', 'AND', 'OF', 'AG', 'KG', 'LLC', 'AMERICAN', 'NATIONAL'])
 // 같은 회사의 다른 표기 — 확실한 것만
-const alias = (v) => up(v).replace(/\bT\s*&\s*B\b/g, 'THOMAS BETTS')
+const alias = (v) => up(v).replace(/\bT\s*&\s*B\b/g, 'THOMAS BETTS').replace(/\bABB INSTALLATION PRODUCTS\b/g, 'ABB THOMAS BETTS')
 const toks = (v) => alias(v).split(/[^A-Z0-9]+/).filter((x) => x.length >= 2 && !FILLER.has(x))
 // 제조사가 같아 보이나 — 우리 쪽이 비었으면 모름(null). 이름 토막이 하나라도 같으면 같음
 export function sameMfr(ours, theirs) {
@@ -72,10 +73,11 @@ export function sameMfr(ours, theirs) {
 export const leadTxt = (v) => (/^\d+$/.test(String(v || '')) ? `${v} (단위 미표시)` : v || '')
 
 // 원화 값 — 달러만 환율로 바꾼다. 다른 통화는 null (비교하지 않음)
-//   add(%) = 관세 · 운임 몫 — 업체 값이 원화로 와도 똑같이 더한다
-export const toKrw = (p, cur, rate, add = 0) => {
-  const k = p == null ? null : /^KRW\??$/.test(cur) ? p : cur === 'USD' && rate > 0 ? p * rate : null
-  return k == null ? null : k * (1 + (Number(add) || 0) / 100)
+//   add(%) = 더하는 몫 { usd, krw } — 달러는 관세 · 운임, 원화는 관세
+export const toKrw = (p, cur, rate, add) => {
+  const krw = /^KRW\??$/.test(cur)
+  const k = p == null ? null : krw ? p : cur === 'USD' && rate > 0 ? p * rate : null
+  return k == null ? null : k * (1 + (Number(krw ? add?.krw : add?.usd) || 0) / 100)
 }
 
 // 그 수량을 살 때 — 최소 주문 · 배수로 올린 수량과 그 구간 단가
@@ -91,7 +93,7 @@ export function priceAt(o, qty) {
 
 // 업체 제안들 가운데 보여 줄 하나 — 같은 제조사 · 글자 그대로인 품번 먼저, 재고 되는 것 먼저, 그 수량 총액이 싼 것
 //   ok = 가장 싼 곳 비교에 넣어도 되는 것 (제조사가 다르거나 · 하이픈이 다르거나 · 단가 기준이 불분명한 것은 뺀다)
-export function bestOffer(offers, { qty, mfr, mpn, rate, add = 0 }) {
+export function bestOffer(offers, { qty, mfr, mpn, rate, add }) {
   const flat = (v) => up(v).replace(/\s/g, '')
   const want = Math.max(1, Math.ceil(Number(qty) || 1))
   const list = (offers || []).map((o) => {

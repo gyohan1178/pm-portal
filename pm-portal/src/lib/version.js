@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.265.1'
+export const APP_VERSION = 'v4.265.2'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.265.1'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.265.2',
+    date: '2026-12-01',
+    changes: [
+      '🔎 시세 보기 — 달러 업체는 관세 · 운임 20%, 원화 업체는 관세 8% (화면에서 바꾸면 기억) · T&B = ABB Installation Products',
+    ],
+  },
   {
     version: 'v4.265.1',
     date: '2026-12-01',

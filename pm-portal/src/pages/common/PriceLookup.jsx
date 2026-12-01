@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { toastError } from '../../lib/toast'
 import { parseReqPaste, matchReqPaste } from '../../lib/mrPaste'
-import { VENDORS, MC, KEYS, SECRETS_URL, isMc, MAX_PARTS, priceStatus, lookupVendor, bestOffer, toKrw, leadTxt, DEF_RATE, DEF_ADD } from '../../lib/priceLookup'
+import { VENDORS, MC, KEYS, SECRETS_URL, isMc, MAX_PARTS, priceStatus, lookupVendor, bestOffer, toKrw, leadTxt, DEF_RATE, DEF_ADD, DEF_ADD_KRW } from '../../lib/priceLookup'
 import { fetchCart } from './PoCart'
 import { useRemember } from '../../hooks/useRemember'
 import { useMyProfile } from '../../hooks/useProfile'
@@ -32,13 +32,16 @@ export default function PriceLookup() {
   const [at, setAt] = useState(null)
   const [rateIn, setRateIn] = useRemember('price.rate', '', (v) => typeof v === 'string')   // 비우면 기준값 · 적으면 이 브라우저에 남는다
   const [addIn, setAddIn] = useRemember('price.add', '', (v) => typeof v === 'string')
+  const [addKIn, setAddKIn] = useRemember('price.addKrw', '', (v) => typeof v === 'string')
   const [sel, setSel] = useState(null)
   const [keys, setKeys] = useState(false)
   const run = useRef(0)
   useEffect(() => () => { run.current = -1 }, [])
   useEffect(() => { if (!sel) return; const f = (e) => { if (e.key === 'Escape') setSel(null) }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f) }, [sel])
   const rate = Number(rateIn) > 0 ? Number(rateIn) : DEF_RATE
-  const add = addIn !== '' && Number(addIn) >= 0 ? Number(addIn) : DEF_ADD
+  const pctOf = (v, d) => (v !== '' && Number(v) >= 0 ? Number(v) : d)
+  const addU = pctOf(addIn, DEF_ADD), addK = pctOf(addKIn, DEF_ADD_KRW)
+  const add = useMemo(() => ({ usd: addU, krw: addK }), [addU, addK])
   const live = ALL.filter((v) => st?.[v.id])
   const cols = VENDORS.some((v) => st?.[v.id]) ? VENDORS.filter((v) => st?.[v.id]) : VENDORS   // 키 없는 업체 칸은 안 보인다
   const elec = rows.filter((r) => !isMc(r)), mcs = rows.filter(isMc)
@@ -139,8 +142,10 @@ export default function PriceLookup() {
         {me?.role === 'admin' && <button type="button" onClick={() => setKeys((v) => !v)} data-price-keys className="text-indigo-600 font-semibold hover:underline">🔑 키 연결</button>}
         <label className="ml-auto inline-flex items-center gap-1 text-slate-500">달러 환율
           <input value={rateIn} onChange={(e) => setRateIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(DEF_RATE)} data-price-rate className="w-14 px-1.5 py-0.5 text-right border border-slate-200 rounded" /></label>
-        <label className="inline-flex items-center gap-1 text-slate-500" title="업체 단가에 더하는 몫">관세 · 운임 +
-          <input value={addIn} onChange={(e) => setAddIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(DEF_ADD)} data-price-add className="w-10 px-1.5 py-0.5 text-right border border-slate-200 rounded" />%</label>
+        <label className="inline-flex items-center gap-1 text-slate-500" title="달러로 오는 업체 단가에 더하는 관세 · 운임">달러 +
+          <input value={addIn} onChange={(e) => setAddIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(DEF_ADD)} data-price-add className="w-9 px-1 py-0.5 text-right border border-slate-200 rounded" />%</label>
+        <label className="inline-flex items-center gap-1 text-slate-500" title="원화로 오는 업체 단가에 더하는 관세">원화 +
+          <input value={addKIn} onChange={(e) => setAddKIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(DEF_ADD_KRW)} data-price-addk className="w-9 px-1 py-0.5 text-right border border-slate-200 rounded" />%</label>
         {at && <span className="text-slate-400">조회 {at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span>}
       </div>
 
@@ -218,7 +223,7 @@ export default function PriceLookup() {
           </table>
         </div>
       )}
-      <p className="text-[11px] text-slate-400 leading-relaxed">초록 칸 = 같은 품번 · 제조사 재고로 그 수량을 살 수 있는 곳 중 총액이 가장 싼 곳 · ⚠ 제조사 · 품번 표기 · 단가 기준 확인 · ? 제조사 확인 못 함 · 원화 = 업체 단가 × 환율 {n(rate)} + 관세 · 운임 {n(add, 1)}% · 부가세 · 릴 비용은 빠진 값 · 디지키는 최대 하루 전 값일 수 있음 · 엘리먼트14는 한국 매장 값을 원화로 봄.
+      <p className="text-[11px] text-slate-400 leading-relaxed">초록 칸 = 같은 품번 · 제조사 재고로 그 수량을 살 수 있는 곳 중 총액이 가장 싼 곳 · ⚠ 제조사 · 품번 표기 · 단가 기준 확인 · ? 제조사 확인 못 함 · 달러 업체 = 단가 × 환율 {n(rate)} + 관세 · 운임 {n(addU, 1)}% · 원화 업체 = 단가 + 관세 {n(addK, 1)}% · 부가세 · 릴 비용은 빠진 값 · 디지키는 최대 하루 전 값일 수 있음 · 엘리먼트14는 한국 매장 값을 원화로 봄.
         McMaster 는 재고 · 납기를 주지 않고, 처음 조회한 품번은 McMaster 계정에 등록됨. 정보 제공: {ALL.map((v) => v.full).join(' · ')} — 업체 약관에 따라 조회 결과를 저장하지 않습니다.</p>
 
       {selRow && (
