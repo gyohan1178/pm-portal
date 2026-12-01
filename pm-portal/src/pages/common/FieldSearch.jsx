@@ -3,8 +3,6 @@ import PageHead from '../../components/PageHead'
 import AuxLocs from '../../components/AuxLocs'
 import { fetchAuxByItems } from '../../lib/cellAux'
 import { useState, useEffect } from 'react'
-import RackSpot, { parseLoc } from '../../components/RackSpot'
-import RackMiniMap, { useRackMap } from '../../components/RackMiniMap'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { invIn } from '../../lib/sameItem'
@@ -22,11 +20,17 @@ import { toastError } from '../../lib/toast'
 import Hl from '../../components/ux/Hl'
 
 // 🏭 현장 검색 — 민감정보(재고·구매처·단가·고객사코드) 제외
+//   재고 수량은 보이지도 · 읽지도 않는다 (2026-12-01 — 재고를 보고 자재를 달라고 해서 뺌)
+//   위치는 현장에서 지정한 칸(A-7 · T-8 …)만. 창고 랙(W7-05-3 · Q2- …)은 보이지 않는다
 //    노출: 품명·구분·제조사·제조사품번·위치 + 역전개 + BOM
 const CUST_PREFIX = { ax: 'AXCELIS', csk: 'CSK', ed: 'Edwards', vm: 'VM' }
 const prefixOf = code => (code || '').split('-')[0]?.slice(0, 2)?.toLowerCase()
 
-// ── 제품 검색 (위치 포함, 재고·구매처 제외) ──
+// 창고 랙 위치인가 — 랙 이름(글자 + 숫자: W7 · Q2 · N1)으로 시작. 현장 칸(A-7)은 글자 다음이 바로 - 라 아니다
+export const isRackLoc = (l) => /^[A-Z]{1,2}\d+(\s*-|$)/i.test(String(l || '').trim())
+const fieldLocs = (v) => String(v || '').split(',').map(l => l.trim()).filter(l => l && !isRackLoc(l))
+
+// ── 제품 검색 (현장 지정 위치만, 재고·구매처 제외) ──
 async function searchItems(q) {
   if (!q.trim()) return []
   // 고객사 승인 제조사품번(대체품 · 사용 금지 포함)으로 쳐도 품목이 나오게 (v4.172.0)
@@ -38,16 +42,10 @@ async function searchItems(q) {
   if (error) throw error
   const ids = (data || []).map(d => d.id)
   const locMap = {}
-  const qtyMap = {}
   for (let i = 0; i < ids.length; i += 200) {
-    // 위치만 보면 몇 개 남았는지 몰라 재고현황을 다시 열어야 한다
-    const { data: inv } = await invIn('item_id,location,qty', ids.slice(i, i + 200))
+    const { data: inv } = await invIn('item_id,location', ids.slice(i, i + 200))
     ;(inv || []).forEach(r => {
-      if (r.location) {
-        if (!locMap[r.item_id]) locMap[r.item_id] = new Set()
-        locMap[r.item_id].add(r.location)
-      }
-      qtyMap[r.item_id] = (qtyMap[r.item_id] || 0) + (Number(r.qty) || 0)
+      fieldLocs(r.location).forEach(l => { (locMap[r.item_id] ||= new Set()).add(l) })
     })
   }
   // 보조 칸(넘쳐 보관) — v4.79.0
@@ -56,8 +54,7 @@ async function searchItems(q) {
   return attachMfrs((data || []).map(d => ({
     ...d,
     location: locMap[d.id] ? [...locMap[d.id]].join(', ') : '',
-    qty: qtyMap[d.id] ?? null,
-    aux: aux.get(d.id) || [],
+    aux: (aux.get(d.id) || []).filter(a => a.location && !isRackLoc(a.location)).map(a => ({ id: a.id, location: a.location })),
   })))
 }
 
@@ -108,8 +105,6 @@ export default function FieldSearch() {
   const [tab, setTab] = useState('product')
   // 창고에서 서서 찾을 때, 랙 몇 칸 몇 층인지 그림으로 보여 준다
   const [detail, setDetail] = useState(null)
-  const { data: rackMap } = useRackMap()
-  const racks = rackMap?.racks || []
 
   // 제품 검색
   const [pq, setPq] = useState('')
@@ -154,7 +149,7 @@ export default function FieldSearch() {
   const narrow = typeof window !== 'undefined' && window.innerWidth < 768
   const coach = useCoach('field-search', [
     { sel: '[data-fs-search="product"]', title: '① 품번 · 품명으로 찾기', body: '품명 · 기준코드 · 제조사품번 아무거나 두 글자 넘게 치면 아래에 후보가 뜹니다. 고르거나 엔터를 누르세요.' },
-    { sel: narrow ? '[data-fs-card]' : '[data-fs-row]', title: '② 위치 · 재고 확인', body: narrow ? '검은 칸이 보관 위치, 초록 숫자가 재고입니다. 카드를 누르면 창고 어느 랙 몇 칸인지 그림으로 나옵니다.' : '위치 칸이 보관 위치, 재고 칸이 지금 수량입니다.' },
+    { sel: narrow ? '[data-fs-card]' : '[data-fs-row]', title: '② 위치 확인', body: '현장에서 지정한 칸(A-7 · T-8 …)이 있으면 여기에 나옵니다. 창고 위치와 재고는 나오지 않습니다.' },
     { sel: narrow ? '[data-fs-card-bom]' : '[data-fs-row-bom]', title: '③ BOM 전개', body: '이 품번이 조립품이면 들어가는 부품 목록(BOM)을 바로 봅니다.' },
   ], tab === 'product' && !!pSubmitted && !pLoading && items.length > 0)
 
@@ -199,7 +194,7 @@ export default function FieldSearch() {
             ? <div data-fs-loading="product">
                 <div className="md:hidden space-y-2"><SkeletonCards n={4} /></div>
                 <div className="hidden md:block rounded-xl border border-slate-200 overflow-hidden">
-                  <table className="w-full text-xs"><tbody><SkeletonRows cols={9} rows={6} /></tbody></table>
+                  <table className="w-full text-xs"><tbody><SkeletonRows cols={8} rows={6} /></tbody></table>
                 </div>
               </div>
             : items.length === 0
@@ -214,14 +209,8 @@ export default function FieldSearch() {
                         <span className="font-mono text-sm font-bold text-indigo-600"><Hl text={it.std_code} q={pSubmitted} /></span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${it.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>{it.type || '-'}</span>
                         <span className="ml-auto flex items-center gap-1.5">
-                          {it.qty != null && (
-                            <span className={`px-1.5 py-0.5 rounded font-mono text-xs font-bold ${
-                              it.qty > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
-                              {Number(it.qty).toLocaleString('ko-KR')}{it.unit || 'EA'}
-                            </span>
-                          )}
                           {it.location && <span className="px-2 py-0.5 rounded bg-slate-800 text-white font-mono text-xs font-bold">{it.location}</span>}
-                          <AuxLocs aux={it.aux} />
+                          <AuxLocs aux={it.aux} withQty={false} />
                         </span>
                       </div>
                       <div className="text-xs text-slate-700 mt-1.5"><Hl text={it.name} q={pSubmitted} /></div>
@@ -237,7 +226,7 @@ export default function FieldSearch() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs whitespace-nowrap">
                       <thead><tr className="bg-slate-50 border-b border-slate-200 text-slate-400">
-                        {['기준코드', '품명', '구분', '제조사', '제조사품번', '규격', '재고', '위치', 'BOM'].map(h =>
+                        {['기준코드', '품명', '구분', '제조사', '제조사품번', '규격', '위치', 'BOM'].map(h =>
                           <th key={h} className="px-3 py-2 text-left font-bold">{h}</th>)}
                       </tr></thead>
                       <tbody>
@@ -250,11 +239,7 @@ export default function FieldSearch() {
                             <td className="px-3 py-2 font-mono text-[11px] text-slate-500"><Hl text={it.manufacturer_code || '-'} q={pSubmitted} />
                               <MfrAltList item={it} list={it.mfrs} q={pSubmitted} className="font-sans max-w-[360px]" /></td>
                             <td className="px-3 py-2 text-slate-500 max-w-[200px] truncate" title={it.spec}>{it.spec || '-'}</td>
-                            <td className={`px-3 py-2 text-right font-mono font-bold ${
-                              it.qty > 0 ? 'text-emerald-700' : 'text-slate-300'}`}>
-                              {it.qty != null ? Number(it.qty).toLocaleString('ko-KR') : '-'}
-                            </td>
-                            <td className="px-3 py-2 font-semibold text-slate-700">{it.location || '-'} <AuxLocs aux={it.aux} /></td>
+                            <td className="px-3 py-2 font-semibold text-slate-700">{it.location || '-'} <AuxLocs aux={it.aux} withQty={false} /></td>
                             <td className="px-3 py-2">
                               <button onClick={() => openBOM(it.std_code)} data-fs-row-bom className="text-[11px] text-indigo-500 hover:underline font-semibold">전개 ↗</button>
                             </td>
@@ -454,48 +439,15 @@ export default function FieldSearch() {
               <div>
                 <div className="flex items-baseline gap-2 mb-1.5">
                   <p className="text-xs font-bold text-slate-500">위치</p>
-                  {detail.qty != null && (
-                    <span className={`ml-auto font-mono text-sm font-bold ${
-                      detail.qty > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
-                      재고 {Number(detail.qty).toLocaleString('ko-KR')} {detail.unit || 'EA'}
-                    </span>
-                  )}
                 </div>
-                {String(detail.location || '').split(',').map(l => l.trim()).filter(Boolean).length === 0 ? (
+                {!detail.location && !detail.aux?.length ? (
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-center">
-                    <span className="text-sm text-slate-400">위치가 지정되지 않았습니다</span>
+                    <span className="text-sm text-slate-400">현장 지정 위치가 없습니다</span>
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    {String(detail.location).split(',').map(l => l.trim()).filter(Boolean).map(l => {
-                      const p2 = parseLoc(l)
-                      const rk = p2 && racks.find(r => r.code === p2.rack)
-                      return (
-                        <div key={l} className="space-y-2">
-                          {/* 창고 어디쯤인지 먼저, 그다음 랙 안 몇 칸인지 */}
-                          {p2 && racks.length > 0 && (
-                            <RackMiniMap code={p2.rack} racks={racks} objs={rackMap?.objs || []} />
-                          )}
-                          <RackSpot loc={l} rack={rk} />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                {/* 보조 칸 — 본 칸에 자리가 모자라 넘쳐 둔 곳 */}
-                {detail.aux?.length > 0 && (
-                  <div data-aux-detail className="mt-2 space-y-2">
-                    <p className="text-[11px] font-bold text-blue-700">📦 보조 칸 (넘쳐 보관) — 본 칸 + 보조 칸 = 재고 합계</p>
-                    {detail.aux.map(a => {
-                      const p2 = parseLoc(a.location)
-                      const rk = p2 && racks.find(r => r.code === p2.rack)
-                      return (
-                        <div key={a.id} className="rounded-lg border border-blue-200 bg-blue-50/40 p-2 space-y-1">
-                          <p className="text-xs text-blue-800"><b className="font-mono">{a.location}</b> · {Number(a.qty || 0).toLocaleString('ko-KR')} {detail.unit || 'EA'}{a.counted_at ? ` (${String(a.counted_at).slice(5)} 셈)` : ''}</p>
-                          <RackSpot loc={a.location} rack={rk} />
-                        </div>
-                      )
-                    })}
+                  <div className="flex flex-wrap gap-1.5" data-fs-loc>
+                    {fieldLocs(detail.location).map(l => <span key={l} className="px-2.5 py-1 rounded bg-slate-800 text-white font-mono text-sm font-bold">{l}</span>)}
+                    <AuxLocs aux={detail.aux} withQty={false} />
                   </div>
                 )}
               </div>
