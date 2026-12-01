@@ -88,8 +88,9 @@ export default function EcountPurchaseModal({ rows, customers = [], email, onClo
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div data-ecp-modal className="bg-white rounded-2xl p-5 w-full max-w-6xl max-h-[90vh] overflow-hidden grid grid-cols-[1fr_230px] gap-5" onClick={(e) => e.stopPropagation()}>
-        <div className="min-h-0 overflow-auto pr-1">
+      <div data-ecp-modal className="bg-white rounded-2xl p-5 w-full max-w-6xl max-h-[90vh] overflow-hidden flex gap-5 max-md:flex-col max-md:overflow-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex-1 min-w-0 min-h-0 overflow-auto pr-1 max-md:overflow-visible max-md:flex-none">
+          {confirmEl}
           <h3 className="text-base font-bold text-slate-900">📤 이카운트 구매입력 변환</h3>
           <p className="text-xs text-slate-400 mt-0.5 mb-3">체크한 입고 {target.length}줄 → 이카운트 「구매입력」 엑셀 업로드 양식(21칸). 같은 입고일 · 같은 구매처 · 같은 프로젝트 = 전표 1장(같은 순번).</p>
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 mb-3">
@@ -110,7 +111,6 @@ export default function EcountPurchaseModal({ rows, customers = [], email, onClo
             const shown = isOpen ? g.lines : g.lines.slice(0, 2)
             return (
               <div key={g.seq} data-ecp-slip={g.seq} className="rounded-xl border border-slate-200 mb-2.5 overflow-hidden">
-      {confirmEl}
                 <div className="bg-slate-50 px-3 py-2 flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700">
                   <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-600">순번 {g.seq}</span>
                   <span>{g.date} · {g.vendorName || <span className="text-rose-600">구매처 없음</span>}</span>
@@ -151,28 +151,33 @@ export default function EcountPurchaseModal({ rows, customers = [], email, onClo
           )}
         </div>
 
-        <aside className="flex flex-col gap-2 min-h-0 overflow-auto">
+        {/* 아래 버튼은 늘 보이게 고정하고 위 요약만 굴린다 (v4.268.0 — 노트북에서 「바로 입력」이 잘리던 것) */}
+        <aside className="w-[230px] shrink-0 flex flex-col min-h-0 max-md:w-full" data-ecp-aside>
+          <div className="flex-1 min-h-0 overflow-auto space-y-2 pr-1 max-md:overflow-visible">
           <div className="text-sm font-extrabold text-slate-800">선택 요약</div>
           {[['전표 (순번)', `${built.slips.length}장`, 'text-violet-600'], ['줄', won(target.length), ''], ['공급가액 합계', won(supply), ''], ['부가세 (줄마다 10%)', won(vat), ''],
             ['확인 필요', won(built.issues.length), built.issues.length ? 'text-rose-600' : 'text-emerald-600']].map(([l, v, c]) => (
-            <div key={l} className="rounded-xl border border-slate-200 px-3 py-2">
-              <div className="text-[11.5px] text-slate-400">{l}</div>
-              <div data-ecp-sum={l} className={`text-xl font-extrabold tabular-nums ${c}`}>{v}</div>
+            <div key={l} className="rounded-lg border border-slate-200 px-3 py-1 flex items-baseline justify-between gap-2">
+              <div className="text-[11.5px] text-slate-400 whitespace-nowrap">{l}</div>
+              <div data-ecp-sum={l} className={`text-base font-extrabold tabular-nums ${c}`}>{v}</div>
             </div>))}
           {futureN > 0 && <div className="text-[11px] text-amber-700">미래 입고일 {futureN}줄 — 명세서 날짜 그대로 넣음</div>}
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600 leading-6">
             <b>고정값</b><br />담당자 <span className="font-mono">{staff}</span> (내려받는 사람)<br />입고창고 <span className="font-mono">{ECOUNT_WH}</span><br />
             프로젝트 AXCELIS <span className="font-mono">00012</span> · 그 외 <span className="font-mono">00005</span><br />품목코드 = 기준코드<br />거래유형 = 비움 (이카운트 기본값)<br />메모 = 입고 비고 · 적요 = 발주번호
           </div>
-          <div className="flex gap-1.5 mt-1">
+          </div>
+          <div className="shrink-0 pt-2 mt-2 border-t border-slate-100 space-y-1.5">
+          <div className="flex gap-1.5">
             <button onClick={onClose} className="px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50">취소</button>
             <button data-ecp-download onClick={download} disabled={busy || !built.slips.length}
               className="flex-1 px-3 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">⬇ 엑셀 내려받기</button>
           </div>
           <button data-ecp-send onClick={sendApi} disabled={busy || !api.slips.length}
-            className="px-3 py-2 text-xs font-bold rounded-lg bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-40">⚡ 이카운트로 바로 입력</button>
+            className="w-full px-3 py-2 text-xs font-bold rounded-lg bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-40">⚡ 이카운트로 바로 입력</button>
           <p className="text-[11px] text-slate-500">발주 연결 <b>{api.linked}</b>줄{api.unlinked ? <> · 연결 없음 <b className="text-amber-700">{api.unlinked}</b>줄 (발주번호가 이카운트 번호가 아님)</> : null}</p>
           <p className="text-[11px] text-slate-400">이카운트 → 구매입력 → 엑셀 업로드에 그대로 올립니다. 내려받으면 그 줄에 「이카운트 ✓」 표시가 남습니다.</p>
+          </div>
         </aside>
       </div>
     </div>

@@ -17,6 +17,7 @@ import { useCustomers } from '../../hooks/useCustomers'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCanEdit, useMe } from '../../hooks/useProfile'
 import EcountPurchaseModal from '../../components/EcountPurchaseModal'
+import InboundPriceDialog from '../../components/InboundPriceDialog'
 import { supabase } from '../../lib/supabase'
 import { useRowSelect } from '../../hooks/useRowSelect'
 import { logActivity } from '../../lib/activityLog'
@@ -368,6 +369,7 @@ export default function Inbound() {
   //   지웠다 다시 넣으면 재고가 두 번 움직여 위험하므로 날짜만 고친다.
   const [dateForm, setDateForm] = useState(null)   // { date, memo }
   const [ecpOpen, setEcpOpen] = useState(false)   // 이카운트 구매입력 변환 창
+  const [priceRows, setPriceRows] = useState(null)   // 입고 단가 수정 창 — 연 때의 줄 (v4.268.0)
   const me = useMe()
 
   const dateMut = useMutation({
@@ -1062,6 +1064,10 @@ export default function Inbound() {
                 title="수량·단가·재고는 그대로 두고 날짜만 바꿉니다"
                 className="px-3 py-2 text-xs font-bold rounded-lg border border-indigo-200 text-indigo-600 bg-white hover:bg-indigo-50">
                 📅 입고일 변경</button>
+              <button data-hist-price onClick={()=>{ if (!guardEdit()) return; setPriceRows(selRows.filter(r => (r.movement_type || '입고') === '입고')) }}
+                title="수량·재고·입고일은 그대로 두고 단가만 고칩니다"
+                className="px-3 py-2 text-xs font-bold rounded-lg border border-amber-200 text-amber-700 bg-white hover:bg-amber-50">
+                💲 단가 수정</button>
               <button data-hist-del onClick={async ()=>{
                   const ids = [...selAll]
                   const pick = selRows
@@ -1172,6 +1178,12 @@ export default function Inbound() {
         <EcountPurchaseModal rows={selRows} customers={customers} email={me?.email}
           onClose={()=>setEcpOpen(false)}
           onMarked={()=>{ setSelHist(new Set()); qc.invalidateQueries({ queryKey:['inboundHistory'], exact:false }) }} />
+      )}
+
+      {/* 입고 단가 수정 (v4.268.0) */}
+      {priceRows && priceRows.length > 0 && (
+        <InboundPriceDialog rows={priceRows} onClose={()=>setPriceRows(null)}
+          onDone={(k)=>{ if (k) setSelHist(new Set()); qc.invalidateQueries({ queryKey:['inboundHistory'], exact:false }); ;['items', 'purchase', 'purchaseHist', 'purchaseDone', 'csInbound', 'inventory', 'pendingPOs'].forEach(k2 => qc.invalidateQueries({ queryKey:[k2] })); refetch() }} />
       )}
 
       {/* 입고일 변경 — 날짜만 바꾼다 */}
