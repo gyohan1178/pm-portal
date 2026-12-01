@@ -10,6 +10,7 @@
 | 마우저 | mouser.com → API → Search API 키 신청 | `MOUSER_API_KEY` |
 | 엘리먼트14 | partner.element14.com → Product Search API 키 신청 | `ELEMENT14_API_KEY` |
 | OnlineComponents | 계정 → API Access | `OLC_API_NAME` `OLC_API_KEY` |
+| Arrow | developers.arrow.com → Request API Key (Pricing & Availability, 무료 · Order API 키는 필요 없음) | `ARROW_LOGIN` `ARROW_API_KEY` |
 | McMaster | eprocurement@mcmaster.com 으로 API 신청 (help: mcmaster.com/help/api) → 승인되면 인증서 · 암호 | `MCMASTER_USER` `MCMASTER_PASSWORD` `MCMASTER_CERT` `MCMASTER_KEY` |
 
 McMaster 인증서가 .pfx 로 오면 PEM 두 개로 바꾼다 (Git Bash, 인증서 암호를 물음 — 오래된 형식이라 실패하면 `-legacy` 를 붙임):

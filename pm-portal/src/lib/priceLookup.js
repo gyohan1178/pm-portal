@@ -6,6 +6,7 @@ export const VENDORS = [
   { id: 'digikey', name: '디지키', full: 'DigiKey', gap: 550 },
   { id: 'mouser', name: '마우저', full: 'Mouser', gap: 2100 },
   { id: 'olc', name: 'OnlineComponents', full: 'OnlineComponents.com', gap: 650 },
+  { id: 'arrow', name: 'Arrow', full: 'Arrow (Arrow.com · Verical)', gap: 250 },
   { id: 'element14', name: '엘리먼트14', full: 'element14 (Farnell)', gap: 600 },
 ]
 export const MC = { id: 'mcmaster', name: 'McMaster', full: 'McMaster-Carr', gap: 400 }
@@ -17,6 +18,7 @@ export const KEYS = [
   { id: 'digikey', url: 'https://developer.digikey.com/', names: ['DIGIKEY_CLIENT_ID', 'DIGIKEY_CLIENT_SECRET'], how: '가입 → Organizations 만들기 → Production Apps → Create Production App (Product Information V4) → 앱 이름을 누르면 Client ID · Secret' },
   { id: 'mouser', url: 'https://www.mouser.com/api-search/', names: ['MOUSER_API_KEY'], how: 'My Mouser 로그인 → Search API 신청 → 키가 메일로 옴' },
   { id: 'olc', url: 'https://www.onlinecomponents.com/en/gettingstarted/', names: ['OLC_API_NAME', 'OLC_API_KEY'], how: '로그인 → My Profile → API Access and Services → production 키 (API 이름도 같이 확인 · 승인에 며칠 걸릴 수 있음)' },
+  { id: 'arrow', url: 'https://developers.arrow.com/api/index.php/site/page?view=requestAPIKey', names: ['ARROW_LOGIN', 'ARROW_API_KEY'], how: 'Request API Key 양식 (Pricing & Availability · 무료) → login 과 키가 메일로 옴. Order API 키는 필요 없음' },
   { id: 'element14', url: 'https://partner.element14.com/member/register', names: ['ELEMENT14_API_KEY'], how: '가입(Asia Pacific) → 메일 확인 → Apps 등록 → My Keys 의 키' },
   { id: 'mcmaster', url: 'https://www.mcmaster.com/help/api/', names: ['MCMASTER_USER', 'MCMASTER_PASSWORD', 'MCMASTER_CERT', 'MCMASTER_KEY'], how: 'eprocurement@mcmaster.com 으로 신청 → 승인되면 인증서와 암호를 받음 → 인증서를 PEM 두 개(CERT · KEY)로 바꿔 넣기' },
 ]

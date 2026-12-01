@@ -6,9 +6,9 @@
 //   쓸 수 있는 사람: 승인된 계정 중 관리자 · 구매자재(편집)
 //   시크릿 (Supabase → Edge Functions → Secrets) — 넣은 업체만 조회된다
 //     DIGIKEY_CLIENT_ID · DIGIKEY_CLIENT_SECRET (· DIGIKEY_ACCOUNT_ID 있으면)
-//     MOUSER_API_KEY / ELEMENT14_API_KEY / OLC_API_NAME · OLC_API_KEY
+//     MOUSER_API_KEY / ELEMENT14_API_KEY / OLC_API_NAME · OLC_API_KEY / ARROW_LOGIN · ARROW_API_KEY
 //     MCMASTER_USER · MCMASTER_PASSWORD · MCMASTER_CERT · MCMASTER_KEY (인증서 · 개인키 PEM 글 — 받은 .pfx 를 바꿔서)
-//   ⚠ 마우저 · 엘리먼트 · OnlineComponents 는 키가 주소에 들어간다 → 오류에 주소를 싣지 않는다
+//   ⚠ 마우저 · 엘리먼트 · OnlineComponents · Arrow 는 키가 주소에 들어간다 → 오류에 주소를 싣지 않는다
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
@@ -149,6 +149,40 @@ async function olc(mpn: string): Promise<Offer[]> {
   }))
 }
 
+// ── Arrow (Arrow.com · Verical) — 잘못된 요청도 200 으로 온다 → transactionArea 의 success 를 본다
+async function arrow(mpn: string): Promise<Offer[]> {
+  const q = new URLSearchParams({ login: env('ARROW_LOGIN'), apikey: env('ARROW_API_KEY'), search_token: mpn, rows: '25' })
+  const r = await call(`https://api.arrow.com/itemservice/v4/en/search/token?${q}`)
+  gate(r.status, r.over && !r.j)
+  const root = r.j?.itemserviceresult
+  if (r.status !== 200 || !root) throw new Error(`조회 실패 (${r.status})`)
+  const res = root.transactionArea?.[0]?.response
+  if (res && String(res.success) !== 'true') {
+    const m = txt(res.returnMsg)
+    if (/login|api ?key|authori[sz]|credential|permission|denied/i.test(m)) throw new Stop('키가 거절됨 — 키 · 승인 상태를 확인하세요')
+    if (/no (result|match|part|record|data)|not found/i.test(m)) return []
+    if (/(rate|daily|request|call|usage) ?limit|too many|quota/i.test(m)) throw new Stop('조회 한도 초과 — 잠시 뒤 다시 하세요')
+    throw new Error(`조회 실패 (${txt(res.returnCode) || r.status})`)
+  }
+  const out: Offer[] = [], seen = new Set<string>()
+  for (const p of root.data?.[0]?.PartList || []) {
+    if (!same(p.partNum, mpn)) continue
+    const srcs = [...(p.InvOrg?.sources || []), ...(p.InvOrg?.webSites || []).flatMap((w: any) => w?.sources || [])]
+    for (const s of srcs) for (const x of s?.sourceParts || []) {
+      // 같은 재고가 여러 사이트에 겹쳐 온다 — 값까지 똑같을 때만 하나로
+      const id = JSON.stringify([p.itemId, s.sourceCd, s.currency, x.sourcePartId, x.containerType, x.dateCode, x.packSize, x.minimumOrderQuantity, x.Availability, x.Prices])
+      if (seen.has(id)) continue
+      seen.add(id)
+      const pk = num(x.packSize) || 1, av = x.Availability || []
+      out.push({ mfr: txt(p.manufacturer?.mfrName), mpn: txt(p.partNum), sku: txt(s.displayName) || txt(s.sourceCd), stock: av.length ? av.reduce((a: number, v: any) => a + (num(v?.fohQty) || 0), 0) : null,
+        lead: num(x.arrowLeadTime) || num(x.mfrLeadTime) ? `${num(x.arrowLeadTime) || num(x.mfrLeadTime)}주` : '', moq: num(x.minimumOrderQuantity), mult: pk > 1 ? pk : null, pack: txt(x.containerType), cur: txt(s.currency),
+        breaks: brk((x.Prices?.resaleList || []).map((b: any) => ({ q: num(b?.minQty), p: num(b?.price) }))), url: httpUrl((x.resources || []).find((y: any) => y?.type === 'detail')?.uri),
+        note: [txt(x.shipsFrom) && `출발 ${txt(x.shipsFrom)}`, txt(x.shipsIn), x.isNcnr ? '취소 · 반품 불가' : '', x.tariffFlag ? '관세 대상' : '', txt(x.dateCode) && `DC ${txt(x.dateCode)}`].filter(Boolean).join(' · ') })
+    }
+  }
+  return out
+}
+
 // ── McMaster ── 승인받은 계정 + 클라이언트 인증서. 품번을 먼저 등록(구독)해야 단가를 준다 · 재고 · 납기 없음
 //   등록은 조회할 때 처음 한 번 (업체 쪽 등록 수 · 하루 등록 한도 있음, 숫자는 비공개)
 let mc: { c: unknown, t: string, until: number } | null = null
@@ -201,6 +235,7 @@ const VENDORS: Record<string, { need: string[], gap: number, run: (mpn: string) 
   mouser: { need: ['MOUSER_API_KEY'], gap: 2100, run: mouser },
   element14: { need: ['ELEMENT14_API_KEY'], gap: 600, run: element14 },
   olc: { need: ['OLC_API_NAME', 'OLC_API_KEY'], gap: 650, run: olc },
+  arrow: { need: ['ARROW_LOGIN', 'ARROW_API_KEY'], gap: 250, run: arrow },
   mcmaster: { need: ['MCMASTER_USER', 'MCMASTER_PASSWORD', 'MCMASTER_CERT', 'MCMASTER_KEY'], gap: 400, run: mcmaster },
 }
 const ready = (v: string) => VENDORS[v].need.every((k) => env(k))
