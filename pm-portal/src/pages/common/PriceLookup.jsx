@@ -181,7 +181,7 @@ export default function PriceLookup() {
             <tbody>
               {elec.map((r) => {
                 const c = calc[r.key] || { cells: {} }
-                const notEa = !!r.unit && !/^(ea|pcs?|개)$/i.test(r.unit)
+                const notEa = !!r.unit && !/^(ea|each|pcs?|개)$/i.test(r.unit)
                 const pct = c.low && r.price ? Math.round((c.low.krw / r.price - 1) * 100) : null
                 return (
                   <tr key={r.key} data-price-row={r.code || r.mpn} onClick={() => setSel(r.key)} className={`cursor-pointer hover:bg-slate-50 ${sel === r.key ? 'bg-indigo-50/60' : ''}`}>
@@ -207,7 +207,7 @@ export default function PriceLookup() {
               <th className="px-2 py-2 text-right font-bold">McMaster 시세</th><th className="px-2 py-2 text-right font-bold">달러 · 단위</th><th className="px-2 py-2 text-left font-bold">품명</th><th className="px-2 py-2 text-center font-bold">매입가 대비</th></tr></thead>
             <tbody>{mcs.map((r) => {
               const x = res[r.key]?.mcmaster, o = calc[r.key]?.cells.mcmaster?.best
-              const pct = o?.krw != null && r.price && !o.unsure && !o.over && (!r.unit || /^(ea|pcs?|개)$/i.test(r.unit)) ? Math.round((o.krw / r.price - 1) * 100) : null
+              const pct = o?.krw != null && r.price && !o.unsure && !o.over && (!r.unit || /^(ea|each|pcs?|개)$/i.test(r.unit)) ? Math.round((o.krw / r.price - 1) * 100) : null
               return (
                 <tr key={r.key} data-price-row={r.code || r.mpn} onClick={() => setSel(r.key)} className={`cursor-pointer hover:bg-slate-50 ${sel === r.key ? 'bg-indigo-50/60' : ''}`}>
                   <td className="px-2 py-1.5 overflow-hidden"><div className="font-mono font-semibold text-slate-700 truncate">{r.code || r.mpn}</div><div className="text-[11px] text-slate-400 truncate">{r.code ? r.mpn || <span className="text-amber-600">McMaster 품번 없음</span> : r.note}</div></td>
