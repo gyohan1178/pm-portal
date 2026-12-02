@@ -2022,6 +2022,8 @@ export default function MaterialRequest() {
                       const to = e.target.value; if (!to) return
                       const open = checked.filter(r => !['완료', '반려'].includes(r.status))
                       const nm = handlers.find(h => h.id === to)?.name || ''
+                      // 고른 줄이 모두 누군가 맡고 있으면 = 넘기기 → 묻지 않고 바로 · 되돌리기 (카드의 「선택 N줄 넘기기」와 같음 · v4.272.1)
+                      if (open.length && open.every(r => String(r.handler || '').trim())) { handOver(open, to); return }
                       const has = open.filter(r => r.handler && r.handler !== nm)
                       // 처리자가 이미 있는 줄이 섞여 있으면 바꿀지 묻는다 — 아니오면 빈 줄만
                       const all = has.length ? await ask({ title: `이미 처리자가 있는 ${n(has.length)}줄도 ${nm} (으)로 바꿀까요?`, desc: `지금 처리자: ${[...new Set(has.map(r => r.handler))].join(' · ')} — 창 바깥을 누르거나 Esc 면 아무것도 안 바꿉니다`, okText: `모두 ${nm}`, cancelText: '빈 줄만 배정' }) : false
@@ -2029,9 +2031,9 @@ export default function MaterialRequest() {
                       if (all) assignHandler(open.map(r => r.id), to, true)
                       else assignHandler(open.filter(r => !r.handler).map(r => r.id), to)
                     }}
-                    title="고른 요청을 그 사람에게 배정합니다 — 이미 처리자가 있는 줄은 바꿀지 물어봅니다"
+                    title="고른 줄을 그 사람에게 — 모두 누군가 맡고 있던 줄이면 바로 넘기고(되돌리기 있음), 빈 줄이 섞이면 어떻게 할지 물어봅니다"
                     className="px-2 py-1.5 text-xs font-bold rounded-lg border border-sky-300 text-sky-700 bg-sky-50">
-                    <option value="">👤 처리자 배정…</option>
+                    <option value="">👤 배정 · 넘기기…</option>
                     {handlers.map(h => <option key={h.id} value={h.id}>{h.name}{h.id === me?.id ? ' (나)' : ''}</option>)}
                   </select>
                 )}
