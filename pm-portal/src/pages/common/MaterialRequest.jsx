@@ -21,6 +21,7 @@ import { requestLabelRows, sendZplToPrinter } from '../../lib/requestLabel'
 import { downloadRequestExcel } from '../../lib/requestExcel'
 import { SkelBar } from '../../components/ux/Skeleton'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
+import { fetchOpenPo, poJudge, shortRows, readyGuess } from '../../lib/requestPo'
 import { useUndoSnack } from '../../components/ux/UndoSnack'
 import InfoTip from '../../components/ux/InfoTip'
 import Spin from '../../components/ux/Spin'
@@ -38,7 +39,23 @@ const IT_COLS = [
   ['std_code', '품번'], ['item_name', '품명'], ['maker', '제조사 · 품번'], ['qty', '요청', 'r'], ['stock', '재고', 'r'],
   ['req', '요청번호'], ['requester', '요청자'], ['req_date', '요청일'], ['status', '상태'], ['handler', '처리자'], ['chk', '확인'],
 ]
-export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, grouped, dupOnly }) {
+// 발주 · 판단 칸 (v4.274.0) — 처리 권한(구매팀)에게만, po(걸린 발주) · judge(품목별 판단)가 있을 때
+const PJ = {
+  none: ['발주 없음', 'border-rose-200 bg-rose-50 text-rose-700'],
+  stock: ['재고로 충분', 'border-emerald-200 bg-emerald-50 text-emerald-700'],
+  ok: ['발주로 충분', 'border-emerald-200 bg-emerald-50 text-emerald-700'],
+  late: ['입고 확인 필요', 'border-amber-300 bg-amber-50 text-amber-700'],
+  short: ['', 'border-orange-300 bg-orange-50 text-orange-700'],
+}
+const PJ_ORD = { none: 0, short: 1, late: 2, ok: 3, stock: 4 }
+export function PoJudgeTag({ j }) {
+  if (!j) return null
+  const [t, cls] = PJ[j.kind]
+  return <span data-po-judge={j.kind} title={`요청 남은 ${j.need}(진행 중 전체) − 재고 ${j.stock} − 발주 잔량 ${j.rem}${j.cart ? ` − 담기함 ${j.cart}` : ''}${j.short ? ` = ${j.short} 부족` : ''} · 잔량은 다른 요청 · 생산에도 쓰일 수 있어 참고값`}
+    className={`px-1.5 py-0.5 rounded border text-[10.5px] font-bold whitespace-nowrap ${cls}`}>{j.short > 0 ? `${j.short.toLocaleString('ko-KR')} 부족` : t}</span>
+}
+export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, grouped, dupOnly, po, judge }) {
+  const [poOpen, setPoOpen] = useState({})
   const [sk, setSk] = useState('std_code')
   const [sd, setSd] = useState(1)
   const [open, setOpen] = useState({})
@@ -60,13 +77,16 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
   const units = grouped ? shownGroups : shownGroups.flatMap((g) => g.items.map((r) => ({ key: r.id, items: [r], f: r, reqs: [r.req_no], qty: Number(r.qty) || 0, left: left(r),
     requesters: [r.requester].filter(Boolean), handlers: [r.handler].filter(Boolean), statuses: [r.status], d0: String(r.req_date || ''), d1: String(r.req_date || ''), stock: g.stock, dupN: g.reqs.length })))
   const val = (u) => ({ std_code: u.f.std_code || '', item_name: u.f.item_name || '', maker: u.f.maker || '', qty: u.qty, stock: u.stock ?? -1,
-    req: grouped ? u.reqs.length : u.f.req_no, requester: u.requesters.join(','), req_date: u.d0, status: u.statuses.join(','), handler: u.handlers.join(','), chk: 0 }[sk])
+    req: grouped ? u.reqs.length : u.f.req_no, requester: u.requesters.join(','), req_date: u.d0, status: u.statuses.join(','), handler: u.handlers.join(','), chk: 0,
+    po: (u.f.item_id && po?.[u.f.item_id]?.eta) || '9999', pj: PJ_ORD[judge?.get(u.f.item_id)?.kind] ?? 9 }[sk])
   const sorted = [...units].sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true })) * sd || String(a.f.std_code || '').localeCompare(String(b.f.std_code || '')) })
   const ids = (u) => u.items.map((r) => r.id)
   const on = (u) => ids(u).every((id) => sel[id])
   const flip = (u) => { const v = !on(u); setSel((s2) => { const x = { ...s2 }; ids(u).forEach((id) => { x[id] = v }); return x }) }
   const allOn = sorted.length > 0 && sorted.every(on)
-  const cols = IT_COLS.filter(([k]) => k !== 'stock' || canEdit)
+  const showPo = canEdit && !!po && !!judge
+  const cols = IT_COLS.flatMap((c) => c[0] === 'stock' ? (canEdit ? [c, ...(showPo ? [['po', '발주 (잔량 · 입고 예정)'], ['pj', '판단']] : [])] : []) : [c])
+  const td0 = todayISO()
   const n0 = (v) => (Number(v) || 0).toLocaleString('ko-KR')
   const md = (d) => String(d || '').slice(5)
   const stCell = (s) => <span className={`px-1.5 py-0.5 rounded border text-[10.5px] font-bold whitespace-nowrap ${(ST[s] || ST['요청']).cls}`}>{s}</span>
@@ -105,6 +125,15 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
                 <td className="px-2 py-1.5 text-slate-500 whitespace-nowrap max-w-[200px] truncate">{f.maker || ''}{f.maker_code ? <span className="font-mono"> · {f.maker_code}</span> : ''}</td>
                 <td className="px-2 py-1.5 text-right font-bold whitespace-nowrap tabular-nums">{n0(u.qty)}<span className="font-normal text-slate-400 ml-0.5">{f.unit}</span>{u.left !== u.qty && <span className="block text-[10px] text-amber-600">남은 {n0(u.left)}</span>}</td>
                 {canEdit && <td className={`px-2 py-1.5 text-right tabular-nums whitespace-nowrap ${short ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>{u.stock == null ? '—' : n0(u.stock)}</td>}
+                {showPo && (() => {
+                  const o = f.item_id && po[f.item_id]
+                  return <>
+                    <td className="px-2 py-1.5 whitespace-nowrap" data-mr-po={f.std_code || ''}>{!f.item_id ? '' : !o ? <span className="text-slate-300">—</span> : (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setPoOpen((x) => ({ ...x, [u.key]: !x[u.key] })) }} title="걸려 있는 발주 보기"
+                        className="text-left hover:underline"><b>{o.list.length}건 · 잔량 {n0(o.rem)}</b> · 입고 {o.eta ? <b className={o.late ? 'text-amber-700' : ''}>{md(o.eta).replace('-', '/')}{o.late ? ` (${Math.round((new Date(td0) - new Date(o.eta)) / 86400000)}일 지남)` : ''}</b> : <span className="text-slate-400">납기 없음</span>} {poOpen[u.key] ? '▴' : '▸'}</button>)}</td>
+                    <td className="px-2 py-1.5">{f.item_id && <PoJudgeTag j={judge.get(f.item_id)} />}</td>
+                  </>
+                })()}
                 <td className="px-2 py-1.5 whitespace-nowrap">{grouped ? (u.reqs.length > 1 ? <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">⚠ {u.reqs.length}건</span> : <span className="font-mono text-slate-500">{u.reqs[0]}</span>)
                   : <><span className="font-mono text-slate-500">{f.req_no}</span>{dupN > 1 && <span className="ml-1 px-1 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">⚠ {dupN}건 중</span>}</>}</td>
                 <td className="px-2 py-1.5 whitespace-nowrap">{u.requesters.length > 1 ? `${u.requesters[0]} 외 ${u.requesters.length - 1}` : (u.requesters[0] || '')}</td>
@@ -114,6 +143,18 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
                 <td className="px-2 py-1.5 max-w-[240px]">{j && <MrCheckLine j={j} />}</td>
                 <td className="px-2 py-1.5 text-right">{!multi && issueBtn(f)}</td>
               </tr>,
+              showPo && poOpen[u.key] && po[f.item_id] && (
+                <tr key={`${u.key}-po`} className="bg-indigo-50/40" data-mr-po-list>
+                  <td />
+                  <td colSpan={cols.length + 1} className="px-2 py-1.5">
+                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-600">
+                      {po[f.item_id].list.map((p) => (
+                        <span key={p.id} className="whitespace-nowrap"><span className="font-mono">{p.po_number || '(번호 없음)'}</span> · {p.vendors?.name || '업체 미정'} · 잔량 <b>{n0(p.qty_remaining)}</b> · 납기 {p.promise_date || '-'}{p.vendor_date ? <> · <b className="text-amber-700">변경 납기 {p.vendor_date}</b></> : ''}</span>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ),
               multi && isOpen && u.items.map((r) => (
                 <tr key={r.id} onClick={() => setSel((s2) => ({ ...s2, [r.id]: !s2[r.id] }))} className={`border-t border-slate-100 text-slate-600 cursor-pointer ${sel[r.id] ? 'bg-indigo-50/70' : 'bg-slate-50/60 hover:bg-slate-100'}`} data-mr-it-sub>
                   <td className="px-2 py-1"><input type="checkbox" checked={!!sel[r.id]} readOnly className="w-3.5 h-3.5 accent-indigo-600 pointer-events-none" /></td>
@@ -122,6 +163,7 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
                   <td />
                   <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{n0(r.qty)}{left(r) !== (Number(r.qty) || 0) && <span className="ml-1 text-[10px] text-amber-600">불출 {n0(r.issued_qty)}</span>}</td>
                   {canEdit && <td />}
+                  {showPo && <><td /><td /></>}
                   <td />
                   <td className="px-2 py-1 whitespace-nowrap">{r.requester || ''}</td>
                   <td className="px-2 py-1 whitespace-nowrap tabular-nums">{md(r.req_date)}</td>
@@ -138,6 +180,15 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
     </div>
   )
 }
+
+// 발주로 거르기 칩 (v4.274.0)
+const PO_CHIPS = [
+  ['none', '🔴 발주 없음', 'border-rose-200 bg-rose-50 text-rose-700'],
+  ['has', '🔵 발주 있음', 'border-indigo-200 bg-indigo-50 text-indigo-700'],
+  ['short', '⚠ 발주 있는데 모자람', 'border-orange-200 bg-orange-50 text-orange-700'],
+  ['late', '⏰ 입고 예정 지남', 'border-amber-200 bg-amber-50 text-amber-700'],
+]
+const poMatch = (k, j) => !!j && (k === 'none' ? j.kind === 'none' : k === 'has' ? j.n > 0 : k === 'short' ? j.kind === 'short' : k === 'late' ? j.late : false)
 
 // 요청 타당성 한 줄 (v4.234.0) — 직전 요청 · BOM 1세트분 배수. 기준 넘으면 주황
 function MrCheckLine({ j }) {
@@ -242,6 +293,7 @@ export default function MaterialRequest() {
   const [chipBy, setChipBy] = useState('handler')
   const [custSel, setCustSel] = useState(null)
   const [liveQ, setLiveQ] = useState('')         // 진행 중 찾기 (v4.224.1)
+  const [poF, setPoF] = useState(null)   // 품목 표 발주 거르기 (v4.274.0)
   const [liveView, setLiveView] = useRemember('mr.view', 'card', (v) => v === 'card' || v === 'table')   // 요청별 카드 · 품목 표 (v4.235.0)
   const [itGroup, setItGroup] = useRemember('mr.itGroup', true, (v) => typeof v === 'boolean')
   const [itDup, setItDup] = useState(false)
@@ -327,6 +379,18 @@ export default function MaterialRequest() {
       return m
     },
   })
+  // 걸려 있는 구매 발주 (v4.274.0) — 처리 권한(구매팀)에게만 · 진행 중 목록에서
+  const { data: cartRows = [] } = useQuery({ queryKey: ['poCart'], queryFn: fetchCart, staleTime: 30 * 1000 })
+  const { data: mrPo } = useQuery({
+    queryKey: ['mrPo', listItemIds.join(',')], enabled: canEdit && filter === null && listItemIds.length > 0, staleTime: 60 * 1000,
+    queryFn: () => fetchOpenPo(listItemIds),
+  })
+  // 필요량은 거르지 않은 진행 중 목록으로 (내 요청만 · 고객사 · 부서로 거르면 다른 요청 몫이 빠져 적게 잡힌다)
+  const { data: openAll } = useQuery({
+    queryKey: ['mrOpenAll'], enabled: canEdit && filter === null && !!mrPo, staleTime: 60 * 1000,
+    queryFn: async () => { const { data, error } = await supabase.rpc('pm_request_list', { p_status: null, p_days: 90 }); if (error) throw error; return data || [] },
+  })
+  const poJ = useMemo(() => (mrPo && filter === null ? poJudge(openAll || list, mrPo, cartRows) : null), [openAll, list, mrPo, cartRows, filter])
   const { data: mrChkForm } = useQuery({ queryKey: ['mrCheck', 'form', formItemIds.join(',')], queryFn: () => fetchMrCheck(formItemIds), enabled: formItemIds.length > 0, staleTime: 5 * 60 * 1000 })
 
   // 휴대폰 — 지표 4칸은 한 줄로 접고, 처리 버튼 줄은 요청을 체크했을 때만 (v4.194.0). 없애지 않고 접기만 한다
@@ -344,6 +408,16 @@ export default function MaterialRequest() {
       return data || []
     },
   })
+  // 고르기 목록은 구매자재팀만 (v4.274.0) — 부서를 모르면(함수 없음) 예전처럼 모두. 지금 맡은 사람 이름은 그대로 보인다
+  const { data: deptOf = null } = useQuery({
+    queryKey: ['handlerDept'], enabled: canEdit, staleTime: 10 * 60 * 1000,
+    queryFn: async () => { const { data, error } = await supabase.rpc('pm_todo_people'); return error ? null : new Map((data || []).map(p => [p.id, String(p.dept || '').trim()])) },
+  })
+  const handlerOpts = useMemo(() => {
+    if (!deptOf) return handlers
+    const f = handlers.filter(h => deptOf.get(h.id) === '구매자재')
+    return f.length ? f : handlers
+  }, [handlers, deptOf])
   // force = 이미 처리자가 있는 줄도 바꾼다 (2026-10-06 재배정)
   async function assignHandler(ids, handlerId, force = false) {
     if (!ids.length || !handlerId) return
@@ -745,14 +819,29 @@ export default function MaterialRequest() {
   // 발주 담기 — 바로 만들지 않고 담기함에 넣는다.
   //   납기·구매처·단가를 채운 뒤 담기함에서 한꺼번에 등록한다 (PoCart.jsx).
   const [cartOpen, setCartOpen] = useState(false)
-  const { data: cartRows = [] } = useQuery({
-    queryKey: ['poCart'], queryFn: fetchCart, staleTime: 30 * 1000,
-  })
-  async function doOrder() {
+  async function doOrder(onlyNeed = false) {
     if (!checked.length) return
     const noCode = checked.filter(r => !r.item_id).length
+    let rows = checked
+    if (poJ) {   // 걸린 발주 · 재고를 빼고 모자란 만큼만 (v4.274.0)
+      const need = shortRows(checked, poJ)
+      const has = checked.filter(r => r.item_id && ['ok', 'late', 'short'].includes(poJ.get(r.item_id)?.kind))
+      if (onlyNeed) rows = need
+      else if (has.length) {
+        const r = await ask({
+          title: `고른 ${n(checked.length)}줄 중 ${n(has.length)}줄은 이미 발주가 있습니다`,
+          desc: '모자란 만큼만 담으면 재고 · 걸린 발주 잔량 · 이미 담기함에 있는 수량을 뺀 수량만 담깁니다. Esc 를 누르면 아무것도 안 담습니다.',
+          items: has.slice(0, 6).map(x => { const j = poJ.get(x.item_id); return `${x.std_code || x.item_name} — 잔량 ${n(j.rem)}${j.eta ? ` · 입고 ${j.eta.slice(5).replace('-', '/')}${j.late ? ' (지남)' : ''}` : ''}${j.short ? ` · ${n(j.short)} 부족` : ''}` }),
+          more: Math.max(0, has.length - 6),
+          okText: `모자란 만큼만 담기 (${n(need.length)}줄)`, cancelText: '그래도 다 담기',
+        })
+        if (r === null) return
+        if (r) rows = need
+      }
+      if (!rows.length) { toastError('고른 줄은 재고나 걸린 발주로 충분합니다 — 담을 것이 없습니다'); return }
+    }
     try {
-      const { added, skipped } = await addToCart(checked)
+      const { added, skipped } = await addToCart(rows)
       qc.invalidateQueries({ queryKey: ['poCart'] })
       setSel({})
       toastSuccess(`${added}건 담았습니다${skipped ? ` · 기준코드 없는 ${skipped}건 제외` : ''} — 🛒 담기함에서 납기·구매처를 채우세요`)
@@ -769,10 +858,12 @@ export default function MaterialRequest() {
     if (!checked.length) return
     const movable = checked.filter(r => r.status !== '완료' && r.status !== '반려')
     if (!movable.length) { toastError('이미 처리된 건에는 넣을 수 없습니다'); return }
+    const g = poJ && !movable[0].ready_date ? readyGuess(movable, poJ) : { date: '', why: '' }   // 재고 · 걸린 발주로 짐작 (v4.274.0)
     setReadyForm({
       ids: movable.map(r => r.id),
       rows: movable,
-      date: movable[0].ready_date || '',
+      date: movable[0].ready_date || g.date,
+      hint: g.date ? g.why : '',
       memo: '',
       blocked: checked.length - movable.length,
     })
@@ -2034,7 +2125,7 @@ export default function MaterialRequest() {
                     title="고른 줄을 그 사람에게 — 모두 누군가 맡고 있던 줄이면 바로 넘기고(되돌리기 있음), 빈 줄이 섞이면 어떻게 할지 물어봅니다"
                     className="px-2 py-1.5 text-xs font-bold rounded-lg border border-sky-300 text-sky-700 bg-sky-50">
                     <option value="">👤 배정 · 넘기기…</option>
-                    {handlers.map(h => <option key={h.id} value={h.id}>{h.name}{h.id === me?.id ? ' (나)' : ''}</option>)}
+                    {handlerOpts.map(h => <option key={h.id} value={h.id}>{h.name}{h.id === me?.id ? ' (나)' : ''}</option>)}
                   </select>
                 )}
                 <button onClick={openReassign}
@@ -2050,7 +2141,11 @@ export default function MaterialRequest() {
                 <button onClick={() => doIssue(true)}
                   title="장부에 재고가 없어도 진행합니다 — 실물은 있는데 입고 처리가 안 된 경우"
                   className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-rose-300 text-rose-700 bg-rose-50">강제 불출</button>
-                <button onClick={doOrder}
+                {poJ && (() => { const k = shortRows(checked, poJ).length; return (
+                  <button onClick={() => doOrder(true)} disabled={!k} data-order-need
+                    title="재고와 이미 걸린 발주 잔량을 빼고 모자란 수량만 담기함에 넣습니다"
+                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-indigo-600 text-white bg-indigo-600 disabled:opacity-40">🛒 발주 필요분만 담기{k ? ` (${n(k)})` : ''}</button>) })()}
+                <button onClick={() => doOrder(false)}
                   title="바로 발주하지 않고 담기함에 넣습니다. 납기·구매처·단가를 채운 뒤 한꺼번에 등록합니다"
                   className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-indigo-300 text-indigo-700 bg-indigo-50">🛒 발주 담기</button>
                 {(
@@ -2149,6 +2244,14 @@ export default function MaterialRequest() {
                   const dupN = [...m.values()].filter(v => v.size > 1).length
                   return <button type="button" onClick={() => { setItDup(v => !v); setSel({}) }} data-req-it-dup disabled={!dupN && !itDup}
                     className={`px-2.5 h-[30px] rounded-full border text-[11px] font-bold whitespace-nowrap disabled:opacity-40 ${itDup ? 'border-amber-500 bg-amber-500 text-white' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>⚠ 중복 요청 품번 {n(dupN)}{itDup ? ' ✕' : ''}</button>
+                })()}
+                {poJ && (() => {   // 발주로 거르기 (v4.274.0) — 품번 수
+                  const ids = [...new Set(reqView.shown.flatMap(g => g.items).filter(r => r.item_id && !['완료', '반려'].includes(r.status)).map(r => r.item_id))]
+                  return PO_CHIPS.map(([k, l, cls]) => {
+                    const c = ids.filter(id => poMatch(k, poJ.get(id))).length
+                    return <button key={k} type="button" data-po-chip={k} disabled={!c && poF !== k} onClick={() => { setPoF(v => v === k ? null : k); setSel({}) }}
+                      className={`px-2.5 h-[30px] rounded-full border text-[11px] font-bold whitespace-nowrap disabled:opacity-40 ${poF === k ? 'border-slate-800 bg-slate-800 text-white' : cls}`}>{l} {n(c)}{poF === k ? ' ✕' : ''}</button>
+                  })
                 })()}
               </>}
               <span className="ml-auto relative">
@@ -2319,7 +2422,7 @@ export default function MaterialRequest() {
                                 ) : canEdit && handlers.length > 0 && g.live ? (
                                   <span className="inline-flex items-center gap-1">
                                     <span className="font-semibold text-slate-500">처리</span>
-                                    <select data-reassign value={handlers.find(hh => hh.name === hd)?.id || ''} onClick={e => e.stopPropagation()}
+                                    <select data-reassign value={handlerOpts.find(hh => hh.name === hd)?.id || ''} onClick={e => e.stopPropagation()}
                                       onChange={async e => {
                                         const to = e.target.value
                                         const nm = handlers.find(hh => hh.id === to)?.name
@@ -2330,8 +2433,8 @@ export default function MaterialRequest() {
                                       }}
                                       title="눌러서 처리자를 바꿉니다"
                                       className="px-1 py-0.5 rounded border border-slate-200 bg-white font-semibold text-slate-600 text-[11px] cursor-pointer hover:border-indigo-300">
-                                      {!handlers.some(hh => hh.name === hd) && <option value="">{hd}</option>}
-                                      {handlers.map(hh => <option key={hh.id} value={hh.id}>{hh.name}{hh.id === me?.id ? ' (나)' : ''}</option>)}
+                                      {!handlerOpts.some(hh => hh.name === hd) && <option value="">{hd}</option>}
+                                      {handlerOpts.map(hh => <option key={hh.id} value={hh.id}>{hh.name}{hh.id === me?.id ? ' (나)' : ''}</option>)}
                                     </select>
                                   </span>
                                 ) : (
@@ -2357,7 +2460,7 @@ export default function MaterialRequest() {
                                     title="이 요청을 맡을 사람을 고릅니다"
                                     className="px-1 py-0.5 rounded border border-sky-300 bg-sky-50 font-bold text-sky-700 text-[11px] cursor-pointer">
                                     <option value="">처리자 미배정 — 배정…</option>
-                                    {handlers.map(hh => <option key={hh.id} value={hh.id}>{hh.name}{hh.id === me?.id ? ' (나)' : ''}</option>)}
+                                    {handlerOpts.map(hh => <option key={hh.id} value={hh.id}>{hh.name}{hh.id === me?.id ? ' (나)' : ''}</option>)}
                                   </select>
                                 ) : (
                                   <span data-unassigned className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 font-bold text-sky-700">처리자 미배정</span>
@@ -2391,7 +2494,7 @@ export default function MaterialRequest() {
                               title="이 요청에서 체크한 줄만 다른 담당자에게 넘깁니다"
                               className="px-2 py-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50">
                               <option value="">선택 {n(openSel.length)}줄 넘기기</option>
-                              {handlers.map(hh => <option key={hh.id} value={hh.id} className="bg-white text-slate-700">{hh.name}{hh.id === me?.id ? ' (나)' : ''}</option>)}
+                              {handlerOpts.map(hh => <option key={hh.id} value={hh.id} className="bg-white text-slate-700">{hh.name}{hh.id === me?.id ? ' (나)' : ''}</option>)}
                             </select>
                           )}
                           {/* 현장이 "언제 준비되나" 를 한눈에 보게 한다.
@@ -2551,8 +2654,8 @@ export default function MaterialRequest() {
                 ) : null
               }
               if (liveView === 'table') return (
-                <ItemTable rows={reqView.shown.flatMap(g => g.items).filter(r => !['완료', '반려'].includes(r.status))} sel={sel} setSel={setSel} canEdit={canEdit}
-                  mrChk={mrChk} stock={mrStock} onIssue={(r) => doIssue(false, r)} grouped={itGroup} dupOnly={itDup} />
+                <ItemTable rows={reqView.shown.flatMap(g => g.items).filter(r => !['완료', '반려'].includes(r.status) && (!poF || !poJ || poMatch(poF, poJ.get(r.item_id))))} sel={sel} setSel={setSel} canEdit={canEdit}
+                  mrChk={mrChk} stock={mrStock} onIssue={(r) => doIssue(false, r)} grouped={itGroup} dupOnly={itDup} po={mrPo} judge={poJ} />
               )
               const secs = reqView.sections.filter(sec => sec.groups.length > 0)
               // 펼쳐진 구간에 아무것도 없으면(급한 게 없는 날) 맨 위 구간은 펼쳐 둔다 — 빈 화면으로 보이지 않게
@@ -2781,8 +2884,9 @@ export default function MaterialRequest() {
             <div>
               <label className="block text-[11px] font-bold text-slate-500 mb-1">언제 준비됩니까 *</label>
               <input type="date" value={readyForm.date}
-                onChange={e => setReadyForm(v => ({ ...v, date: e.target.value }))}
+                onChange={e => setReadyForm(v => ({ ...v, date: e.target.value, hint: '' }))}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+              {readyForm.hint && <p data-ready-hint className="text-[11px] text-indigo-600 mt-1">💡 {readyForm.hint} — 미리 채웠습니다 (확인하고 바꿔도 됩니다)</p>}
               <div className="flex gap-1.5 mt-2 flex-wrap">
                 {[['오늘', 0], ['내일', 1], ['3일 뒤', 3], ['1주', 7], ['2주', 14], ['4주', 28]].map(([l, d]) => (
                   <button key={l}
