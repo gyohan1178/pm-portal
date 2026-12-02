@@ -126,8 +126,8 @@ const ttl = (r) => (isNote(r) ? r.title : catTitle(r))
 export function chipText(r, myDept) {
   const t = timeText(r)
   if (scopeOf(r) === 'all') return withOwner(r, `${r.room ? '대회의실 ' : ''}${t ? t.split('~')[0] + ' ' : ''}${r.room ? (r.dept || '') : ttl(r)}`.trim())
-  if (scopeOf(r) === 'req') return `${r.to_dept === myDept ? '받음' : '보냄'} · ${withOwner(r, ttl(r))}`
-  return `${r.repeat && !isNote(r) ? '↻ ' : ''}${withOwner(r, ttl(r))}`
+  if (scopeOf(r) === 'req') return `${r.to_dept === myDept ? '받음' : '보냄'} · ${t ? t.split('~')[0] + ' ' : ''}${withOwner(r, ttl(r))}`
+  return `${r.repeat && !isNote(r) ? '↻ ' : ''}${t ? t.split('~')[0] + ' ' : ''}${withOwner(r, ttl(r))}`
 }
 // 그 날 보일 줄 — 전사 공유 → 부서 특이사항 → 요청 → 할 일 순서
 const ORD = { all: 0, note: 1, req: 2, late: 3, rep: 4, todo: 4, done: 5 }

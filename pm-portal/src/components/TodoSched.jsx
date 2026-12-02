@@ -112,7 +112,7 @@ export function SchedCalendar({ rows, today, myDept, onOpen, onAdd, cycOn }) {
 
 // 추가 · 수정 창 맨 위 — 누가 보나 · 종류 · 받는 부서 · 대회의실 · 반복
 //   mine: 내 부서. clash: 같은 시간 대회의실 일정 (경고만 — 저장은 된다)
-export function SchedFields({ draft, setDraft, rows, myDept }) {
+export function SchedFields({ draft, setDraft, rows, myDept, remind }) {
   const s = draft.scope || 'dept', note = draft.kind === 'note'
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   const clash = roomClash(rows, draft)
@@ -166,17 +166,12 @@ export function SchedFields({ draft, setDraft, rows, myDept }) {
           </div>
         </div>
       )}
+      {note && <TimeRemind draft={draft} setDraft={setDraft} remind={remind} />}
       {note && s === 'all' && (
         <div className="rounded-lg border border-blue-200 bg-white p-2.5 space-y-2">
           <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
             <input type="checkbox" data-sched-room checked={!!draft.room} onChange={(e) => set({ room: e.target.checked })} className="w-4 h-4" />대회의실 사용
           </label>
-          {draft.room && (
-            <div className="grid grid-cols-2 gap-2">
-              <div><label className="block text-[11px] font-bold text-slate-500 mb-0.5">시작</label><input type="time" data-sched-from value={(draft.time_from || '').slice(0, 5)} onChange={(e) => set({ time_from: e.target.value })} className={inp} /></div>
-              <div><label className="block text-[11px] font-bold text-slate-500 mb-0.5">끝</label><input type="time" data-sched-to value={(draft.time_to || '').slice(0, 5)} onChange={(e) => set({ time_to: e.target.value })} className={inp} /></div>
-            </div>
-          )}
           {clash.length > 0 && (
             <p data-sched-clash className="rounded-md bg-red-50 px-2 py-1.5 text-[11.5px] font-bold text-red-700">
               같은 시간에 대회의실 일정이 있습니다 — {clash.slice(0, 2).map((r) => `${timeText(r) || '종일'} · ${r.dept || ''}`).join(', ')}. 그래도 저장할 수 있습니다.
@@ -191,6 +186,29 @@ export function SchedFields({ draft, setDraft, rows, myDept }) {
         </select>
         {draft.repeat && <p className="text-[11px] text-slate-500 mt-1">{note ? '적은 날짜부터 규칙에 맞는 날마다 보입니다.' : '끝내면 다음 회차가 자동으로 생깁니다. 쉬는 날이면 앞 평일로 당깁니다.'}</p>}
       </div>
+    </div>
+  )
+}
+
+// 시간 · 알림 (v4.272.0) — 일정 · 할 일 모두. 시간을 적으면 그 시각 「n분 전」에 휴대폰 알림
+//   remind: DB 에 알림 칸(remind_min)이 있을 때만 「알림」 고르기를 보인다
+export const REMINDS = [['', '10분 전 (기본)'], ['30', '30분 전'], ['60', '1시간 전'], ['0', '알림 없음']]
+export function TimeRemind({ draft, setDraft, remind }) {
+  const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
+  const inp = 'w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white'
+  const v = draft.remind_min == null ? '' : String(draft.remind_min)
+  return (
+    <div data-time-remind className={`grid gap-2 ${remind && draft.time_from ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      <div><label className="block text-xs font-bold text-slate-500 mb-1">시작 시간 <span className="font-normal">(선택)</span></label>
+        <input type="time" data-sched-from value={(draft.time_from || '').slice(0, 5)} onChange={(e) => set({ time_from: e.target.value })} className={inp} /></div>
+      <div><label className="block text-xs font-bold text-slate-500 mb-1">끝 시간</label>
+        <input type="time" data-sched-to value={(draft.time_to || '').slice(0, 5)} disabled={!draft.time_from} onChange={(e) => set({ time_to: e.target.value })} className={`${inp} disabled:bg-slate-50`} /></div>
+      {remind && draft.time_from && (
+        <div><label className="block text-xs font-bold text-slate-500 mb-1">🔔 알림</label>
+          <select data-remind value={REMINDS.some(([k]) => k === v) ? v : ''} onChange={(e) => set({ remind_min: e.target.value === '' ? null : Number(e.target.value) })} className={inp}>
+            {REMINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select></div>
+      )}
     </div>
   )
 }

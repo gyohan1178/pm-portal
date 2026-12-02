@@ -10,6 +10,8 @@ import { toastError } from '../../lib/toast'
 import Sidebar from './Sidebar'
 import SettingsModal from '../SettingsModal'
 import KakaoLinkPrompt from '../KakaoLinkPrompt'
+import PushPrompt from '../PushPrompt'
+import { pushLogout } from '../../lib/push'
 import PageHelp from '../PageHelp'
 import CommandPalette from '../CommandPalette'
 import NetBanner from '../NetBanner'
@@ -139,6 +141,7 @@ export default function Layout({ profile }) {
 
   // 이 기기만 로그아웃 — 기본값(모든 기기)이면 폰 · 다른 PC · 이카운트 중계 로그인까지 끊긴다 (v4.255.1)
   async function handleLogout() {
+    await Promise.race([pushLogout(profile?.id), new Promise(r => setTimeout(r, 1500))])   // 이 기기를 내 휴대폰 알림 목록에서 뺀다 (v4.272.0)
     const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) toastError('로그아웃하지 못했습니다 — 인터넷을 확인하고 다시 눌러 주세요')
   }
@@ -238,6 +241,7 @@ export default function Layout({ profile }) {
       </div>
       <CommandPalette />
       <KakaoLinkPrompt profile={profile} />
+      <PushPrompt profile={profile} />
     </div>
   )
 }

@@ -6,7 +6,7 @@ import { toastError, toastSuccess } from '../lib/toast'
 import { useMe, isPurchasing } from '../hooks/useProfile'
 import TodayAuto from '../components/TodayAuto'
 import { useNarrow } from '../hooks/useNarrow'
-import { todayISO, kst, kstYmd } from '../lib/utils'
+import { todayISO, kst, kstYmd, kstDT } from '../lib/utils'
 import { dday, isOwnedBy, canEditTodo, isNewForMe, groupOf, postponeDate } from '../lib/todoView'
 import { useCycleTodo, CycleTodoRow } from '../components/CycleTodo'
 import { SkelBar } from '../components/ux/Skeleton'
@@ -15,8 +15,9 @@ import { useUndoSnack } from '../components/ux/UndoSnack'
 import Spin from '../components/ux/Spin'
 import { useCoach } from '../components/ux/CoachMarks'
 import { useRemember } from '../hooks/useRemember'
-import { hasSched, isNote, scopeOf, nextRepeat, REPEAT_LABEL, catOptions } from '../lib/todoSched'
-import { ScopeBadge, SchedStrip, SchedCalendar, SchedFields, NotesList } from '../components/TodoSched'
+import { hasSched, isNote, scopeOf, nextRepeat, REPEAT_LABEL, catOptions, timeText } from '../lib/todoSched'
+import { pushPeople, noteAudience } from '../lib/push'
+import { ScopeBadge, SchedStrip, SchedCalendar, SchedFields, NotesList, TimeRemind } from '../components/TodoSched'
 
 const STATUS = ['대기', '진행중', '완료', '보류']
 const PRIORITY = ['높음', '보통', '낮음']
@@ -96,6 +97,10 @@ export default function Todo() {
   // 부서별 보기 · 일정 (v4.197.0) — 새 칸이 DB 에 있을 때만 켠다 (SQL 전에는 예전 그대로)
   const sched = hasSched(rows)
   const myDept = me?.dept || '기타'
+  // 휴대폰 알림 (v4.272.0) — 알림 칸(remind_min)이 DB 에 있을 때만 「n분 전」 고르기 · 누가 알림을 켰나
+  const remindCol = rows.some(r => r && 'remind_min' in r)
+  const { data: pushPpl = null } = useQuery({ queryKey: ['pushPeople'], queryFn: () => pushPeople().catch(() => null), staleTime: 60 * 1000 })
+  const [pushList, setPushList] = useState(false)
   const todoRows = useMemo(() => rows.filter(r => !isNote(r)), [rows])   // 일정 · 특이사항은 할 일 묶음에 섞지 않는다
   const [view, setView] = useRemember('todo.view', 'list', (v) => v === 'list' || v === 'cal')
   const [rejectFor, setRejectFor] = useState(null)   // 「처리 못 함」 사유를 적는 줄
@@ -133,12 +138,16 @@ export default function Todo() {
         if (sc === 'req' && !rec.to_dept) throw new Error('요청을 받을 부서를 골라 주세요')
         if (isN && !rec.due_date) throw new Error('일정 · 특이사항은 날짜를 적어 주세요')
         if (isN && rec.end_date && rec.end_date < rec.due_date) throw new Error('끝 날이 시작 날보다 앞입니다')
+        if (rec.time_from && !rec.due_date) throw new Error('시간을 적으려면 날짜(기한)도 적어 주세요')
+        if (rec.time_from && rec.time_to && String(rec.time_to).slice(0, 5) <= String(rec.time_from).slice(0, 5)) throw new Error('끝 시간이 시작 시간보다 앞입니다')
         const room = isN && sc === 'all' && !!rec.room
         Object.assign(payload, {
           scope: sc, to_dept: sc === 'req' ? rec.to_dept : null, kind: isN ? 'note' : 'todo',
           end_date: isN && rec.end_date && rec.end_date > rec.due_date ? rec.end_date : null,
-          room, time_from: room && rec.time_from ? rec.time_from : null, time_to: room && rec.time_to ? rec.time_to : null,
+          // 시간 — 대회의실 일정만이 아니라 일정 · 할 일 모두 (v4.272.0 · 휴대폰 「n분 전」 알림에 씀)
+          room, time_from: rec.time_from || null, time_to: rec.time_from && rec.time_to ? rec.time_to : null,
           repeat: rec.repeat || null,
+          ...(remindCol ? { remind_min: rec.time_from && rec.remind_min != null && rec.remind_min !== '' ? Number(rec.remind_min) : null } : {}),
         })
         if (isN) Object.assign(payload, { owner: null, owner_id: null, status: '대기', priority: '보통', agenda: false, tag: null })
       }
@@ -314,6 +323,7 @@ export default function Todo() {
           const { data, error } = await supabase.from('pm_todo').insert({
             title: r.title, detail: r.detail || null, status: '대기', priority: r.priority || '보통', owner: r.owner || null, owner_id: r.owner_id || null,
             due_date: to, agenda: !!r.agenda, tag: r.tag || null, scope: scopeOf(r), to_dept: r.to_dept || null, kind: 'todo', repeat: r.repeat,
+            time_from: r.time_from || null, time_to: r.time_to || null, ...(remindCol ? { remind_min: r.remind_min ?? null } : {}),
             ...(me?.id ? { created_by: me.id } : {}), ...('seen_at' in r && r.owner_id && r.owner_id === me?.id ? { seen_at: new Date().toISOString() } : {}),
           }).select('id').single()
           if (error) toastError('다음 회차를 만들지 못했습니다: ' + error.message)
@@ -372,7 +382,7 @@ export default function Todo() {
             <div className="flex items-center gap-2.5 mt-1 text-[11px] flex-wrap">
               {who !== 'me' && r.owner && <span className="text-slate-500">{r.owner}</span>}
               {r.due_date && (
-                <span className={ddayCls(done ? null : d)}>{r.due_date.slice(5)} {!done && ddayText(d)}</span>
+                <span className={ddayCls(done ? null : d)}>{r.due_date.slice(5)}{timeText(r) ? ` ${timeText(r)}` : ''} {!done && ddayText(d)}</span>
               )}
               {done && r.done_at && <span className="text-emerald-600">{kst(r.done_at).slice(5, 10)} 완료</span>}
               {r.reject_reason && r.status === '보류' && <span data-todo-reject-why className="text-amber-700 font-semibold">처리 못 함 — {r.reject_reason}</span>}
@@ -469,12 +479,19 @@ export default function Todo() {
             ))}
           </span>
         )}
+        {Array.isArray(pushPpl) && pushPpl.length > 0 && (
+          <button type="button" data-push-ppl onClick={() => setPushList(true)} title="휴대폰 알림을 켠 사람"
+            className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50">
+            🔔 알림 켠 사람 {pushPpl.filter(p => p.devices > 0).length} / {pushPpl.length}
+          </button>
+        )}
         <button onClick={() => newDraft()} data-todo-add
           className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white">
           + 추가
         </button>
       </PageHead>
       {snack.el}{confirmEl}{coach.el}
+      {pushList && <PushPeopleModal ppl={pushPpl || []} onClose={() => setPushList(false)} />}
 
       {/* 오늘 챙길 일 — 자동 모음 (v4.191.0) · 구매자재만 */}
       {cycLead.length > 0 && (
@@ -604,7 +621,7 @@ export default function Todo() {
                   {r.owner && <span className="text-slate-500">담당 <b className="text-slate-700">{r.owner}</b></span>}
                   {r.due_date && (
                     <span className={ddayCls(done ? null : d)}>
-                      기한 {r.due_date} {!done && ddayText(d)}
+                      기한 {r.due_date}{timeText(r) ? ` ${timeText(r)}` : ''} {!done && ddayText(d)}
                     </span>
                   )}
                   {r.priority !== '보통' && (
@@ -708,7 +725,7 @@ export default function Todo() {
               <h3 className="text-base font-bold text-slate-800">{draft.id ? '할 일 수정' : '할 일 추가'}</h3>
             </div>
             <div className="p-4 space-y-3">
-              {sched && <SchedFields draft={draft} setDraft={setDraft} rows={rows} myDept={myDept} />}
+              {sched && <SchedFields draft={draft} setDraft={setDraft} rows={rows} myDept={myDept} remind={remindCol} />}
               <div data-todo-cat className={sched && draft.kind === 'note' ? 'hidden' : ''}>
                 <label className="block text-xs font-bold text-slate-500 mb-1">대분류 <span className="font-normal text-slate-400">— 고르거나 직접 적기 · 달력 · 카톡에 [외근] 처럼 붙음</span></label>
                 <div className="flex flex-wrap gap-1 mb-1.5">
@@ -792,6 +809,8 @@ export default function Todo() {
                   </select>
                 </div>
               </div>
+              {sched && draft.kind !== 'note' && <TimeRemind draft={draft} setDraft={setDraft} remind={remindCol} />}
+              <PushWho draft={draft} ppl={pushPpl} myDept={myDept} me={me} people={people} />
               <div className="flex gap-2 pt-1">
                 <button onClick={() => saveMut.mutate(draft)} disabled={saveMut.isPending}
                   className="flex-1 py-2.5 text-sm font-bold rounded-lg bg-indigo-600 text-white disabled:opacity-40">
@@ -806,6 +825,61 @@ export default function Todo() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// 휴대폰 알림 — 이 일정 · 할 일 알림이 누구에게 가나 (v4.272.0). 알림 SQL 전(ppl=null)이면 안 보인다
+function PushWho({ draft, ppl, myDept, me, people }) {
+  if (!Array.isArray(ppl)) return null
+  const on = (p) => p.devices > 0
+  if (draft.kind === 'note') {
+    const aud = noteAudience(ppl, draft.scope || 'dept', draft.id ? draft.dept : myDept).filter(p => p.id !== me?.id)
+    if (!aud.length) return null
+    const off = aud.filter(p => !on(p))
+    return (
+      <p data-push-who className="text-[11.5px] text-slate-500 break-keep">
+        🔔 알림 받는 사람 <b className="text-slate-700">{aud.length - off.length}명</b>
+        {off.length > 0 && <> · <span className="text-amber-700">안 켠 사람 {off.length}명 ({off.slice(0, 6).map(p => p.name).join(', ')}{off.length > 6 ? ' …' : ''})</span> — 따로 챙겨 주세요</>}
+      </p>
+    )
+  }
+  const oid = draft.owner_id_pick || people.find(p => p.name === (draft.owner || '').trim())?.id
+  if (!oid || oid === me?.id) return null
+  const p = ppl.find(x => x.id === oid)
+  if (!p) return null
+  return (
+    <p data-push-who className="text-[11.5px] text-slate-500">
+      🔔 {p.name}: {on(p) ? <b className="text-emerald-700">휴대폰 알림 켬</b> : <span className="text-amber-700">휴대폰 알림 안 켬 — 따로 알려 주세요</span>}
+    </p>
+  )
+}
+
+function PushPeopleModal({ ppl, onClose }) {
+  const n = ppl.filter(p => p.devices > 0).length
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose} data-push-ppl-modal>
+      <div className="bg-white w-full max-w-lg rounded-2xl max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center">
+          <h3 className="text-base font-bold text-slate-800">🔔 휴대폰 알림 켠 사람 {n} / {ppl.length}</h3>
+          <button onClick={onClose} className="ml-auto text-slate-400 text-lg leading-none px-1">✕</button>
+        </div>
+        <p className="px-4 pt-3 text-xs text-slate-500 break-keep">안 켠 사람은 폰으로 포털을 열면 켜기 창이 뜹니다 (아이폰은 홈 화면에 추가한 뒤). 설정(⚙)에서도 켤 수 있습니다.</p>
+        <table className="w-full text-sm mt-2">
+          <thead><tr className="text-xs text-slate-500 text-left"><th className="px-4 py-1.5">이름</th><th className="px-2">부서</th><th className="px-2">알림</th><th className="px-2">기기</th><th className="px-4">마지막 받음</th></tr></thead>
+          <tbody>
+            {[...ppl].sort((a, b) => (b.devices > 0) - (a.devices > 0) || String(a.dept || '').localeCompare(String(b.dept || ''))).map(p => (
+              <tr key={p.id} className="border-t border-slate-100">
+                <td className="px-4 py-1.5 whitespace-nowrap">{p.name}</td>
+                <td className="px-2 text-slate-500 whitespace-nowrap">{p.dept || '-'}</td>
+                <td className={`px-2 font-bold whitespace-nowrap ${p.devices > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>{p.devices > 0 ? '● 켬' : '○ 안 켬'}</td>
+                <td className="px-2 text-slate-500 text-xs whitespace-nowrap">{p.platforms || '—'}</td>
+                <td className="px-4 text-slate-500 text-xs whitespace-nowrap">{p.last_ok_at ? kstDT(p.last_ok_at) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
