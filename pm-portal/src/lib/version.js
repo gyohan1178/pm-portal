@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.271.0'
+export const APP_VERSION = 'v4.271.1'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.271.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.271.1',
+    date: '2026-12-02',
+    changes: [
+      '💰 매출견적 세부견적 — 매입가 · L/T · MOQ 칸이 좁아 숫자가 잘려 보이던 것 (MOQ 50 → 「5」) · 긴 제조사품번은 「…」로 줄임',
+    ],
+  },
   {
     version: 'v4.271.0',
     date: '2026-12-01',

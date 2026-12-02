@@ -1732,8 +1732,8 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                                     : pt.isParentNode && pt.supply === 'make' ? <span className="px-1.5 py-[1px] rounded-full border border-cyan-200 bg-cyan-50 text-cyan-700 text-[10px] font-bold">🔧 자작</span>
                                     : pt.isParentNode ? <span className="text-[10px] text-slate-400">미정</span> : <span className="text-slate-300">-</span>}
                                 </td>
-                                <td className="px-2 py-1 text-slate-500 truncate" title={pt.manufacturer}>{pt.manufacturer || '-'}</td>
-                                <td className="px-2 py-1 font-mono text-slate-500 truncate" title={pt.manufacturer_code}>{pt.manufacturer_code || '-'}</td>
+                                <td className="px-2 py-1 text-slate-500 truncate max-w-[140px]" title={pt.manufacturer}>{pt.manufacturer || '-'}</td>
+                                <td className="px-2 py-1 font-mono text-slate-500 truncate max-w-[200px]" title={pt.manufacturer_code}>{pt.manufacturer_code || '-'}</td>
                                 <td className="px-2 py-1 text-right">
                                   <input type="number" value={pt.buyKrw ?? ''}
                                     onChange={(e) => patchPart(l.key, pt.uid, {
@@ -1743,7 +1743,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                                     placeholder={pt.supplySkip ? '단가 불필요' : pt.status === 'skip' ? '단가 제외' : pt.isParentNode && pt.excluded ? '중간 어셈블리' : '미등록'}
                                     title={pt.status === 'skip' ? `단가 제외 — ${pt.skip}. 값을 넣으면 원가에 들어갑니다` : undefined}
                                     data-skip={pt.status === 'skip' ? pt.skip : undefined}
-                                    className={`qi w-full text-right ${pt.status === 'skip' ? 'placeholder:text-slate-400' : ''}`} />
+                                    className={`qi w-full min-w-[84px] text-right ${pt.status === 'skip' ? 'placeholder:text-slate-400' : ''}`} />
                                   {pt.status === 'skip' && <div className="text-[9.5px] text-slate-400 whitespace-nowrap">{pt.skip}</div>}
                                 </td>
                                 <td className="px-2 py-1 text-right text-slate-500">{pt.qty}</td>
@@ -1753,14 +1753,14 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                                     onChange={(e) => patchPart(l.key, pt.uid, {
                                       lt: e.target.value === '' ? null : Number(e.target.value) })}
                                     {...masterBlur(pt.std_code, 'lt_weeks')}
-                                    className="qi w-full text-right" />
+                                    className="qi w-full min-w-[48px] text-right" />
                                 </td>
                                 <td className="px-2 py-1 text-right">
                                   <input type="number" value={pt.moq ?? ''} placeholder="-"
                                     onChange={(e) => patchPart(l.key, pt.uid, {
                                       moq: e.target.value === '' ? null : Number(e.target.value) })}
                                     {...masterBlur(pt.std_code, 'moq')}
-                                    className={`qi w-full text-right ${
+                                    className={`qi w-full min-w-[68px] text-right ${
                                       pt.moq != null && num(pt.qty) * num(l.qty) < num(pt.moq)
                                         ? 'text-amber-600 font-bold' : ''}`} />
                                 </td>
