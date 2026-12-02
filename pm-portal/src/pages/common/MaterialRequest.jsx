@@ -2356,12 +2356,13 @@ export default function MaterialRequest() {
                         g.items.forEach(x => { next[x.id] = !allOn })
                         return next
                       })}
-                      className="px-3.5 py-2.5 cursor-pointer">
-                      <div className="flex items-start gap-3">
+                      className={`${narrow ? 'px-3.5 py-2.5' : 'px-3 py-1.5'} cursor-pointer`}>
+                      <div className={`flex ${narrow ? 'items-start' : 'items-center'} gap-3`}>
                         <input type="checkbox" checked={allOn} readOnly
-                          className="w-4 h-4 accent-indigo-600 mt-0.5 pointer-events-none flex-shrink-0" />
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                          className={`w-4 h-4 accent-indigo-600 ${narrow ? 'mt-0.5' : ''} pointer-events-none flex-shrink-0`} />
+                        {/* PC 는 한 줄 — 제목 · 필요일은 왼쪽, 요청 정보 · 처리자는 오른쪽 빈 곳 (v4.275.0) */}
+                        <div className={`flex-1 min-w-0 ${narrow ? 'space-y-1' : 'flex items-center flex-wrap gap-x-3 gap-y-1'}`} data-req-head>
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                             <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${st.cls}`}>{h.status}</span>
                             {h.urgency === '긴급' && (
                               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500 text-white">긴급</span>
@@ -2383,13 +2384,13 @@ export default function MaterialRequest() {
                               </span>
                             )}
                             {d !== null && (
-                              <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${d < 0 ? 'bg-rose-50 text-rose-600' : d <= 3 ? 'bg-amber-50 text-amber-700' : 'text-slate-400'}`}>
-                                필요일 {h.need_date} · {d < 0 ? `${n(-d)}일 지남` : d === 0 ? '오늘' : `${n(d)}일 남음`}
+                              <span title={`필요일 ${h.need_date}`} className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${d < 0 ? 'bg-rose-50 text-rose-600' : d <= 3 ? 'bg-amber-50 text-amber-700' : 'text-slate-400'}`}>
+                                {narrow ? `필요일 ${h.need_date}` : `필요 ${String(h.need_date).slice(5)}`} · {d < 0 ? `${n(-d)}일 지남` : d === 0 ? '오늘' : `${n(d)}일 남음`}
                               </span>
                             )}
                           </div>
 
-                          <div className="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
+                          <div className={`text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap ${narrow ? '' : 'ml-auto justify-end'}`}>
                             <span className="font-mono">{h.req_no}</span>
                             {(g.items.length > 1 || g.total) && (
                               <span data-req-cnt title={g.total ? '나머지 줄은 다른 담당자에게 있습니다 — 「전체」에서 모두 보입니다' : undefined} className="px-1.5 py-0.5 rounded bg-indigo-100 text-[10px] font-bold text-indigo-700">
@@ -2402,7 +2403,7 @@ export default function MaterialRequest() {
                             {h.customer_code && (
                               <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-500">{h.customer_code}</span>
                             )}
-                            {h.check_dept && (
+                            {h.check_dept && (narrow || !deptFilter) && (
                               <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                 h.check_dept.includes('하네스') ? 'bg-violet-100 text-violet-700' : 'bg-teal-100 text-teal-700'}`}>
                                 {h.check_dept}
@@ -2410,7 +2411,7 @@ export default function MaterialRequest() {
                             )}
                             <span className="text-slate-300">|</span>
                             <span className="font-semibold text-slate-500">요청 {h.requester}</span>
-                            <span>{h.req_date}</span>
+                            <span title={`요청일 ${h.req_date}`}>{narrow ? h.req_date : String(h.req_date || '').slice(5)}</span>
                             {(() => { const liveIt = g.items.filter(x => !['완료', '반려'].includes(x.status)); const hs = [...new Set(liveIt.map(x => x.handler).filter(Boolean))]; const hd = h.handler || g.items.find(x => x.handler)?.handler; return hd && (
                               <>
                                 <span className="text-slate-300">→</span>
@@ -2467,7 +2468,7 @@ export default function MaterialRequest() {
                                 )}
                               </>
                             )}
-                            {h.handle_memo && h.status !== '반려' && <span className="text-slate-400">· {h.handle_memo}</span>}
+                            {h.handle_memo && h.status !== '반려' && <span className={`text-slate-400 ${narrow ? '' : 'truncate max-w-[240px]'}`} title={h.handle_memo}>· {h.handle_memo}</span>}
                             {multi && (
                               <button data-card-toggle onClick={e => { e.stopPropagation(); setCardOpen(c => ({ ...c, [g.key]: !showItems })) }}
                                 className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-bold text-slate-500 hover:text-indigo-600 hover:border-indigo-300 whitespace-nowrap">
@@ -2476,7 +2477,7 @@ export default function MaterialRequest() {
                             )}
                           </div>
                           {rejItems.length > 0 && (
-                            <div data-reject-reason className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[12px] leading-snug text-rose-700">
+                            <div data-reject-reason className="basis-full rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[12px] leading-snug text-rose-700">
                               <b>⊗ 반려 사유</b>{rejItems.length < g.items.length ? ` (${n(rejItems.length)}품목)` : ''}
                               {' — '}<span className="font-semibold break-words">{rejReasons.length === 1 ? rejReasons[0] : '품목마다 다름 · 아래 품목 줄에 표시'}</span>
                               {(rejBy || rejAt) && (
@@ -2504,6 +2505,14 @@ export default function MaterialRequest() {
                             if (!ds.length) return null
                             const last = ds.reduce((a, x) => (x > a ? x : a))
                             const mixed = new Set(ds).size > 1 || ds.length < g.items.length
+                            if (!narrow) return (
+                              <div className="text-right leading-tight whitespace-nowrap" data-ready-inline>
+                                <span className="text-[10px] font-bold text-rose-400 mr-1">불출 예정</span>
+                                <span className="text-sm font-extrabold text-rose-600">{String(last).slice(5).replace('-', '/')}</span>
+                                {mixed && <span className="text-[10px] text-rose-400 ml-1">품목마다 다름</span>}
+                                {g.readyLate && <span data-ready-late title={`불출 예정일 ${last} 에서 ${n(g.readyLateDays)}일 지남`} className="ml-1 px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-[10px] font-bold text-amber-800">예정 {n(g.readyLateDays)}일 지남</span>}
+                              </div>
+                            )
                             return (
                               <div className="text-right leading-tight">
                                 <p className="text-[10px] font-bold text-rose-400">불출 예정</p>
@@ -2535,7 +2544,7 @@ export default function MaterialRequest() {
                       {showItems ? g.items.map(r => (
                         <div key={r.id} data-req-item
                           onClick={() => setSel(s2 => ({ ...s2, [r.id]: !s2[r.id] }))}
-                          className={`px-3.5 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 ${ITEM_GRID} text-xs cursor-pointer ${
+                          className={`px-3.5 ${narrow ? 'py-1.5' : 'py-1'} flex flex-wrap items-center gap-x-2 gap-y-0.5 ${ITEM_GRID} text-xs cursor-pointer ${
                             sel[r.id] ? 'bg-indigo-50/80' : 'hover:bg-white'}`}>
                           <input type="checkbox" checked={!!sel[r.id]} readOnly
                             className="w-3.5 h-3.5 accent-indigo-600 pointer-events-none flex-shrink-0" />
@@ -2553,7 +2562,7 @@ export default function MaterialRequest() {
                           )}
                           {/* 품목별 필요 사유 — 요청할 때 적은 것 (2026-10-01 목록에 안 보이던 것) */}
                           <span className="flex-1 min-w-[10rem] md:min-w-0">
-                            <span className="flex items-center gap-1.5 min-w-0">
+                            <span className="flex items-center gap-1.5 min-w-0 overflow-hidden">
                               <span className="text-slate-700 truncate">{r.item_name}</span>
                               {split && !['완료', '반려'].includes(r.status) && (
                                 <span data-item-who className={`flex-shrink-0 px-1.5 rounded text-[10px] font-bold whitespace-nowrap ${whoCls(String(r.handler || '').trim())}`}>{String(r.handler || '').trim() || '미배정'}</span>
@@ -2564,19 +2573,33 @@ export default function MaterialRequest() {
                                   {cutLabel(r)}
                                 </span>
                               )}
+                              {!narrow && r.reason && (
+                                <span data-item-reason className="min-w-0 flex-1 truncate text-[11px] text-sky-700" title={`필요 사유: ${r.reason}`}>💬 {r.reason}</span>
+                              )}
+                              {!narrow && r.item_id && mrChk && !['완료', '반려'].includes(r.status) && (() => {
+                                const j = judgeMr(mrChk, r.item_id, r.qty, r.req_date || r.created_at, r.req_no)
+                                const w = j?.warn ? mrCheckText(j).filter(x => x.warn) : []
+                                return w.length ? <span data-mr-check="warn" title={mrCheckText(j).map(x => x.t).join(' · ')} className="flex-shrink-0 ml-auto pl-1 text-[10.5px] font-bold text-amber-700 whitespace-nowrap">⚠ {w[0].t.replace(/\s*\(.*?\)\s*/g, ' ').trim()}</span> : null
+                              })()}
                             </span>
-                            {r.reason && (
+                            {narrow && r.reason && (
                               <span className="block text-[11px] text-sky-700 truncate" title={`필요 사유: ${r.reason}`}>💬 {r.reason}</span>
                             )}
-                            {r.item_id && mrChk && !['완료', '반려'].includes(r.status) && <MrCheckLine j={judgeMr(mrChk, r.item_id, r.qty, r.req_date || r.created_at, r.req_no)} />}
+                            {narrow && r.item_id && mrChk && !['완료', '반려'].includes(r.status) && <MrCheckLine j={judgeMr(mrChk, r.item_id, r.qty, r.req_date || r.created_at, r.req_no)} />}
                             {rejPerItem && r.status === '반려' && (
                               <span data-item-reject className="block text-[11px] font-bold text-rose-600 break-words">⊗ 반려: {rejectReasonOf(r)}</span>
                             )}
                           </span>
-                          <span className="min-w-0 text-[11px] text-slate-500 leading-tight">
-                            <span className="block truncate">{r.maker || ''}</span>
-                            <span className="block font-mono text-slate-400 truncate">{r.maker_code || ''}</span>
-                          </span>
+                          {narrow ? (
+                            <span className="min-w-0 text-[11px] text-slate-500 leading-tight">
+                              <span className="block truncate">{r.maker || ''}</span>
+                              <span className="block font-mono text-slate-400 truncate">{r.maker_code || ''}</span>
+                            </span>
+                          ) : (
+                            <span className="min-w-0 text-[11px] text-slate-500 truncate" title={[r.maker, r.maker_code].filter(Boolean).join(' · ')}>
+                              {r.maker || ''}{r.maker && r.maker_code ? ' · ' : ''}<span className="font-mono text-slate-400">{r.maker_code || ''}</span>
+                            </span>
+                          )}
                           <span className="font-bold text-slate-700 text-right whitespace-nowrap">
                             {n(r.qty)}<span className="font-normal text-slate-400 ml-0.5">{r.unit}</span>
                             {isPartial(r) && (
