@@ -132,13 +132,13 @@ const TOOLS = [
       if (a.late_only) f.push(`or=(vendor_date.lt.${t},and(vendor_date.is.null,promise_date.lt.${t}))`)
       if (a.due_within_days != null) { const u = addDays(t, Number(a.due_within_days)); f.push(`or=(vendor_date.lte.${u},and(vendor_date.is.null,promise_date.lte.${u}))`) }
       const lim = clamp(a.limit, 100, 300)
-      const rows = (await api(c, `purchase_orders?select=po_number,status,order_date,promise_date,vendor_date,qty_ordered,qty_remaining,customers(code),vendors(name),items!purchase_orders_item_id_fkey(std_code,name)&${f.join('&')}&order=promise_date.asc.nullslast&limit=${lim + 1}`)) || []
+      const rows = (await api(c, `purchase_orders?select=id,po_number,status,order_date,promise_date,vendor_date,qty_ordered,qty_remaining,customers(code),vendors(name),items!purchase_orders_item_id_fkey(std_code,name)&${f.join('&')}&order=promise_date.asc.nullslast&limit=${lim + 1}`)) || []
       const by: Record<string, number> = {}
       rows.slice(0, lim).forEach((p: any) => { const k = p.vendors?.name || '업체 미정'; by[k] = (by[k] || 0) + 1 })
       const head = `진행 중 구매발주 ${rows.length > lim ? `${lim}줄 넘음 (앞 ${lim}줄)` : `${rows.length}줄`} · 업체별 ${Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([k, v]) => `${k} ${v}`).join(' · ')}${cap.length ? ` · ⚠ ${cap.join(' · ')}` : ''}`
       const lines = rows.slice(0, lim).map((p: any) => {
         const e = etaOf(p)
-        return [p.po_number || '(번호 없음)', p.vendors?.name || '업체 미정', `${p.items?.std_code || ''} ${p.items?.name || ''}`.trim(), `잔량 ${num(p.qty_remaining)}/${num(p.qty_ordered)}`,
+        return [`#${p.id}`, p.po_number || '(번호 없음)', `발주 ${md(p.order_date)}`, p.vendors?.name || '업체 미정', `${p.items?.std_code || ''} ${p.items?.name || ''}`.trim(), `잔량 ${num(p.qty_remaining)}/${num(p.qty_ordered)}`,
           `받을 날 ${md(e)}${p.vendor_date ? '(변경)' : ''}${e && e < t ? ' 지남' : ''}`, p.customers?.code ? `고객 ${p.customers.code}` : ''].filter(Boolean).join(' | ')
       })
       return [head, ...lines].join('\n')
@@ -222,13 +222,18 @@ const TOOLS = [
     name: 'propose_due_change',
     title: '납기 회신 → AI 제안함',
     write: true,
-    description: '협력사 납기 회신을 구매발주 「변경 납기(받을 날)」로 바꾸자는 제안을 포털 「🤖 AI 제안함」에 넣는다. 바로 바뀌지 않고, 포털에서 사람이 승인해야 반영된다. ⚠ 넣기 전에 반드시 사용자에게 줄 목록(발주번호 · 품번 · 지금 날짜 → 새 날짜)을 보여 주고 「넣을까요?」로 확인을 받을 것. 구매자재팀만.',
+    description: '협력사 납기 회신을 구매발주 「변경 납기(받을 날)」로 바꾸자는 제안을 포털 「🤖 AI 제안함」에 넣는다. 바로 바뀌지 않고, 포털에서 사람이 승인해야 반영된다. 줄 찾기: 한 줄 = 발주 한 건. 발주번호가 없거나 같은 품번에 발주가 여러 건이면 purchase_orders 로 먼저 조회해 그 줄의 #번호(po_id)를 쓰거나, 발주일 · 지금 받을 날 · 수량으로 좁힌다. 품번 줄이 발주 여러 건에 걸리면 넣지 않고 후보를 돌려준다 (일부러 모두 바꿀 때만 all_open). 발주번호만 주면 그 발주의 모든 품목. ⚠ 넣기 전에 반드시 사용자에게 줄 목록(발주번호 · 품번 · 지금 날짜 → 새 날짜)을 보여 주고 「넣을까요?」로 확인을 받을 것. 구매자재팀만.',
     inputSchema: { type: 'object', required: ['reason', 'lines'], properties: {
       reason: { type: 'string', description: '사유 (예: TME 납기 회신 12/2) — 포털 납기 변경 기록에 남는다' },
       vendor: { type: 'string', description: '업체 이름 일부 — 줄 찾기를 좁힌다' },
       lines: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', required: ['new_date'], properties: {
+        po_id: { type: 'string', description: 'purchase_orders 조회 결과의 #번호 (가장 확실)' },
         po_number: { type: 'string', description: '발주번호 (예: 2026/11/20 -3)' },
         item: { type: 'string', description: '품번 또는 제조사품번' },
+        order_date: { type: 'string', description: '발주일 YYYY-MM-DD — 같은 품번 발주가 여러 건일 때 좁히기' },
+        current_date: { type: 'string', description: '지금 포털의 받을 날(요청 납기 또는 변경 납기) YYYY-MM-DD — 좁히기' },
+        qty: { type: 'number', description: '발주 수량 또는 잔량 — 좁히기' },
+        all_open: { type: 'boolean', description: '걸리는 열린 발주를 모두 바꿀 때만 true' },
         new_date: { type: 'string', description: '협력사가 다시 약속한 날 YYYY-MM-DD' },
       } } },
       assignee: { type: 'string', description: '담당자 이름 (팀장만 · 비우면 나)' },
@@ -241,30 +246,52 @@ const TOOLS = [
       if (!lines.length) throw new Error('바꿀 줄(lines)이 없습니다')
       let vf = ''
       if (a.vendor) { const vs = await api(c, `vendors?select=id&name=ilike.${enc(like(a.vendor))}&limit=50`); if (!vs?.length) return `「${a.vendor}」 업체를 못 찾았습니다 — 제안을 넣지 않았습니다`; vf = `&vendor_id=in.(${vs.map((v: any) => v.id).join(',')})` }
-      const found = new Map<string, any>(), miss: string[] = [], same: string[] = []
+      const found = new Map<string, any>(), seenDate = new Map<string, string>(), miss: string[] = [], same: string[] = []
       for (const l of lines) {
         const nd = ymd(l.new_date)
-        const label = [l.po_number, l.item].filter(Boolean).join(' · ') || '(빈 줄)'
+        const pid = l.po_id ? String(l.po_id).replace(/^#/, '').trim() : ''
+        const label = [pid ? '#' + pid : '', l.po_number, l.item, l.order_date ? '발주 ' + l.order_date : '', l.qty ? '수량 ' + l.qty : ''].filter(Boolean).join(' · ') || '(빈 줄)'
         if (!nd) { miss.push(`${label}: 날짜 형식(YYYY-MM-DD)이 아님`); continue }
         if (nd < addDays(today(), -31) || nd > addDays(today(), 400)) { miss.push(`${label}: 날짜가 너무 멀음 (${nd})`); continue }
-        if (!l.po_number && !l.item) { miss.push(`${label}: 발주번호나 품번이 필요`); continue }
+        if (!pid && !l.po_number && !l.item) { miss.push(`${label}: #번호 · 발주번호 · 품번 중 하나가 필요`); continue }
+        if (pid && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid)) { miss.push(`${label}: #번호 형식이 아님 — purchase_orders 결과의 #번호를 그대로`); continue }
+        const od = l.order_date ? ymd(l.order_date) : null, cd = l.current_date ? ymd(l.current_date) : null
+        const hasQ = l.qty != null && String(l.qty).trim() !== '', qn = hasQ ? Number(String(l.qty).replace(/[,\s]/g, '')) : null
+        if ((l.order_date && !od) || (l.current_date && !cd)) { miss.push(`${label}: 발주일 · 지금 날짜 형식(YYYY-MM-DD)이 아님`); continue }
+        if (hasQ && !(qn! > 0)) { miss.push(`${label}: 수량이 이상함 (${l.qty})`); continue }
         let itf = ''
-        if (l.item) {
+        let itemOk: string[] | null = null   // #번호와 같이 준 품번 — 맞는지 확인용
+        if (l.item && pid) itemOk = (await itemIds(c, String(l.item))).map(String)
+        if (l.item && !pid) {
           // 발주번호 없이 품번만이면 정확히 같은 품목 하나만 (비슷한 품번까지 넓히면 관계없는 발주가 걸린다)
           const ids = l.po_number ? await itemIds(c, String(l.item)) : (await itemsExact(c, String(l.item))).map((x: any) => x.id)
           if (!ids.length) { miss.push(`${label}: ${l.po_number ? '품목 없음' : '정확히 같은 품번 없음 — 발주번호를 같이 주세요'}`); continue }
           if (!l.po_number && ids.length > 1) { miss.push(`${label}: 같은 품번이 ${ids.length}개 — 발주번호를 같이 주세요`); continue }
           itf = `&item_id=in.(${ids.join(',')})`
         }
-        const pf = l.po_number ? `&po_number=eq.${enc(String(l.po_number).trim())}` : ''
-        const rows = (await api(c, `purchase_orders?select=id,po_number,promise_date,vendor_date,qty_remaining,vendors(name),items!purchase_orders_item_id_fkey(std_code,name)&order_type=eq.purchase&status=not.in.(${enc('완료')},${enc('취소')})&qty_remaining=gt.0${pf}${itf}${vf}&limit=21`)) || []
-        if (!rows.length) { miss.push(`${label}: 진행 중 구매발주 없음`); continue }
-        if (rows.length > 20) { miss.push(`${label}: 걸리는 발주가 너무 많음 — 발주번호로 좁혀 주세요`); continue }
-        for (const p of rows) {
-          const prev = found.get(p.id)
-          if (prev && prev.new_date !== nd) { miss.push(`${p.po_number} ${p.items?.std_code || ''}: 줄마다 날짜가 다름 (${prev.new_date} / ${nd})`); continue }
-          if (String(p.vendor_date || '') === nd) { same.push(`${p.po_number} ${p.items?.std_code || ''} 이미 ${md(nd)}`); continue }
-          found.set(p.id, { po_id: p.id, po_number: p.po_number, vendor: p.vendors?.name || '', std_code: p.items?.std_code || '', item_name: p.items?.name || '', qty_remaining: p.qty_remaining, promise_date: p.promise_date, old_vendor_date: p.vendor_date, new_date: nd })
+        const pf = pid ? `&id=eq.${pid}` : l.po_number ? `&po_number=eq.${enc(String(l.po_number).trim())}` : ''
+        const nf = (od ? `&order_date=eq.${od}` : '') + (qn ? `&or=(qty_ordered.eq.${qn},qty_remaining.eq.${qn})` : '')   // 좁히기는 조회에서 (30건 넘어도 좁혀지게)
+        const rows = (await api(c, `purchase_orders?select=id,po_number,order_date,promise_date,vendor_date,qty_ordered,qty_remaining,item_id,vendors(name),items!purchase_orders_item_id_fkey(std_code,name)&order_type=eq.purchase&status=not.in.(${enc('완료')},${enc('취소')})&qty_remaining=gt.0${pf}${itf}${vf}${nf}&order=order_date.asc.nullslast,id.asc&limit=31`)) || []
+        if (!rows.length) { miss.push(`${label}: 진행 중 구매발주 없음${vf ? ' (업체 조건 포함)' : ''}`); continue }
+        if (rows.length > 30) { miss.push(`${label}: 걸리는 발주가 30건 넘음 — 발주일 · 수량 · 지금 받을 날로 좁혀 주세요`); continue }
+        if (pid && l.po_number && String(rows[0].po_number || '') !== String(l.po_number).trim()) { miss.push(`${label}: #번호의 발주번호가 ${rows[0].po_number || '번호 없음'} — 서로 안 맞음`); continue }
+        if (pid && itemOk && !itemOk.includes(String(rows[0].item_id))) { miss.push(`${label}: #번호의 품번이 ${rows[0].items?.std_code || '-'} — 준 품번과 안 맞음`); continue }
+        // 발주일 · 지금 받을 날 · 수량으로 좁힌다 (주어진 것만)
+        const cand = rows.filter((p: any) => (!od || String(p.order_date || '').slice(0, 10) === od)
+          && (!cd || [p.vendor_date, p.promise_date].some((d) => String(d || '').slice(0, 10) === cd))
+          && (!qn || Number(p.qty_ordered) === qn || Number(p.qty_remaining) === qn))
+        const desc = (p: any) => `#${p.id} ${p.po_number || '번호 없음'} · ${p.items?.std_code || ''} · 발주 ${String(p.order_date || '-').slice(0, 10)} · 받을 날 ${String(p.vendor_date || p.promise_date || '-').slice(0, 10)} · 수량 ${num(p.qty_ordered)} 잔량 ${num(p.qty_remaining)}`
+        if (!cand.length) { miss.push(`${label}: 조건에 맞는 발주 없음 — 후보: ${rows.slice(0, 6).map(desc).join(' / ')}`); continue }
+        // 품번(또는 #번호 없이)으로 찾은 줄은 한 건이어야 한다 — 분기 발주 여러 건에 같이 붙지 않게. 발주번호만 주면 그 발주 전체
+        const wholePo = !!l.po_number && !l.item && !pid
+        if (cand.length > 1 && !wholePo && !l.all_open) { miss.push(`${label}: 발주 ${cand.length}건에 걸림 — #번호(po_id) · 발주일 · 지금 받을 날 · 수량으로 좁혀 주세요. 후보: ${cand.slice(0, 6).map(desc).join(' / ')}`); continue }
+        for (const p of cand) {
+          const pn = `${p.po_number || '번호 없음'} ${p.items?.std_code || ''}`
+          const prevD = seenDate.get(p.id)
+          if (prevD && prevD !== nd) { miss.push(`#${p.id} ${pn}: 줄마다 날짜가 다름 (${prevD} / ${nd})`); continue }
+          seenDate.set(p.id, nd)
+          if (String(p.vendor_date || '') === nd) { same.push(`${pn} 이미 ${md(nd)}`); continue }
+          found.set(p.id, { po_id: p.id, po_number: p.po_number, order_date: p.order_date, vendor: p.vendors?.name || '', std_code: p.items?.std_code || '', item_name: p.items?.name || '', qty_ordered: p.qty_ordered, qty_remaining: p.qty_remaining, promise_date: p.promise_date, old_vendor_date: p.vendor_date, new_date: nd })
         }
       }
       if (miss.length) return ['제안을 넣지 않았습니다 — 아래 줄을 확인해 주세요 (모두 찾아야 넣습니다):', ...miss.map((x) => '· ' + x), ...(same.length ? ['(이미 같은 날짜: ' + same.join(', ') + ')'] : [])].join('\n')
@@ -274,7 +301,7 @@ const TOOLS = [
       const title = `${vendors.slice(0, 2).join(' · ') || '업체'}${vendors.length > 2 ? ' 외' : ''} · ${L.length}줄 받을 날 변경`
       const id = await propose(c, 'due', title, reason, { reason, lines: L }, a.assignee)
       return [`✔ 제안 #${id} 을 넣었습니다 — 포털 「🤖 AI 제안함」에서 승인해야 반영됩니다 (아직 바뀌지 않음)`,
-        ...L.map((x) => `· ${x.po_number} | ${x.vendor} | ${x.std_code} | 받을 날 ${md(x.old_vendor_date || x.promise_date)} → ${md(x.new_date)}`),
+        ...L.map((x) => `· #${x.po_id} ${x.po_number || '번호 없음'} | 발주 ${md(x.order_date)} | ${x.vendor} | ${x.std_code} | 잔량 ${num(x.qty_remaining)}/${num(x.qty_ordered)} | 받을 날 ${md(x.old_vendor_date || x.promise_date)} → ${md(x.new_date)}`),
         ...(same.length ? ['(이미 같은 날짜라 뺀 줄: ' + same.join(', ') + ')'] : [])].join('\n')
     },
   },

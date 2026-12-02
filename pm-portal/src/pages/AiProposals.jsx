@@ -196,9 +196,10 @@ function Card({ p, me, lead, team, onChanged, qc }) {
                 <tr key={k} className={`border-t border-slate-100 ${s.off ? 'text-slate-400' : ''}`}>
                   {isOpen && <td className="py-1 pr-2 w-6"><input type="checkbox" disabled={!canAct || s.off || busy} checked={!s.off && pick.has(k)} onChange={() => toggle(k)} /></td>}
                   {p.kind === 'due' ? (<>
-                    <td className="py-1 pr-3 font-mono whitespace-nowrap">{l.po_number}</td>
+                    <td className="py-1 pr-3 font-mono whitespace-nowrap">{l.po_number || <span className="text-slate-400">번호 없음</span>}</td>
+                    <td className="py-1 pr-3 whitespace-nowrap text-slate-500">{l.order_date ? `발주 ${md(l.order_date)}` : ''}</td>
                     <td className="py-1 pr-3 whitespace-nowrap">{l.std_code} <span className="text-slate-400">{l.item_name}</span></td>
-                    <td className="py-1 pr-3 whitespace-nowrap">잔량 {Number(l.qty_remaining || 0).toLocaleString('ko-KR')}</td>
+                    <td className="py-1 pr-3 whitespace-nowrap">잔량 {Number(l.qty_remaining || 0).toLocaleString('ko-KR')}{l.qty_ordered ? `/${Number(l.qty_ordered).toLocaleString('ko-KR')}` : ''}</td>
                     <td className="py-1 pr-3 whitespace-nowrap"><span className="text-slate-400 line-through">{md(l.old_vendor_date || l.promise_date)}</span> → <b className="text-violet-700">{md(l.new_date)}</b></td>
                   </>) : (<>
                     <td className="py-1 pr-3 font-mono whitespace-nowrap">{l.std_code}</td>
