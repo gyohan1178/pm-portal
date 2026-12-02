@@ -12,6 +12,7 @@ import { useCanEdit, useCanRequest, useMe } from '../../hooks/useProfile'
 import { useTableSort } from '../../hooks/useTableSort'
 import { buildView, LIVE_SORTS, doneView, DONE_SORTS, lastHandled, fmtHandled } from '../../lib/requestView'
 import { ResizableTable } from '../../components/ResizableTable'
+import { useResizableColumns } from '../../hooks/useResizableColumns'
 import { todayISO, ymdKST, kstDT } from '../../lib/utils'
 import PoCart, { addToCart, fetchCart } from './PoCart'
 import { ilikeAny } from '../../lib/pgFilter'
@@ -35,6 +36,8 @@ import { fetchMfrLists, altOf } from '../../lib/altMfr'
 // 🧾 품목 표 (v4.235.0) — 진행 중 요청 줄을 한 표로. 같은 품번 묶기 · 정렬 · 중복 요청 거르기
 //   묶어도 처리(불출 · 라벨 · 반려)는 요청 줄마다 — 묶음을 체크하면 그 안 요청 줄이 전부 체크된다 (요청자가 다르면 라벨도 따로)
 //   재고는 처리 권한(canEdit)이 있을 때만 (조회 계정에 재고를 보이지 않는 원칙)
+// 열 너비 (v4.280.0) — 머리글 오른쪽 끝을 끌어 조절 · 브라우저에 기억 · 품번은 좁게 시작 (2026-12-02 교한)
+const IT_W = { _sel: 30, std_code: 126, item_name: 150, maker: 120, qty: 66, stock: 56, po: 240, pj: 96, req: 136, requester: 64, req_date: 74, status: 66, handler: 64, chk: 80, _act: 56 }   // 합 ≈ 1,110px (노트북 화면) · 발주 칸이 보이는 구매팀은 옆으로 넘김
 const IT_COLS = [
   ['std_code', '품번'], ['item_name', '품명'], ['maker', '제조사 · 품번'], ['qty', '요청', 'r'], ['stock', '재고', 'r'],
   ['req', '요청번호'], ['requester', '요청자'], ['req_date', '요청일'], ['status', '상태'], ['handler', '처리자'], ['chk', '확인'],
@@ -56,6 +59,7 @@ export function PoJudgeTag({ j }) {
 }
 export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, grouped, dupOnly, po, judge }) {
   const [poOpen, setPoOpen] = useState({})
+  const { widths: cw, startResize, resetWidths } = useResizableColumns('mreq_item_cols_v1', IT_W)
   const [sk, setSk] = useState('std_code')
   const [sd, setSd] = useState(1)
   const [open, setOpen] = useState({})
@@ -96,17 +100,20 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
   if (!sorted.length) return <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{dupOnly ? '두 건 넘게 진행 중인 품번이 없습니다' : '보일 줄이 없습니다'}</div>
   return (
     <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto" data-mr-item-table>
-      <table className="w-full text-xs">
+      <table className="text-xs [&_td]:overflow-hidden [&_td]:text-ellipsis" style={{ tableLayout: 'fixed', width: ['_sel', ...cols.map((c) => c[0]), '_act'].reduce((a, k) => a + (cw[k] || IT_W[k] || 90), 0) + 'px', minWidth: '100%' }}>
+        <colgroup>{['_sel', ...cols.map((c) => c[0]), '_act'].map((k) => <col key={k} style={{ width: (cw[k] || IT_W[k] || 90) + 'px' }} />)}</colgroup>
         <thead className="bg-slate-50 text-slate-500 text-[11px] sticky top-0 z-10">
           <tr className="text-left">
-            <th className="px-2 py-2 w-7"><input type="checkbox" checked={allOn} onChange={() => { const v = !allOn; setSel((s2) => { const x = { ...s2 }; sorted.forEach((u) => ids(u).forEach((id) => { x[id] = v })); return x }) }} className="w-3.5 h-3.5 accent-indigo-600" /></th>
+            <th className="px-2 py-2"><input type="checkbox" checked={allOn} onChange={() => { const v = !allOn; setSel((s2) => { const x = { ...s2 }; sorted.forEach((u) => ids(u).forEach((id) => { x[id] = v })); return x }) }} className="w-3.5 h-3.5 accent-indigo-600" /></th>
             {cols.map(([k, t, al]) => (
-              <th key={k} className={`px-2 py-2 font-bold whitespace-nowrap ${al ? 'text-right' : ''}`}>
+              <th key={k} className={`relative px-2 py-2 font-bold whitespace-nowrap overflow-hidden text-ellipsis ${al ? 'text-right' : ''}`}>
                 {k === 'chk' ? t : <button type="button" onClick={() => { if (sk === k) setSd(-sd); else { setSk(k); setSd(k === 'qty' || k === 'req' ? -1 : 1) } }} className="hover:text-slate-800">
                   {grouped && k === 'qty' ? '요청 합' : grouped && k === 'req' ? '요청' : t}{sk === k ? (sd > 0 ? ' ▲' : ' ▼') : ''}</button>}
+                <span onMouseDown={(e) => { e.stopPropagation(); startResize(e, k) }} onClick={(e) => e.stopPropagation()} title="끌어서 열 너비 조절" data-mr-col-resize={k}
+                  className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-indigo-400 z-10" style={{ userSelect: 'none' }} />
               </th>
             ))}
-            <th className="w-10" />
+            <th className="px-1 text-right"><button type="button" onClick={resetWidths} title="열 너비 처음대로" data-mr-col-reset className="text-slate-300 hover:text-slate-600 text-[11px]">↺</button></th>
           </tr>
         </thead>
         <tbody>
@@ -119,17 +126,17 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
               <tr key={u.key} onClick={() => flip(u)} data-mr-it-row={f.std_code || ''}
                 className={`border-t border-slate-100 cursor-pointer ${on(u) ? 'bg-indigo-50/70' : dupN > 1 ? 'bg-amber-50/40 hover:bg-amber-50' : 'hover:bg-slate-50'}`}>
                 <td className="px-2 py-1.5"><input type="checkbox" checked={on(u)} readOnly className="w-3.5 h-3.5 accent-indigo-600 pointer-events-none" /></td>
-                <td className="px-2 py-1.5 font-mono font-bold text-indigo-600 whitespace-nowrap">{f.std_code || '-'}
-                  {multi && <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((o) => ({ ...o, [u.key]: !o[u.key] })) }} className="ml-1 text-slate-400 hover:text-slate-700">{isOpen ? '▴' : '▾'}</button>}</td>
-                <td className="px-2 py-1.5 max-w-[260px] truncate" title={f.item_name}>{f.item_name}{!multi && f.reason && <span className="block text-[10.5px] text-sky-700 truncate">💬 {f.reason}</span>}</td>
-                <td className="px-2 py-1.5 text-slate-500 whitespace-nowrap max-w-[200px] truncate">{f.maker || ''}{f.maker_code ? <span className="font-mono"> · {f.maker_code}</span> : ''}</td>
+                <td className="px-2 py-1.5 font-mono font-bold text-indigo-600 whitespace-nowrap" title={f.std_code || ''}>
+                  {multi && <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((o) => ({ ...o, [u.key]: !o[u.key] })) }} className="mr-1 text-slate-400 hover:text-slate-700" data-mr-group-toggle>{isOpen ? '▴' : '▾'}</button>}{f.std_code || '-'}</td>
+                <td className="px-2 py-1.5 truncate" title={f.item_name}>{f.item_name}{!multi && f.reason && <span className="block text-[10.5px] text-sky-700 truncate">💬 {f.reason}</span>}</td>
+                <td className="px-2 py-1.5 text-slate-500 whitespace-nowrap truncate" title={[f.maker, f.maker_code].filter(Boolean).join(' · ')}>{f.maker || ''}{f.maker_code ? <span className="font-mono"> · {f.maker_code}</span> : ''}</td>
                 <td className="px-2 py-1.5 text-right font-bold whitespace-nowrap tabular-nums">{n0(u.qty)}<span className="font-normal text-slate-400 ml-0.5">{f.unit}</span>{u.left !== u.qty && <span className="block text-[10px] text-amber-600">남은 {n0(u.left)}</span>}</td>
                 {canEdit && <td className={`px-2 py-1.5 text-right tabular-nums whitespace-nowrap ${short ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>{u.stock == null ? '—' : n0(u.stock)}</td>}
                 {showPo && (() => {
                   const o = f.item_id && po[f.item_id]
                   return <>
                     <td className="px-2 py-1.5 whitespace-nowrap" data-mr-po={f.std_code || ''}>{!f.item_id ? '' : !o ? <span className="text-slate-300">—</span> : (
-                      <button type="button" onClick={(e) => { e.stopPropagation(); setPoOpen((x) => ({ ...x, [u.key]: !x[u.key] })) }} title="걸려 있는 발주 보기"
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setPoOpen((x) => ({ ...x, [u.key]: !x[u.key] })) }} title={`걸려 있는 발주 보기 — ${o.list.length}건 · 잔량 ${n0(o.rem)} · 입고 ${o.eta || '납기 없음'}`}
                         className="text-left hover:underline"><b>{o.list.length}건 · 잔량 {n0(o.rem)}</b> · 입고 {o.eta ? <b className={o.late ? 'text-amber-700' : ''}>{md(o.eta).replace('-', '/')}{o.late ? ` (${Math.round((new Date(td0) - new Date(o.eta)) / 86400000)}일 지남)` : ''}</b> : <span className="text-slate-400">납기 없음</span>} {poOpen[u.key] ? '▴' : '▸'}</button>)}</td>
                     <td className="px-2 py-1.5">{f.item_id && <PoJudgeTag j={judge.get(f.item_id)} />}</td>
                   </>
@@ -140,7 +147,7 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
                 <td className="px-2 py-1.5 whitespace-nowrap tabular-nums text-slate-500">{u.d0 === u.d1 ? md(u.d0) : `${md(u.d0)} ~ ${md(u.d1)}`}</td>
                 <td className="px-2 py-1.5 whitespace-nowrap">{u.statuses.length === 1 ? stCell(u.statuses[0]) : <span className="text-slate-500">{u.statuses.join(' · ')}</span>}</td>
                 <td className="px-2 py-1.5 whitespace-nowrap text-slate-600">{u.handlers.join(', ') || <span className="text-slate-300">미배정</span>}</td>
-                <td className="px-2 py-1.5 max-w-[240px]">{j && <MrCheckLine j={j} />}</td>
+                <td className="px-2 py-1.5">{j && <MrCheckLine j={j} />}</td>
                 <td className="px-2 py-1.5 text-right">{!multi && issueBtn(f)}</td>
               </tr>,
               showPo && poOpen[u.key] && po[f.item_id] && (
@@ -159,7 +166,7 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
                 <tr key={r.id} onClick={() => setSel((s2) => ({ ...s2, [r.id]: !s2[r.id] }))} className={`border-t border-slate-100 text-slate-600 cursor-pointer ${sel[r.id] ? 'bg-indigo-50/70' : 'bg-slate-50/60 hover:bg-slate-100'}`} data-mr-it-sub>
                   <td className="px-2 py-1"><input type="checkbox" checked={!!sel[r.id]} readOnly className="w-3.5 h-3.5 accent-indigo-600 pointer-events-none" /></td>
                   <td className="px-2 py-1 pl-5 font-mono text-slate-400 whitespace-nowrap">└ {r.req_no}</td>
-                  <td className="px-2 py-1 text-slate-400 max-w-[260px] truncate">{r.reason ? `💬 ${r.reason}` : ''}{r.purpose ? `${r.reason ? ' · ' : ''}${r.purpose}` : ''}</td>
+                  <td className="px-2 py-1 text-slate-400 truncate">{r.reason ? `💬 ${r.reason}` : ''}{r.purpose ? `${r.reason ? ' · ' : ''}${r.purpose}` : ''}</td>
                   <td />
                   <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{n0(r.qty)}{left(r) !== (Number(r.qty) || 0) && <span className="ml-1 text-[10px] text-amber-600">불출 {n0(r.issued_qty)}</span>}</td>
                   {canEdit && <td />}
