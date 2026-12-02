@@ -163,8 +163,8 @@ export default function PriceBoard({ rows, setRows, autoRun = false, pick = null
               {elec.map((r) => {
                 const c = calc[r.key] || { cells: {} }
                 return (
-                  <tr key={r.key} data-price-row={r.code || r.mpn} onClick={() => setSel(r.key)} className={`cursor-pointer hover:bg-slate-50 ${sel === r.key ? 'bg-indigo-50/60' : ''}`}>
-                    <td className="px-2 py-1.5 overflow-hidden">{nameCell(r, '제조사품번 없음')}</td>
+                  <tr key={r.key} data-price-row={r.code || r.mpn} className={`hover:bg-slate-50 ${sel === r.key ? 'bg-indigo-50/60' : ''}`}>
+                    <td className="px-2 py-1.5 overflow-hidden cursor-pointer hover:underline decoration-dotted" onClick={() => setSel(r.key)} title="눌러서 업체별 수량 구간 · 재고 보기" data-price-open>{nameCell(r, '제조사품번 없음')}</td>
                     <td className="px-1 py-1.5" onClick={(e) => e.stopPropagation()}>{qtyBox(r)}</td>
                     <td className="px-2 py-1.5 text-right font-mono">{r.price ? n(r.price) : <span className="text-amber-600 font-sans font-semibold">없음</span>}</td>
                     {cols.map((v) => <td key={v.id} className={`px-2 py-1.5 text-right overflow-hidden ${c.low?.v === v.id ? 'bg-emerald-50' : ''}`} data-price-cell={v.id}><Cell x={res[r.key]?.[v.id]} b={c.cells[v.id]} low={c.low?.v === v.id} qty={r.qty} /></td>)}
@@ -186,8 +186,8 @@ export default function PriceBoard({ rows, setRows, autoRun = false, pick = null
             <tbody>{mcs.map((r) => {
               const x = res[r.key]?.mcmaster, o = calc[r.key]?.cells.mcmaster?.best
               return (
-                <tr key={r.key} data-price-row={r.code || r.mpn} onClick={() => setSel(r.key)} className={`cursor-pointer hover:bg-slate-50 ${sel === r.key ? 'bg-indigo-50/60' : ''}`}>
-                  <td className="px-2 py-1.5 overflow-hidden">{nameCell(r, 'McMaster 품번 없음')}</td>
+                <tr key={r.key} data-price-row={r.code || r.mpn} className={`hover:bg-slate-50 ${sel === r.key ? 'bg-indigo-50/60' : ''}`}>
+                  <td className="px-2 py-1.5 overflow-hidden cursor-pointer hover:underline decoration-dotted" onClick={() => setSel(r.key)} title="눌러서 업체별 수량 구간 · 재고 보기" data-price-open>{nameCell(r, 'McMaster 품번 없음')}</td>
                   <td className="px-1 py-1.5" onClick={(e) => e.stopPropagation()}>{qtyBox(r)}</td>
                   <td className="px-2 py-1.5 text-right font-mono">{r.price ? n(r.price) : <span className="text-amber-600 font-sans font-semibold">없음</span>}</td>
                   <td className="px-2 py-1.5 text-right font-mono font-bold text-slate-700">{!x ? <span className="text-slate-300">—</span> : x.busy ? <span className="text-slate-300 font-sans font-normal">조회 중…</span> : x.error ? <span className="block truncate font-sans font-normal text-rose-500" title={x.error}>{x.error}</span> : !o ? <span className="text-slate-300 font-sans font-normal">없음</span> : o.krw != null ? <>{o.unsure && <span className="font-sans text-rose-600" title={o.unsure}>⚠ </span>}{krwTxt(o.krw)}</> : '단가 없음'}</td>

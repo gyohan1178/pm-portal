@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.277.1'
+export const APP_VERSION = 'v4.278.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,14 @@ export const APP_VERSION = 'v4.277.1'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.278.0',
+    date: '2026-12-02',
+    changes: [
+      '🔌 AI 연결 — Claude · ChatGPT 에 「JS 포털」 커넥터를 넣으면 대화창에서 자재요청 · 구매발주 · 재고 · 할 일 · 업무 흐름 조회 (내 권한 그대로 · 조회만) · 설정(⚙)에서 주소 복사 · 연결 끊기',
+      '시세 창 — 옆 상세는 품번을 눌렀을 때만 (수량 고칠 때 안 열림)',
+    ],
+  },
   {
     version: 'v4.277.1',
     date: '2026-12-02',

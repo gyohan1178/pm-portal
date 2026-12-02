@@ -5,6 +5,7 @@ import { supabase } from './lib/supabase'
 import { useProfile, hasRole, isFieldOnly, canAccessPath, landingPath, allowedSections } from './hooks/useProfile'
 import Layout from './components/layout/Layout'
 import Login from './pages/Login'
+import { pendingConsentPath } from './lib/oauthConsent'
 import { takeOauthResult, clearOauthResult, providerLabel } from './lib/oauth'
 import { toastError, toastSuccess } from './lib/toast'
 import PendingApproval from './pages/PendingApproval'
@@ -49,6 +50,7 @@ const QuoteHistory = lazy(() => import('./pages/master/QuoteHistory'))
 const ERPExport = lazy(() => import('./pages/ERPExport'))
 const Todo = lazy(() => import('./pages/Todo'))
 const KakaoCallback = lazy(() => import('./pages/KakaoCallback'))
+const OAuthConsent = lazy(() => import('./pages/OAuthConsent'))
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const UserManagement = lazy(() => import('./pages/admin/UserManagement'))
 const Backup = lazy(() => import('./pages/admin/Backup'))
@@ -168,13 +170,15 @@ export default function App() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center"><div className="text-slate-400 text-sm">불러오는 중...</div></div>}>
     <Routes>
-      <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/login" element={session ? <Navigate to={pendingConsentPath() || '/'} replace /> : <Login />} />
+      {/* AI 연결 허용 (v4.278.0) — 로그인 전이면 화면이 로그인으로 보냈다가 다시 데려온다 */}
+      <Route path="/oauth/consent" element={<OAuthConsent session={session} profile={profile} />} />
       <Route path="/board" element={<ProtectedRoute session={session}><BoardPage /></ProtectedRoute>} />
       <Route path="/scan" element={<ProtectedRoute session={session}><ScanPage /></ProtectedRoute>} />
       <Route path="/kakao/callback" element={<ProtectedRoute session={session}><KakaoCallback /></ProtectedRoute>} />
       <Route element={<ProtectedRoute session={session}><AccessGuard profile={profile}><Layout profile={profile} /></AccessGuard></ProtectedRoute>}>
         {/* 첫 화면 — 업무 흐름 (v4.122.0). 관제탑은 /control-tower (menu_scope 에 'home' 이 있는 계정만) */}
-        <Route index element={<Navigate to={landingPath(profile)} replace />} />
+        <Route index element={<Navigate to={pendingConsentPath() || landingPath(profile)} replace />} />
         <Route path="search"    element={<CommonSearch />} />
         <Route path="field-search" element={<FieldSearch />} />
         <Route path="forecast-shortage" element={<ShortageForecast />} />

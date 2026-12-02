@@ -6,6 +6,7 @@ import { CUSTOMERS, orderedCustomers } from '../lib/customers'
 import { SCALE_OPTS, getScalePref, setScalePref, scalePct } from '../lib/viewPrefs'
 import KakaoBriefBox from './KakaoBriefBox'
 import PushBox from './PushBox'
+import AiLinkBox from './AiLinkBox'
 import LoginLinkBox from './LoginLinkBox'
 
 // 우측 상단 ⚙️에서 열리는 개인 설정. profile = 현재 사용자 pm_profiles row.
@@ -87,6 +88,8 @@ export default function SettingsModal({ profile, onClose }) {
         <KakaoBriefBox />
 
         <PushBox />
+
+        <AiLinkBox />
 
         {/* 메뉴 순서 편집 자리 (다음 단계에서 추가) */}
 
