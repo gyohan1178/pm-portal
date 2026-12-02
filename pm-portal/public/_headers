@@ -1,3 +1,8 @@
 # 화면 코드 파일 — 이름에 내용 지문이 붙어 바뀌면 이름도 바뀐다 → 브라우저가 1년 보관해도 안전 (v4.276.0)
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# AI 연결 허용 화면 — 다른 사이트 안에 넣어 몰래 누르게 하는 것 막기 (v4.278.0)
+/oauth/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'

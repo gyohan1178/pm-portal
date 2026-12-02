@@ -111,9 +111,10 @@ Deno.serve(async (req) => {
     const allowed = (Deno.env.get('ECOUNT_ALLOWED_USERS') ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
     const auth = req.headers.get('authorization') ?? ''
     const token = auth.replace(/^Bearer\s+/i, '')
-    let email = ''
-    try { email = (JSON.parse(atob(token.split('.')[1] || '')).email || '').toLowerCase() } catch { /* noop */ }
-    if (allowed.length === 0 || !email || !allowed.includes(email)) {
+    let email = '', aiTok = false
+    try { const b = (token.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/'); const c = JSON.parse(atob(b + '==='.slice((b.length + 3) % 4))); email = (c.email || '').toLowerCase(); aiTok = !!c.client_id } catch { /* noop */ }
+    // AI 연결(OAuth client_id) 토큰은 이카운트에 절대 못 닿게 (v4.278.0)
+    if (aiTok || allowed.length === 0 || !email || !allowed.includes(email)) {
       return json({ ok: false, error: '이카운트 연동 권한이 없는 사용자입니다.', kind: 'forbidden' }, 403)
     }
   } catch {

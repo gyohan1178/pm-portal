@@ -240,9 +240,11 @@ const VENDORS: Record<string, { need: string[], gap: number, run: (mpn: string) 
 }
 const ready = (v: string) => VENDORS[v].need.every((k) => env(k))
 
+// AI 연결(OAuth client_id) 토큰은 받지 않는다 — 조회 전용 커넥터 토큰으로 이 함수를 못 쓰게 (v4.278.0)
+const aiTok = (t: string) => { try { const b = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return !!JSON.parse(atob(b + '==='.slice((b.length + 3) % 4))).client_id } catch { return false } }
 async function allowed(req: Request) {
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-  if (!tok) return false
+  if (!tok || aiTok(tok)) return false
   const { data, error } = await db.auth.getUser(tok)
   if (error || !data.user) return false
   const { data: p } = await db.from('pm_profiles').select('role,status,dept').eq('id', data.user.id).maybeSingle()
