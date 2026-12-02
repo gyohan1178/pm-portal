@@ -8,19 +8,23 @@ import { fetchAll } from '../lib/paginate'
 //   재고현황 「오늘 실사」 카드와 칸 실사 화면(다음 칸)이 같이 쓴다 (같은 캐시).
 //   담당 표(pm_rack_owner)가 없으면 = 순환 실사 SQL 을 아직 안 돌린 것 → setup:false
 export async function fetchCycleBase() {
-  const { data: owners, error: e1 } = await supabase.from('pm_rack_owner').select('*')   // late(맨 뒤) 칸은 SQL 전엔 없을 수 있어 * 로
+  // 다섯 가지를 동시에 받는다 (v4.276.0 · 예전엔 하나씩 차례로 — 휴대폰 첫 화면에서 1초쯤)
+  const [{ data: owners, error: e1 }, { data: racks, error: e2 }, checks, { data: holds, error: eh }, { data: ppl }] = await Promise.all([
+    supabase.from('pm_rack_owner').select('*'),   // late(맨 뒤) 칸은 SQL 전엔 없을 수 있어 * 로
+    supabase.from('pm_rack').select('code,rows_cnt,levels_cnt,zone,sort_no').order('sort_no'),
+    fetchAll(() => supabase.from('pm_cell_check')
+      .select('id,location,check_date,checked_by,item_cnt,diff_cnt,empty').order('id')).catch((e) => ({ __err: e })),   // checked_by — 도우미가 센 칸 (v4.120.0)
+    supabase.rpc('pm_cell_hold_active'),
+    supabase.from('pm_settings').select('value').eq('key', 'cycle_people').maybeSingle(),
+  ])
   if (e1) return { setup: false, racks: [], owners: [], checks: [] }
-  const { data: racks, error: e2 } = await supabase.from('pm_rack').select('code,rows_cnt,levels_cnt,zone,sort_no').order('sort_no')
   if (e2) throw e2
-  const checks = await fetchAll(() => supabase.from('pm_cell_check')
-    .select('id,location,check_date,checked_by,item_cnt,diff_cnt,empty').order('id'))   // checked_by — 도우미가 센 칸 (v4.120.0)
+  if (checks?.__err) throw checks.__err
   // 예전 재고 실사(pm_stock_audit) 날짜는 「센 날」로 치지 않는다 (v4.174.2)
   //   예전엔 합쳐서, 8월 재고 실사 때 본 품목 있는 칸이 1바퀴째에서 빠지고 빈 칸만 띄엄띄엄 나왔다 (E2-12-2 → 13-1 → 14-1 …)
   //   순환 실사는 담당 렉을 앞에서부터 한 칸도 안 빼고 차례로 돈다
   // 보류 칸 (v4.114.0) — 부를 때 저절로 풀 것(그 칸을 셈 · 음수 풀림)을 먼저 푼다. SQL 전이면 보류 없이
-  const { data: holds, error: eh } = await supabase.rpc('pm_cell_hold_active')
-  // 사람별 하루 목표 · 도우미 (v4.120.0) — 없으면 모두 5칸
-  const { data: ppl } = await supabase.from('pm_settings').select('value').eq('key', 'cycle_people').maybeSingle()
+  // 사람별 하루 목표 · 도우미 (v4.120.0) — 없으면 모두 5칸 (위에서 같이 받음)
   return {
     setup: true, racks: racks || [], owners: owners || [], people: ppl?.value || {},
     holds: eh ? [] : (holds || []), holdSetup: !eh,

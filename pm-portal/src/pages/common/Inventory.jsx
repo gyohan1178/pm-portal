@@ -17,6 +17,7 @@ import PoCart from './PoCart'
 import AuditApplyModal from '../../components/AuditApplyModal'
 import AuxLocs from '../../components/AuxLocs'
 import { fetchAllAux, locWithAux } from '../../lib/cellAux'
+import { fetchAll } from '../../lib/paginate'
 import { sameMap, repOf, membersByRep } from '../../lib/sameItem'
 import { useNavigate } from 'react-router-dom'
 import { ResizableTable } from '../../components/ResizableTable'
@@ -39,19 +40,12 @@ import { useRemember } from '../../hooks/useRemember'
 const EMPTY_AUX = new Map()
 
 async function fetchInventory() {
-  // 전체 페이징 (1000행 제한 회피)
-  const all = []
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase
-      .from('inventory')
-      .select('*, items(std_code,name,type,js_code,unit,safety_stock,lt_weeks,manufacturer,manufacturer_code,purchase_price,dept,stock_managed,customer_item_codes(customer_code,customers(name,code)))')
-      .order('updated_at', { ascending: false }).order('item_id')
-      .range(from, from + 999)
-    if (error) throw error
-    all.push(...(data || []))
-    if (!data || data.length < 1000) break
-  }
-  return all
+  // 전체 페이징 (1000행 제한 회피) — 첫 쪽 뒤 여러 쪽을 동시에 (v4.276.0 · 예전엔 한 쪽씩 차례로 3초대)
+  //   순서가 흔들리면 쪽이 겹치거나 빠지므로 item_id(재고 줄마다 하나)로 끝까지 고정한다
+  return fetchAll(() => supabase
+    .from('inventory')
+    .select('*, items(std_code,name,type,js_code,unit,safety_stock,lt_weeks,manufacturer,manufacturer_code,purchase_price,dept,stock_managed,customer_item_codes(customer_code,customers(name,code)))')
+    .order('updated_at', { ascending: false }).order('item_id'))
 }
 // 검색은 화면에서 거른다 — 예전엔 검색할 때마다 재고 전체(수천 행)를 다시 받아 왔다.
 //   같은품목 묶음 품번(대표가 아닌 것)은 재고 · 위치가 대표 품번 줄에 모여 있다 (v4.131.0)

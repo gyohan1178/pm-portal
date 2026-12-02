@@ -7,9 +7,8 @@ import { flowCountsQuery, flowSnapshot, writeSeen } from '../lib/flowSeen'
 import { docCountsQuery } from '../lib/docRequest'
 import { useMyProfile, canAccessPath } from '../hooks/useProfile'
 import { primaryCsCode } from '../lib/customers'
-import { fetchControlTowerData } from '../lib/controlTowerData'
-import { computeControlTower } from '../lib/controlTower'
-import { ctKpiOf, menuName, visibleDepts, flowOf } from '../lib/workflow'
+import { inboundKpiQuery } from '../lib/flowInbound'
+import { menuName, visibleDepts, flowOf } from '../lib/workflow'
 import { MAP_DEPTS, MAP_NODES, MAP_SUBS, MAP_KEYS, mapGeometry, mapViewer, cellOf } from '../lib/flowMap'
 
 const nf = (v) => Number(v || 0).toLocaleString('ko-KR')
@@ -26,13 +25,10 @@ export default function FlowMap() {
 
   const { data: c = null } = useQuery({ ...flowCountsQuery, enabled: !!profile })
   const { data: d = null } = useQuery({ ...docCountsQuery, enabled: !!profile })
-  // 관제탑 숫자(발주 필요 · 입고 지연)는 무거워서 구매자재 숫자를 볼 수 있을 때만 받는다 — 관제탑과 같은 키
+  // 구매자재 「입고 지연 · 곧 입고 · 독촉 필요」 — 구매발주만 가볍게 (v4.276.0 · 예전엔 관제탑 전체를 받았다)
   const needCt = !!profile && (viewer.all || viewer.mine === '구매자재') && canAccessPath(profile, '/inbound')
-  const { data: ctData } = useQuery({
-    queryKey: ['controlTower', 'all'], queryFn: () => fetchControlTowerData('all'),
-    enabled: needCt, staleTime: 5 * 60 * 1000,
-  })
-  const ct = needCt ? ctKpiOf(ctData, computeControlTower) : null
+  const { data: ctK = null } = useQuery({ ...inboundKpiQuery, enabled: needCt })
+  const ct = needCt ? ctK : null
   const data = { c, ct, d }
 
   const ref = useRef(null)

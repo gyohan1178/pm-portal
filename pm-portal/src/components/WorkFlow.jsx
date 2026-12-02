@@ -7,9 +7,8 @@ import { flowCountsQuery, flowSnapshot, readSeen, writeSeen, grew, shrank } from
 import { docCountsQuery } from '../lib/docRequest'
 import { useMyProfile, canAccessPath } from '../hooks/useProfile'
 import { primaryCsCode } from '../lib/customers'
-import { fetchControlTowerData } from '../lib/controlTowerData'
-import { computeControlTower } from '../lib/controlTower'
-import { visibleDepts, isLead, flowOf, ctKpiOf, DEPT_LABEL } from '../lib/workflow'
+import { inboundKpiQuery } from '../lib/flowInbound'
+import { visibleDepts, isLead, flowOf, DEPT_LABEL } from '../lib/workflow'
 
 const TONE = {
   red: 'bg-red-50 text-red-600 border-red-200',
@@ -42,13 +41,8 @@ export default function WorkFlow({ hero = false }) {
   // 구매자재 흐름만 관제탑 숫자(부족 · 발주 필요 · 입고 지연)를 쓴다 — 무거우므로 그 탭을 볼 때만.
   //   관제탑 화면과 같은 키라 첫 화면에서는 한 번만 받는다
   const needCt = cur === '구매자재' && canAccessPath(profile, '/inbound')
-  const { data: ctData } = useQuery({
-    queryKey: ['controlTower', 'all'],
-    queryFn: () => fetchControlTowerData('all'),
-    enabled: !!profile && needCt,
-    staleTime: 5 * 60 * 1000,
-  })
-  const ct = needCt ? ctKpiOf(ctData, computeControlTower) : null
+  const { data: ctK = null } = useQuery({ ...inboundKpiQuery, enabled: !!profile && needCt })   // 입고 숫자만 (v4.276.0)
+  const ct = needCt ? ctK : null
 
   const known = c !== null
   const pcs = (primaryCsCode(profile) || 'ax').toLowerCase()

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 
 // 현재 로그인 사용자의 프로필(role, status) 조회
@@ -79,14 +79,20 @@ export const myProfileQuery = {
 
 // 페이지 어디서든 내 편집권한 확인 (뷰어 가드용) — 로딩 중엔 true(RLS가 최종 방어)
 // 지금 로그인한 사람. 할 일 담당자·댓글 작성자에 쓴다.
+// 처음 화면(App)이 이미 받은 내 프로필이 있으면 그것으로 시작한다 — 같은 줄을 두 번 받지 않게 (v4.276.0)
+function seedFromApp(qc) {
+  const hit = qc.getQueriesData({ queryKey: ['profile'] }).find(([, v]) => v && v.id)
+  return hit ? { initialData: hit[1], initialDataUpdatedAt: qc.getQueryState(hit[0])?.dataUpdatedAt } : {}
+}
 export function useMe() {
-  const { data } = useQuery(myProfileQuery)   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
+  const qc = useQueryClient()
+  const { data } = useQuery({ ...myProfileQuery, ...seedFromApp(qc) })   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
   return data || null
 }
 
 export function useCanEdit() {
   const { data } = useQuery({
-    ...myProfileQuery,   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
+    ...myProfileQuery, ...seedFromApp(useQueryClient()),   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
   })
   return data ? canEdit(data) : true
 }
@@ -97,7 +103,7 @@ export function useCanEdit() {
 //   모를 때는 숨기는 쪽을 택한다.
 export function useCanEditStrict() {
   const { data, isLoading } = useQuery({
-    ...myProfileQuery,   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
+    ...myProfileQuery, ...seedFromApp(useQueryClient()),   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
   })
   if (isLoading || !data) return false
   return canEdit(data)
@@ -108,7 +114,7 @@ export function useCanEditStrict() {
 //   (처리 — 불출·발주·반려 — 는 편집 권한자만 할 수 있다)
 export function useCanRequest() {
   const { data } = useQuery({
-    ...myProfileQuery,   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
+    ...myProfileQuery, ...seedFromApp(useQueryClient()),   // 내 프로필 한 번만 받아 같이 쓴다 (v4.115.1)
   })
   if (!data) return true
   // 거절·대기 계정만 막는다. 그 외에는 역할과 무관하게 요청할 수 있다.
@@ -253,6 +259,6 @@ export function canAccessPath(profile, pathname) {
 // 세션 없이 현재 사용자 프로필 조회 (profile prop 못 받는 컴포넌트용)
 export function useMyProfile() {
   return useQuery({
-    ...myProfileQuery,
+    ...myProfileQuery, ...seedFromApp(useQueryClient()),
   })
 }

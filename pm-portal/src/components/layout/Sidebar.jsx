@@ -37,7 +37,7 @@ function useFlowFresh(profile, on) {
   const menuReady = useMenuReady()
   const dept = on ? visibleDepts(profile)[0] : null
   const { data: c0 = null } = useQuery({ ...flowCountsQuery, enabled: menuReady && !!profile && !!dept })
-  const { data: dc = null } = useQuery({ ...docCountsQuery, enabled: !!profile && !!dept })
+  const { data: dc = null } = useQuery({ ...docCountsQuery, enabled: menuReady && !!profile && !!dept })   // 메뉴 숫자도 화면 뜬 뒤 (v4.276.0)
   const c = c0 ? { ...c0, doc: dc } : null
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -215,7 +215,7 @@ function useAlertCounts(buy = false) {
       })())
       // v4.257.0 — 업무 흐름 숫자(pm_order_confirm_summary)와 같은 계산이라 그 결과를 같이 쓴다 (예전엔 같은 무거운 계산을 두 번 했다)
       if (buy) tasks.push((async () => {
-        const f = await qc.fetchQuery({ ...flowCountsQuery, staleTime: 0 }).catch(() => null)
+        const f = await qc.fetchQuery(flowCountsQuery).catch(() => null)   // 2분 안에 받은 것이면 그대로 (v4.276.0)
         out['/orders'] = f?.ord_by_po ? Number(f.ord_unconfirmed) || 0 : await countUnconfirmedOrders()
       })())   // 진행 중 줄 보기(SQL) 전이면 실패 → 숫자 없음
       if (buy) tasks.push((async () => {
@@ -233,17 +233,17 @@ function useAlertCounts(buy = false) {
         const user = await myAuthUser()   // 이 브라우저의 로그인 정보 — 인증 서버에 안 다녀옴 (v4.115.1)
         if (!user) return
         const t = todayISO()
-        const [{ data: p }, { data: todos }, { data: ck }] = await Promise.all([
+        const [{ data: p }, { data: todos }, { data: ck }, { data: ppl }] = await Promise.all([
           supabase.from('pm_profiles').select('id,name').eq('id', user.id).maybeSingle(),
           supabase.rpc('pm_todo_items'),
           supabase.from('pm_cell_check').select('location,checked_by').eq('check_date', t),
+          supabase.from('pm_settings').select('value').eq('key', 'cycle_people').maybeSingle(),   // 같이 받는다 (v4.276.0)
         ])
         if (p) out['/todo'] = alertCountFor(todos || [], p)
         // 오늘 순환 실사가 안 끝났으면 1 더한다 (v4.78.0) — 담당 렉이 있는 사람만 · 실사하는 날만
         try {
           if (p?.name && isWorkday(t, isHoliday)) {
             // v4.120.0 — 사람별 하루 목표 · 도우미(남의 렉을 같이 도는 사람은 자기가 센 칸만)
-            const { data: ppl } = await supabase.from('pm_settings').select('value').eq('key', 'cycle_people').maybeSingle()
             const helpOf = helperOf(ppl?.value, p.name)
             const { data: ow, error: oe } = helpOf
               ? await supabase.from('pm_rack_owner').select('*').in('owner_name', helpOf)
@@ -426,7 +426,8 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   const alerts = useAlertCounts(isPurchasing(profile))
   const flowFresh = useFlowFresh(profile, canSeeFlow(profile))
   // 자료 요청 — 영업은 처리할 요청, 그 밖 부서는 받았는데 아직 확인 안 한 것 (v4.98.0)
-  const { data: docN } = useQuery({ ...docCountsQuery, enabled: !!profile })
+  const docReady = useMenuReady()
+  const { data: docN } = useQuery({ ...docCountsQuery, enabled: docReady && !!profile })   // 화면 뜬 뒤 (v4.276.0)
   const docBadge = !docN ? 0 : profile?.dept === '영업' ? docN.open : (docN.byDept?.[profile?.dept]?.recv || 0)
   const isAdmin = profile?.role === 'admin'
   const signupN = usePendingSignups(isAdmin)   // 승인 대기 가입 신청 (v4.115.0)

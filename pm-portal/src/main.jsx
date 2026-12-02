@@ -49,11 +49,23 @@ const queryClient = new QueryClient({
 //   키를 보지 않고 「열려 있는 쿼리 전부」를 다시 받는다. 화면 사이 갱신 누락을 메워 주고 있어 그대로 두되,
 //   업무 자료와 무관한 사이드바 알림 · 로그인 정보는 저장할 때마다 다시 받지 않는다.
 //   (알림은 10분마다 · 요청 화면에서 따로 갱신된다)
-const SKIP_ON_SAVE = new Set(['menuAlerts', 'profile', 'me', 'myRoleLite', 'myProfile', 'customers', 'dbUsage', 'tableSizes'])
+//   v4.276.0 — 메뉴 숫자(업무 흐름 · 자료 요청 · 가입 신청 · 실사 · 입고 숫자)도 빼고(5분마다 따로 받는다),
+//   한 저장에서 연달아 여러 번 부르면 한 번으로 묶는다 (받는 중이면 저장 뒤 값을 받도록 다시 시작 — 기본 동작)
+//   (예전엔 저장 한 번에 열린 화면 조회 전부를 3~5번씩 다시 시작했다)
+const SKIP_ON_SAVE = new Set(['menuAlerts', 'profile', 'me', 'myRoleLite', 'myProfile', 'customers', 'dbUsage', 'tableSizes',
+  'flowCounts', 'docRequests', 'pendingSignups', 'cycle', 'handlerDept', 'requestHandlers', 'pushPeople', 'todoRepeatPlan'])
 const origInvalidate = queryClient.invalidateQueries.bind(queryClient)
+let broadPending = null
+const broadAsked = new Set()   // 이번 묶음에서 이름을 대고 부른 키 — 빼는 목록에 있어도 그 키는 다시 받는다
 queryClient.invalidateQueries = (filters, options) => {
   if (Array.isArray(filters)) {
-    return origInvalidate({ predicate: q => !SKIP_ON_SAVE.has(q.queryKey?.[0]) }, options)
+    if (filters[0] != null) broadAsked.add(filters[0])
+    broadPending ||= new Promise((resolve) => setTimeout(() => {
+      const asked = new Set(broadAsked)
+      broadAsked.clear(); broadPending = null
+      resolve(origInvalidate({ predicate: q => !SKIP_ON_SAVE.has(q.queryKey?.[0]) || asked.has(q.queryKey?.[0]) }, options))
+    }, 0))
+    return broadPending
   }
   return origInvalidate(filters, options)
 }
