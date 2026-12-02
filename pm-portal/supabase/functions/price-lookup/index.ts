@@ -186,14 +186,32 @@ async function arrow(mpn: string): Promise<Offer[]> {
 // ── McMaster ── 승인받은 계정 + 클라이언트 인증서. 품번을 먼저 등록(구독)해야 단가를 준다 · 재고 · 납기 없음
 //   등록은 조회할 때 처음 한 번 (업체 쪽 등록 수 · 하루 등록 한도 있음, 숫자는 비공개)
 let mc: { c: unknown, t: string, until: number } | null = null
-const pem = (k: string) => env(k).replace(/\\n/g, '\n')
+// PEM 다시 짜기 — Secrets 칸에 붙이면 줄바꿈이 빠지거나 띄어쓰기로 바뀌고, openssl 은 「Bag Attributes」 글을 앞에 붙인다
+//   BEGIN … END 사이 글자만 모아 64자씩 다시 줄을 나눈다 (want: 받을 이름들 — 암호 걸린 키는 따로 막는다)
+const pem = (k: string, want: string[]) => {
+  const s = env(k).replace(/\\n/g, '\n')
+  const out: string[] = []
+  for (const m of s.matchAll(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/g)) {
+    if (m[1].startsWith('ENCRYPTED') || /Proc-Type:/i.test(m[2])) throw new Stop('인증서 키에 암호가 걸려 있음 — openssl 명령에 -nodes 를 붙여 다시 꺼내 넣으세요')
+    if (!want.includes(m[1])) continue
+    const b = m[2].replace(/[^A-Za-z0-9+/=]/g, '')
+    out.push(`-----BEGIN ${m[1]}-----\n${b.match(/.{1,64}/g)?.join('\n') || ''}\n-----END ${m[1]}-----\n`)
+  }
+  return out.join('')
+}
 async function mcLogin() {
   if (mc && mc.until > Date.now()) return mc
   let c = mc?.c
   if (!c) {
     const make = (Deno as any).createHttpClient
     if (typeof make !== 'function') throw new Stop('이 서버에서는 인증서 접속이 안 됨')
-    try { c = make({ cert: pem('MCMASTER_CERT'), key: pem('MCMASTER_KEY') }) } catch { throw new Stop('인증서를 읽지 못함 — PEM 글 전체를 넣었는지 확인하세요') }
+    const cert = pem('MCMASTER_CERT', ['CERTIFICATE']), key = pem('MCMASTER_KEY', ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY'])
+    if (!cert) throw new Stop('인증서를 읽지 못함 — MCMASTER_CERT 에 -----BEGIN CERTIFICATE----- 부터 END 까지 넣었는지 확인하세요')
+    if (!key) throw new Stop('인증서를 읽지 못함 — MCMASTER_KEY 에 -----BEGIN PRIVATE KEY----- 부터 END 까지 넣었는지 확인하세요')
+    // Deno 2 는 cert · key, 그 전 판은 certChain · privateKey — 모르는 이름은 조용히 무시하므로 판을 보고 하나만 쓴다
+    const major = Number(String((Deno as any).version?.deno || '2').split('.')[0]) || 2
+    const o = major >= 2 ? { cert, key } : { certChain: cert, privateKey: key }
+    try { c = make(o) } catch (e) { throw new Stop('인증서를 읽지 못함 — ' + String((e as Error)?.message || e).slice(0, 120)) }
   }
   let r: Awaited<ReturnType<typeof call>>
   try { r = await call('https://api.mcmaster.com/v1/login', { method: 'POST', client: c, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ UserName: env('MCMASTER_USER'), Password: env('MCMASTER_PASSWORD') }) }) } catch { throw new Stop('McMaster 접속 실패 — 인증서를 확인하세요') }
