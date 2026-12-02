@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, Fragment } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { toastError } from '../../lib/toast'
@@ -8,6 +8,7 @@ import { useCustomers } from '../../hooks/useCustomers'
 import { SkelBar, SkeletonRows } from '../../components/ux/Skeleton'
 import InfoTip from '../../components/ux/InfoTip'
 import Spin from '../../components/ux/Spin'
+import { fetchAssyQuotes, latestByCode, quoteFor, marginOf, marginTone, QUOTE_ST } from '../../lib/costMargin'
 
 const won = n => (Math.round(Number(n) || 0)).toLocaleString('ko-KR')
 const n0 = n => (Number(n) || 0).toLocaleString('ko-KR')
@@ -39,7 +40,19 @@ const SUM_COLS = [
   { key: 'total',  label: '원자재 합계', defaultWidth: 126, style: { textAlign: 'right' } },
   { key: 'cover',  label: '단가 반영률', defaultWidth: 96, style: { textAlign: 'right' } },
   { key: 'harn',   label: '하네스',     defaultWidth: 72, style: { textAlign: 'right' } },
+  // 마진율 (v4.281.0) — 최근 매출견적의 견적가 · 작업비를 그대로 불러와 계산
+  { key: 'labor',  label: '작업비',     defaultWidth: 90, style: { textAlign: 'right' } },
+  { key: 'cost',   label: '원가 합계',  defaultWidth: 112, style: { textAlign: 'right' } },
+  { key: 'quote',  label: '최근 견적',  defaultWidth: 230 },
+  { key: 'qkrw',   label: '견적가 (원)', defaultWidth: 112, style: { textAlign: 'right' } },
+  { key: 'margin', label: '마진율',     defaultWidth: 80, style: { textAlign: 'right' } },
+  { key: 'then',   label: '견적 당시',  defaultWidth: 104, style: { textAlign: 'right' } },
 ]
+const MARGIN_ONLY = ['labor', 'cost', 'quote', 'qkrw', 'margin', 'then']
+const MARGIN_VIEW = ['code', 'name', 'total', 'cover', ...MARGIN_ONLY]
+const pct = (v) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`)
+const ls = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
+const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)) } catch { /* 없으면 이번만 */ } }
 
 const DET_COLS = [
   { key: 'grp',    label: '분류',       defaultWidth: 72 },
@@ -81,6 +94,19 @@ export default function CostSummary({ csId, csName }) {
   const [xlAsk, setXlAsk] = useState(null)    // null | 'scope' | 'kind'
   const [xlAll, setXlAll] = useState(false)   // 전 고객사인가
   const { data: customers = [] } = useCustomers()
+  // 마진율 기준 (v4.281.0) — 화면에서 바꾸면 기억. 환율은 견적이력 화면과 같은 값을 함께 쓴다
+  const [qWon, setQWon] = useState(() => ls('cost_margin_won', '0') === '1')
+  const [rateMode, setRateMode] = useState(() => ls('cost_margin_rate', 'quote'))
+  const [manualRate, setManualRate] = useState(() => Number(ls('pm_quote_sellrate', '1400')) || 1400)
+  const [lowOnly, setLowOnly] = useState(false)
+  const [view, setView] = useState(() => ls('cost_view', 'cost'))   // cost = 예전 그대로 · margin = 마진 칸 (노트북 화면에 한눈에)
+  const cols = view === 'margin' ? SUM_COLS.filter((c) => MARGIN_VIEW.includes(c.key)) : SUM_COLS.filter((c) => !MARGIN_ONLY.includes(c.key))
+  const { data: qLines = [], error: qErr } = useQuery({
+    queryKey: ['cost-quotes', csId], queryFn: () => fetchAssyQuotes(csId), enabled: !!csId && view === 'margin', staleTime: 5 * 60 * 1000,
+  })
+  const qMap = useMemo(() => latestByCode(qLines, qWon), [qLines, qWon])
+  const effRate = manualRate >= 500 ? manualRate : 1400
+  const mOf = (r) => marginOf(r, quoteFor(qMap, r.project_code), { rate: rateMode, manualRate: effRate })
 
   const { data: rows = [], isFetching } = useQuery({
     queryKey: ['cost-summary', csId],
@@ -96,19 +122,22 @@ export default function CostSummary({ csId, csName }) {
     staleTime: 5 * 60 * 1000,
   })
 
-  const list = useMemo(() => {
+  const baseList = useMemo(() => {
     const k = q.trim().toLowerCase()
-    if (!k) return rows
-    return rows.filter(r =>
+    return !k ? rows : rows.filter(r =>
       String(r.project_code || '').toLowerCase().includes(k) ||
       String(r.project_name || '').toLowerCase().includes(k))
   }, [rows, q])
+  // 「마진 15% 미만만」은 보이는 줄만 거른다 — 카드 · 합계 · 엑셀은 검색 결과 전체 (단가 확인중은 마진을 믿을 수 없어 뺀다)
+  const list = useMemo(() => (lowOnly && view === 'margin')
+    ? baseList.filter((r) => { if (!isPriced(r)) return false; const m = marginOf(r, quoteFor(qMap, r.project_code), { rate: rateMode, manualRate: manualRate >= 500 ? manualRate : 1400 }); return m && m.pct < 0.15 })
+    : baseList, [baseList, lowOnly, view, qMap, rateMode, manualRate])
 
-  const sum = useMemo(() => sumOf(list), [list])
+  const sum = useMemo(() => sumOf(baseList), [baseList])
   // 엑셀은 반영률 95% 이상만 금액을 낸다. 화면도 같은 숫자를 보여야
   // "왜 다르지" 가 안 생긴다.
-  const sumP = useMemo(() => sumPriced(list), [list])
-  const hold = useMemo(() => list.filter(r => !isPriced(r)).length, [list])
+  const sumP = useMemo(() => sumPriced(baseList), [baseList])
+  const hold = useMemo(() => baseList.filter(r => !isPriced(r)).length, [baseList])
 
   const cover = (r) => {
     const p = Number(r.priced_kinds || 0), n = Number(r.no_price_kinds || 0)
@@ -138,9 +167,9 @@ export default function CostSummary({ csId, csName }) {
         }
         if (!books.length) { toastError('내보낼 것이 없습니다'); return }
       } else {
-        if (!list.length) { toastError('내보낼 것이 없습니다'); return }
+        if (!baseList.length) { toastError('내보낼 것이 없습니다'); return }
         books = [{
-          csName, rows: list, sum,
+          csName, rows: baseList, sum,
           detail: open && detail.length
             ? { code: open.code, name: open.name, rows: detail } : null,
         }]
@@ -165,7 +194,7 @@ export default function CostSummary({ csId, csName }) {
       {/* 지표 */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Card label="원자재 매입 합계" value={won(sumP.total) + '원'} loading={first}
-              sub={`상위품번 ${n0(list.length - hold)}개 산출 · BOM ${n0(sum.rows)}행`} accent="slate"
+              sub={`상위품번 ${n0(baseList.length - hold)}개 산출 · BOM ${n0(sum.rows)}행`} accent="slate"
               tip={`지금 목록(검색 반영)의 상위품번 중 단가 반영률 ${pctMin}% 이상인 것만 「원자재 합계」를 더한 값. 「단가 확인중」(반영률 ${pctMin}% 미만)은 빠집니다. 엑셀 총괄과 같은 숫자입니다.`} />
         <Card label="파트" value={won(sumP.part) + '원'} loading={first}
               sub={sumP.total > 0 ? `${Math.round(sumP.part / sumP.total * 100)}%` : '—'} accent="sky"
@@ -199,6 +228,29 @@ export default function CostSummary({ csId, csName }) {
           className="px-3 py-2 text-sm rounded-lg border border-slate-200 w-64" />
         <span className="text-xs text-slate-400">{n0(list.length)}개</span>
         {isFetching && <span className="inline-flex items-center gap-1.5 text-xs text-slate-400"><Spin />불러오는 중…</span>}
+        <span className="flex items-center gap-1 text-[11.5px] text-slate-500 flex-wrap" data-cost-margin-opts>
+          <span className="inline-flex rounded-lg border border-slate-200 overflow-hidden mr-1" data-cost-view>
+            {[['cost', '💵 원가 보기'], ['margin', '📈 마진 보기']].map(([v, t]) => (
+              <button key={v} type="button" onClick={() => { setView(v); lsSet('cost_view', v) }}
+                className={`px-2.5 py-0.5 font-bold ${view === v ? 'bg-slate-800 text-white' : 'bg-white text-slate-500'}`}>{t}</button>))}
+          </span>
+          {view === 'margin' && <>
+          <span className="font-bold text-slate-400">마진 기준</span>
+          {[[false, '최근 견적'], [true, '수주만']].map(([v, t]) => (
+            <button key={t} type="button" onClick={() => { setQWon(v); lsSet('cost_margin_won', v ? 1 : 0) }}
+              className={`px-2 py-0.5 rounded-lg border ${qWon === v ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-slate-200'}`}>{t}</button>))}
+          <span className="ml-1 font-bold text-slate-400">USD 환율</span>
+          {[['quote', '그 견적 환율'], ['manual', '지금 환율']].map(([v, t]) => (
+            <button key={v} type="button" onClick={() => { setRateMode(v); lsSet('cost_margin_rate', v) }}
+              className={`px-2 py-0.5 rounded-lg border ${rateMode === v ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-slate-200'}`}>{t}</button>))}
+          {rateMode === 'manual' && <input type="number" value={manualRate} min={500} max={3000} data-cost-rate
+            onChange={(e) => { const v = Number(e.target.value) || 0; setManualRate(v); if (v >= 500) lsSet('pm_quote_sellrate', v) }}
+            className="w-20 px-1.5 py-0.5 border border-slate-200 rounded-lg text-right" />}
+          <button type="button" onClick={() => setLowOnly(!lowOnly)} data-cost-low
+            className={`ml-1 px-2 py-0.5 rounded-lg border ${lowOnly ? 'bg-amber-500 border-amber-500 text-white' : 'bg-white border-amber-200 text-amber-700'}`}>⚠ 마진 15% 미만만</button>
+          </>}
+          {qErr && <span className="text-rose-500">견적을 불러오지 못했습니다</span>}
+        </span>
         <button onClick={() => setXlAsk('scope')} disabled={xlBusy}
           title="표지와 총괄표가 있는 제출용 엑셀"
           className="ml-auto px-3 py-1.5 text-xs font-bold rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 whitespace-nowrap">
@@ -270,65 +322,78 @@ export default function CostSummary({ csId, csName }) {
       )}
 
       {first && (
-        <ResizableTable cols={SUM_COLS} storageKey="cost_summary_cols">
-          {() => <tbody data-cost-loading><SkeletonRows cols={SUM_COLS.length} rows={8} /></tbody>}
+        <ResizableTable cols={cols} storageKey="cost_summary_cols">
+          {() => <tbody data-cost-loading><SkeletonRows cols={cols.length} rows={8} /></tbody>}
         </ResizableTable>
       )}
 
       {list.length > 0 && (
-        <ResizableTable cols={SUM_COLS} storageKey="cost_summary_cols">
+        <ResizableTable cols={cols} storageKey="cost_summary_cols">
           {() => (
             <tbody>
               {list.map(r => {
                 const cv = cover(r)
                 const on = open?.id === r.project_id
                 const ok = isPriced(r)
+                const qq = quoteFor(qMap, r.project_code), m = mOf(r), qh = qq?.pm_quotes || {}
+                const dim = !ok ? ' opacity-50' : ''
+                const tip = !ok ? `단가 반영률 ${pctMin}% 미만 — 원가가 덜 잡혀 마진이 실제보다 높게 나올 수 있습니다` : ''
+                const td = 'px-3 py-2 whitespace-nowrap overflow-hidden'
+                // 칸 이름 → 칸 (보기에 따라 고른 칸만 그린다)
+                const cell = {
+                  code: <td className={`${td} font-mono font-bold text-indigo-600`}>{on ? '▾ ' : '▸ '}{r.project_code}</td>,
+                  name: <td className={`${td} text-slate-600`} title={r.project_name || ''}>{r.project_name || <span className="text-slate-300">(이름 없음)</span>}</td>,
+                  rows: <td className={`${td} text-right text-slate-400`}>{n0(r.bom_rows)}</td>,
+                  kinds: <td className={`${td} text-right text-slate-500`}>{n0(r.item_kinds)}</td>,
+                  part: <td className={`${td} text-right text-sky-700`}>{won(r.part_krw)}</td>,
+                  mach: <td className={`${td} text-right text-amber-700`}>{won(r.mach_krw)}</td>,
+                  etc: <td className={`${td} text-right text-slate-500`}>{won(r.etc_krw)}</td>,
+                  total: <td className={`${td} text-right font-bold ${ok ? 'text-slate-900' : 'text-rose-600'}`}>{ok ? won(r.total_krw) : '단가 확인중'}</td>,
+                  cover: <td className={`${td} text-right font-bold ${cv == null ? 'text-slate-300' : cv >= 0.9 ? 'text-emerald-600' : cv >= 0.5 ? 'text-amber-600' : 'text-rose-600'}`}>{cv == null ? '—' : (cv * 100).toFixed(0) + '%'}</td>,
+                  harn: <td className={`${td} text-right text-emerald-600`}>{Number(r.harness_kinds) > 0 ? n0(r.harness_kinds) + '종' : ''}</td>,
+                  labor: <td className={`${td} text-right text-slate-500`}>{m ? won(m.labor) : '—'}</td>,
+                  cost: <td className={`${td} text-right font-bold${dim}`} title={tip}>{m ? won(m.cost) : '—'}</td>,
+                  quote: <td className={td} data-cost-quote={r.project_code}
+                    title={qq ? `${qh.quote_no} · ${qh.quote_date} · ${QUOTE_ST[qh.status] || qh.status || ''}${m?.currency === 'USD' ? ` · 환율 ${m.fx}` : ''}` : '이 상위품번으로 낸 매출견적이 없습니다'}>
+                    {qq ? <>
+                      <b>{m?.currency === 'USD' ? `$${Number(qq.unit_price).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : `₩${won(qq.unit_price)}`}</b>
+                      <span className="text-[10.5px] text-slate-400"> · {String(qh.quote_date || '').slice(5).replace('-', '/')} · {qh.quote_no}</span>
+                      {qh.status && <span className={`ml-1 px-1 rounded text-[10px] font-bold ${qh.status === 'won' ? 'bg-emerald-100 text-emerald-700' : qh.status === 'sent' ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}`}>{QUOTE_ST[qh.status] || qh.status}</span>}
+                    </> : <span className="text-slate-300">견적 없음</span>}
+                  </td>,
+                  qkrw: <td className={`${td} text-right`}>{m ? won(m.price) : '—'}</td>,
+                  margin: <td className={`${td} text-right${dim}`} title={tip} data-cost-margin={r.project_code}>
+                    {!m ? '—' : !ok ? <span className="text-[11px] text-rose-500">확인중</span> : <span className={`px-1.5 rounded font-extrabold ${marginTone(m.pct)}`}>{pct(m.pct)}</span>}</td>,
+                  then: <td className={`${td} text-right text-slate-400 text-[11px]`} title="그 견적을 낼 때 저장된 원가(자재비 + 작업비)로 본 마진">
+                    {m?.thenPct != null ? <>{pct(m.thenPct)}{m.drop != null && Math.abs(m.drop) >= 0.005 && <span className={m.drop < 0 ? 'text-rose-500 ml-1' : 'text-emerald-600 ml-1'}>{m.drop < 0 ? '▼' : '▲'}{Math.abs(m.drop * 100).toFixed(1)}</span>}</> : '—'}</td>,
+                }
                 return (
                   <tr key={r.project_id}
                     onClick={() => setOpen(on ? null : {
                       id: r.project_id, code: r.project_code, name: r.project_name })}
                     className={`border-b border-slate-100 cursor-pointer ${
                       on ? 'bg-indigo-50' : ok ? 'hover:bg-slate-50' : 'bg-rose-50/50 hover:bg-rose-50'}`}>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden font-mono font-bold text-indigo-600">
-                      {on ? '▾ ' : '▸ '}{r.project_code}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-slate-600" title={r.project_name || ''}>
-                      {r.project_name || <span className="text-slate-300">(이름 없음)</span>}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-right text-slate-400">{n0(r.bom_rows)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-right text-slate-500">{n0(r.item_kinds)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-right text-sky-700">{won(r.part_krw)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-right text-amber-700">{won(r.mach_krw)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-right text-slate-500">{won(r.etc_krw)}</td>
-                    <td className={`px-3 py-2 whitespace-nowrap overflow-hidden text-right font-bold ${ok ? 'text-slate-900' : 'text-rose-600'}`}>
-                      {ok ? won(r.total_krw) : '단가 확인중'}
-                    </td>
-                    <td className={`px-3 py-2 whitespace-nowrap overflow-hidden text-right font-bold ${
-                      cv == null ? 'text-slate-300' : cv >= 0.9 ? 'text-emerald-600' : cv >= 0.5 ? 'text-amber-600' : 'text-rose-600'}`}>
-                      {cv == null ? '—' : (cv * 100).toFixed(0) + '%'}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap overflow-hidden text-right text-emerald-600">
-                      {Number(r.harness_kinds) > 0 ? n0(r.harness_kinds) + '종' : ''}
-                    </td>
+                    {cols.map((c) => <Fragment key={c.key}>{cell[c.key]}</Fragment>)}
                   </tr>
                 )
               })}
-              <tr className="bg-slate-100 font-bold">
-                <td className="px-3 py-2.5 text-slate-800">합계</td>
-                <td className="px-3 py-2.5 text-slate-400">
-                  {hold > 0 ? `${n0(list.length)}개 중 ${n0(list.length - hold)}개 산출` : `${n0(list.length)}개 상위품번`}
-                </td>
-                <td className="px-3 py-2.5 text-right text-slate-500">{n0(sum.rows)}</td>
-                <td className="px-3 py-2.5"></td>
-                <td className="px-3 py-2.5 text-right text-sky-700">{won(sumP.part)}</td>
-                <td className="px-3 py-2.5 text-right text-amber-700">{won(sumP.mach)}</td>
-                <td className="px-3 py-2.5 text-right text-slate-500">{won(sumP.etc)}</td>
-                <td className="px-3 py-2.5 text-right text-slate-900">{won(sumP.total)}</td>
-                <td className="px-3 py-2.5 text-right text-slate-500">
-                  {coverAll == null ? '—' : (coverAll * 100).toFixed(0) + '%'}
-                </td>
-                <td className="px-3 py-2.5"></td>
-              </tr>
+              {(() => {
+                const t = 'px-3 py-2.5'
+                const qn = list.filter((r) => quoteFor(qMap, r.project_code)).length
+                const low = list.filter((r) => { const m = mOf(r); return isPriced(r) && m && m.pct < 0.15 }).length
+                const tot = {
+                  code: <td className={`${t} text-slate-800`}>합계</td>,
+                  name: <td className={`${t} text-slate-400`}>{hold > 0 ? `${n0(baseList.length)}개 중 ${n0(baseList.length - hold)}개 산출` : `${n0(baseList.length)}개 상위품번`}{list.length !== baseList.length ? ` · 보이는 줄 ${n0(list.length)}` : ''}</td>,
+                  rows: <td className={`${t} text-right text-slate-500`}>{n0(sum.rows)}</td>,
+                  part: <td className={`${t} text-right text-sky-700`}>{won(sumP.part)}</td>,
+                  mach: <td className={`${t} text-right text-amber-700`}>{won(sumP.mach)}</td>,
+                  etc: <td className={`${t} text-right text-slate-500`}>{won(sumP.etc)}</td>,
+                  total: <td className={`${t} text-right text-slate-900`}>{won(sumP.total)}</td>,
+                  cover: <td className={`${t} text-right text-slate-500`}>{coverAll == null ? '—' : (coverAll * 100).toFixed(0) + '%'}</td>,
+                  quote: <td className={`${t} text-[11px] font-normal text-slate-400`}>견적 있음 {n0(qn)}개{low ? ` · 15% 미만 ${n0(low)}개` : ''}</td>,
+                }
+                return <tr className="bg-slate-100 font-bold">{cols.map((c) => <Fragment key={c.key}>{tot[c.key] || <td className={t} />}</Fragment>)}</tr>
+              })()}
             </tbody>
           )}
         </ResizableTable>
@@ -395,7 +460,8 @@ export default function CostSummary({ csId, csName }) {
         · <b>파트</b> 전장·커넥터·케이블·하드웨어 &nbsp;·&nbsp; <b>가공물</b> 판금·브라켓·외주 가공 &nbsp;·&nbsp; <b>기타</b> 사 오는 어셈블리·미분류<br />
         · <b>하네스</b>는 고객사마다 합계 포함 여부가 다릅니다. 엑셀 표지의 산출 기준을 보세요.<br />
         · 하위 부품이 별도로 산정된 어셈블리는 중복 산정을 피하기 위해 합계에서 뺍니다.<br />
-        · <b>단가 반영률 {Math.round(COVER_MIN * 100)}% 미만</b>인 상위품번은 금액을 내지 않고 「단가 확인중」으로 둡니다. 붉게 표시되며 합계에 들어가지 않습니다.
+        · <b>단가 반영률 {Math.round(COVER_MIN * 100)}% 미만</b>인 상위품번은 금액을 내지 않고 「단가 확인중」으로 둡니다. 붉게 표시되며 합계에 들어가지 않습니다.<br />
+        · <b>마진율</b> = (최근 매출견적가 원화 − 원가 합계) ÷ 견적가 · 원가 합계 = 지금 원자재 합계 + 그 견적의 작업비 · 0% 미만 빨강 · 15% 미만 주황 (견적이력 「품번별」 마진과 같은 식) · 실주 견적은 뺌 · 「견적 당시」는 견적 낼 때 저장된 원가로 본 마진(▼ 는 그 뒤 원가가 올라 깎인 만큼)
       </p>
     </div>
   )
