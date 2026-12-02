@@ -13,8 +13,22 @@ import { useConfirm } from '../../components/ux/ConfirmDialog'
 import Spin from '../../components/ux/Spin'
 import { useCustomers } from '../../hooks/useCustomers'
 import { PriceModal } from '../../components/PriceBoard'
-import { canPrice, MAX_PARTS } from '../../lib/priceLookup'
+import { canPrice, MAX_PARTS, VENDOR_NAME, VENDORS, MC } from '../../lib/priceLookup'
 import { useMyProfile } from '../../hooks/useProfile'
+
+// 이 기능이 비고에 붙이는 「시세 …」 토막 — 다시 넣을 때 이것만 바꾸고 사람이 적은 글은 둔다 (v4.277.0)
+const SHOP_NAMES = [...VENDORS, MC].map((v) => v.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+const PRICE_NOTE = new RegExp(String.raw`\s*·?\s*시세 (?:${SHOP_NAMES}) \d{2}/\d{2}(?: · 재고 [\d,]+)?(?: · [\d,]+개로 \(최소 · 구매 단위 · 싼 구간\))?`, 'g')
+// 담기함 머리 정렬 (v4.277.0) — 누른 순간의 순서를 고정한다 (구매처를 바꿔도 줄이 튀지 않게 · 다시 누르면 다시 정렬)
+const SORTS = {
+  no: { label: '장', get: (c, g) => g?.no ?? 999 },
+  code: { label: '기준코드', get: (c) => c.items?.std_code || '' },
+  vendor: { label: '구매처', get: (c) => c.vendors?.name || '힣' },
+  qty: { label: '수량', get: (c) => Number(c.qty) || 0 },
+  date: { label: '납기', get: (c) => c.promise_date || '9999' },
+  price: { label: '단가', get: (c) => Number(c.unit_price ?? c.items?.purchase_price) || 0 },
+  memo: { label: '비고', get: (c) => c.memo || '' },
+}
 
 // 발주 담기함 (장바구니) — 자재요청에서 담아 둔 것을 모아 한꺼번에 발주로 등록한다.
 //
@@ -122,6 +136,8 @@ export default function PoCart({ open, onClose }) {
   const [ask, confirmEl] = useConfirm()   // 브라우저 기본 확인 창 대신 포털 확인 창 (v4.104.0)
   const { data: priceMe } = useMyProfile()
   const [price, setPrice] = useState(null)      // 시세 창 (v4.267.0)
+  const [priceBusy, setPriceBusy] = useState(false)
+  const [sort, setSort] = useState(null)        // { k, dir, order: [id…] } — 없으면 담은 순서
   const { data: cart = [], isLoading } = useQuery({ queryKey: ['poCart'], queryFn: fetchCart, enabled: !!open })
   const { data: customers = [] } = useCustomers()   // 담기함에서 고객사 고르기 (v4.161.0)
   const [bulkCs, setBulkCs] = useState('')
@@ -138,6 +154,67 @@ export default function PoCart({ open, onClose }) {
     return [...m.values()].map((g, i) => ({ ...g, no: i + 1 }))
   }, [cart])
   const noOf = useMemo(() => new Map(groups.map((g) => [g.key, g])), [groups])
+  const sortBy = (k) => {
+    if (!k) { setSort(null); return }
+    const dir = sort?.k === k ? -sort.dir : 1
+    const get = SORTS[k].get
+    const order = [...cart].sort((a, b) => {
+      const x = get(a, noOf.get(a.vendor_id || '__none')), y = get(b, noOf.get(b.vendor_id || '__none'))
+      return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true })) * dir
+    }).map((r) => r.id)
+    setSort({ k, dir, order })
+  }
+  const shown = useMemo(() => {
+    if (!sort) return cart
+    const at = new Map(sort.order.map((id, i) => [id, i]))
+    return [...cart].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))   // 새로 담은 줄은 맨 뒤
+  }, [cart, sort])
+
+  // 시세에서 고른 단가를 담기함에 (v4.277.0) — 구매처 · 단가(원화) · 살 수량(최소 · 구매 단위 · 더 싼 구간) · 비고에 근거
+  //   업체 약관 — 고른 한 건만 담기함에 남긴다 (시세 결과 전체는 저장하지 않음)
+  async function applyPrices(list) {
+    setPriceBusy(true)
+    try {
+      // 포털 구매처 — 시세 보기와 같은 이름 규칙으로 하나만 맞을 때 (디지키 · 마우저 · ONLINECOMPONENT · ARROW · 엘리먼트 · MCMASTERCARR)
+      const vs = must(await supabase.from('vendors').select('id,name'), '구매처 조회') || []
+      const vidOf = (id) => { const h = vs.filter((v) => VENDOR_NAME[id]?.test(String(v.name || '').trim())); return h.length === 1 ? h[0].id : null }
+      const md = todayISO().slice(5).replace('-', '/')
+      const jobs = [], noVendor = []
+      let lines = 0, save = 0
+      for (const p of list) {
+        const itemId = String(p.row.key).replace(/^i/, '')
+        const rows = cart.filter((x) => String(x.item_id) === itemId)
+        if (!rows.length) continue
+        const vid = vidOf(p.vendor.id)
+        if (!vid) noVendor.push(p.vendor.name)
+        const total = rows.reduce((a, x) => a + (Number(x.qty) || 0), 0)
+        const buy = Math.max(Number(p.offer?.at?.buy) || 0, Number(p.row.qty) || 0, total)
+        const extra = buy - total
+        const why = `시세 ${p.vendor.name} ${md}${p.offer?.stock != null ? ` · 재고 ${Number(p.offer.stock).toLocaleString('ko-KR')}` : ''}${extra > 0 ? ` · ${buy.toLocaleString('ko-KR')}개로 (최소 · 구매 단위 · 싼 구간)` : ''}`
+        // 총액 비교 — 지금(지금 단가 × 담은 수량) ↔ 바꾼 뒤(시세 단가 × 살 수량)
+        const old0 = Number(rows[0].unit_price ?? rows[0].items?.purchase_price)
+        if (old0 > 0) save += rows.reduce((a, x) => a + (Number(x.unit_price ?? x.items?.purchase_price) || 0) * (Number(x.qty) || 0), 0) - p.krw * buy
+        rows.forEach((x, i) => {
+          const keep = String(x.memo || '').replace(PRICE_NOTE, '').trim()
+          const memo = `${keep}${keep ? ' · ' : ''}${why}`.slice(0, 300)
+          jobs.push(supabase.from('pm_po_cart').update({
+            unit_price: p.krw, ...(vid ? { vendor_id: vid } : {}), memo,
+            ...(i === 0 && extra > 0 ? { qty: (Number(x.qty) || 0) + extra } : {}),
+            updated_at: new Date().toISOString(),
+          }).eq('id', x.id))
+          lines++
+        })
+      }
+      const res = await Promise.all(jobs)
+      const bad = res.find((r) => r.error)
+      reload()
+      if (bad) throw bad.error
+      toastSuccess(`${list.length}품목 · ${lines}줄에 시세 단가를 넣었습니다${save > 1 ? ` · 지금 단가보다 약 ${Math.round(save).toLocaleString('ko-KR')}원 덜 듦` : save < -1 ? ` · 지금 단가보다 약 ${Math.round(-save).toLocaleString('ko-KR')}원 더 듦` : ''}`)
+      if (noVendor.length) toastError(`포털에 구매처가 없어 단가만 넣음: ${[...new Set(noVendor)].join(', ')}`)
+      setPrice(null)
+    } catch (e) { toastError('시세 단가를 넣지 못했습니다: ' + e.message) }
+    finally { setPriceBusy(false) }
+  }
 
   const reload = () => qc.invalidateQueries({ queryKey: ['poCart'] })
 
@@ -235,7 +312,8 @@ export default function PoCart({ open, onClose }) {
   if (!open) return null
   return (<>
     {confirmEl}
-    {price && <PriceModal title="🔎 담기함 시세" desc="발주 전에 지금 단가 · 재고 · 납기를 봅니다. 담기함 값은 바꾸지 않습니다." rows={price} onClose={() => setPrice(null)} />}
+    {price && <PriceModal title="🔎 담기함 시세" desc="업체마다 살 수량(최소 · 구매 단위)으로 원화 단가를 비교해 가장 싼 곳이 기본으로 골라집니다 · 「지금」은 담기함 단가. 수량을 바꾸면 더 싼 구간도 볼 수 있습니다. 넣을 품목을 체크하고 「담기함에 넣기」 — 구매처 · 단가 · 수량 · 비고가 바뀝니다."
+      rows={price} onClose={() => setPrice(null)} pick={{ label: '담기함에 넣기', busy: priceBusy, onPick: applyPrices }} />}
     <div className="fixed inset-0 bg-black/40 flex items-start justify-center z-50 p-4 overflow-auto">
       <div className="bg-white rounded-2xl w-full max-w-6xl my-6" onClick={(e) => e.stopPropagation()}>
         {/* 머리 */}
@@ -272,7 +350,7 @@ export default function PoCart({ open, onClose }) {
             {canPrice(priceMe) && <button type="button" disabled={!cart.some((c) => c.items?.manufacturer_code)} data-cart-price
               onClick={() => {
                 const by = new Map()
-                cart.filter((c) => c.items?.manufacturer_code).forEach((c) => { const f = by.get(c.item_id); if (f) f.qty += Number(c.qty) || 0; else by.set(c.item_id, { key: `i${c.item_id}`, code: c.items.std_code, name: c.items.name, unit: c.items.unit || '', mfr: c.items.manufacturer || '', mpn: String(c.items.manufacturer_code).trim(), qty: Number(c.qty) || 0, price: Number(c.items.purchase_price) > 0 ? Number(c.items.purchase_price) : null, note: '' }) })
+                cart.filter((c) => c.items?.manufacturer_code).forEach((c) => { const f = by.get(c.item_id); const cur = Number(c.unit_price ?? c.items.purchase_price); if (f) f.qty += Number(c.qty) || 0; else by.set(c.item_id, { key: `i${c.item_id}`, code: c.items.std_code, name: c.items.name, unit: c.items.unit || '', mfr: c.items.manufacturer || '', mpn: String(c.items.manufacturer_code).trim(), qty: Number(c.qty) || 0, price: cur > 0 ? cur : null, note: c.vendors?.name ? `담기함 ${c.vendors.name}` : '' }) })
                 const all = [...by.values()].map((r) => ({ ...r, qty: Math.max(1, r.qty) }))
                 if (all.length > MAX_PARTS) toastError(`한 번에 ${MAX_PARTS}품목까지 — 앞에서부터 ${MAX_PARTS}품목만 조회합니다`)
                 setPrice(all.slice(0, MAX_PARTS))
@@ -318,19 +396,18 @@ export default function PoCart({ open, onClose }) {
                     <col className="w-40" /><col className="w-32" /><col /><col className="w-8" />
                   </colgroup>
                   <thead className="sticky top-0 bg-white z-10">
-                    <tr className="text-left text-slate-400 border-b border-slate-100">
-                      <th className="px-2 py-1.5 font-semibold text-center" title="같은 번호끼리 발주서 한 장">장</th>
-                      <th className="px-3 py-1.5 font-semibold">기준코드 / 품명</th>
-                      <th className="px-3 py-1.5 font-semibold">구매처</th>
-                      <th className="px-3 py-1.5 font-semibold text-right">수량</th>
-                      <th className="px-3 py-1.5 font-semibold">납기</th>
-                      <th className="px-3 py-1.5 font-semibold text-right">단가</th>
-                      <th className="px-3 py-1.5 font-semibold">비고</th>
-                      <th />
+                    <tr className="text-left text-slate-400 border-b border-slate-100" data-cart-head>
+                      {[['no', 'px-2 text-center', '같은 번호끼리 발주서 한 장'], ['code', 'px-3', null, '기준코드 / 품명'], ['vendor', 'px-3'], ['qty', 'px-3 text-right'], ['date', 'px-3'], ['price', 'px-3 text-right'], ['memo', 'px-3']].map(([k, cls, tip, label]) => (
+                        <th key={k} className={`${cls} py-1.5 font-semibold`} title={tip || undefined}>
+                          <button type="button" data-cart-sort={k} onClick={() => sortBy(k)} title="눌러서 정렬 · 한 번 더 누르면 반대로"
+                            className={`hover:text-slate-700 ${sort?.k === k ? 'text-indigo-600' : ''}`}>{label || SORTS[k].label}{sort?.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button>
+                        </th>
+                      ))}
+                      <th className="text-right pr-1">{sort && <button type="button" onClick={() => sortBy(null)} title="담은 순서로" data-cart-sort-reset className="text-[10px] text-slate-400 hover:text-slate-700">↺</button>}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {cart.map((c) => {
+                    {shown.map((c) => {
                       const g = noOf.get(c.vendor_id || '__none')
                       return (
                         <tr key={c.id} data-cart-row={c.id} className="border-t border-slate-100 align-top">
@@ -355,7 +432,7 @@ export default function PoCart({ open, onClose }) {
                             <VendorPicker value={c.vendor_id || ''} onChange={(id) => patch(c.id, { vendor_id: id || null })} />
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <input type="number" defaultValue={c.qty} min="0"
+                            <input key={`q${c.id}-${c.qty}`} type="number" defaultValue={c.qty} min="0"
                               onBlur={(e) => Number(e.target.value) !== Number(c.qty) && patch(c.id, { qty: Number(e.target.value) })}
                               className="w-20 px-2 py-1.5 text-sm text-right border border-slate-200 rounded-lg" />
                             <div className="text-[10px] text-slate-400 mt-0.5">{c.items?.unit || 'EA'}</div>
@@ -366,7 +443,7 @@ export default function PoCart({ open, onClose }) {
                               className="w-full px-2 py-1.5 text-sm border border-slate-200 rounded-lg" />
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <input type="number" defaultValue={c.unit_price ?? c.items?.purchase_price ?? ''} step="0.01"
+                            <input key={`p${c.id}-${c.unit_price}`} type="number" defaultValue={c.unit_price ?? c.items?.purchase_price ?? ''} step="0.01"
                               onBlur={(e) => {
                                 const v = e.target.value === '' ? null : Number(e.target.value)
                                 if (v !== (c.unit_price ?? null)) patch(c.id, { unit_price: v })
@@ -379,7 +456,7 @@ export default function PoCart({ open, onClose }) {
                             )}
                           </td>
                           <td className="px-3 py-2">
-                            <input defaultValue={c.memo || ''} title={c.memo || ''}
+                            <input key={`m${c.id}-${c.memo}`} defaultValue={c.memo || ''} title={c.memo || ''}
                               onBlur={(e) => e.target.value !== (c.memo || '') && patch(c.id, { memo: e.target.value || null })}
                               className="w-full px-2 py-1.5 text-sm border border-slate-200 rounded-lg" />
                           </td>
