@@ -247,7 +247,11 @@ const TOOLS = [
       let vf = ''
       if (a.vendor) { const vs = await api(c, `vendors?select=id&name=ilike.${enc(like(a.vendor))}&limit=50`); if (!vs?.length) return `「${a.vendor}」 업체를 못 찾았습니다 — 제안을 넣지 않았습니다`; vf = `&vendor_id=in.(${vs.map((v: any) => v.id).join(',')})` }
       const found = new Map<string, any>(), seenDate = new Map<string, string>(), miss: string[] = [], same: string[] = []
-      for (const l of lines) {
+      const UUID = /^#?\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
+      for (const l0 of lines) {
+        // 예전 입력 칸만 아는 AI(연결을 새로 안 한 경우)가 #번호를 발주번호 · 품번 칸에 넣어도 알아듣는다 (v4.279.2)
+        const l = { ...l0 }
+        if (!l.po_id) for (const k of ['po_number', 'item']) { const m = UUID.exec(String(l[k] || '').trim()); if (m) { l.po_id = m[1]; delete l[k] } }
         const nd = ymd(l.new_date)
         const pid = l.po_id ? String(l.po_id).replace(/^#/, '').trim() : ''
         const label = [pid ? '#' + pid : '', l.po_number, l.item, l.order_date ? '발주 ' + l.order_date : '', l.qty ? '수량 ' + l.qty : ''].filter(Boolean).join(' · ') || '(빈 줄)'
