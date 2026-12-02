@@ -39,6 +39,25 @@ export function nextRepeat(repeat, ymd) {
   return null
 }
 
+// 반복 할 일 — 예정 회차 미리 보기 (v4.273.0)
+//   묶음 · 다음 회차는 DB pm_todo_repeat_plan 이 알려 준다 (제목 · 담당을 고쳐도 같은 반복 · 한 회차를 미뤄도 뒤 일정 그대로)
+//   plan: [{ head_id, rep, next_date }] — next_date 는 내일 이후 첫 회차. 그 날이 되면 DB 예약이 진짜 할 일을 만든다
+export function planDates(p, until, max = 60) {
+  const out = []
+  let d = p?.next_date ? String(p.next_date).slice(0, 10) : null
+  for (let i = 0; d && d <= until && i < max; i++) { out.push(d); d = nextRepeat(p.rep, d) }
+  return out
+}
+// 달력에 얹을 「예정」 줄 — head 를 복사해 날짜만 바꾸고 ghost 표시 · 누르면 head 를 연다
+export function ghostRows(rows, plan, until) {
+  const byId = new Map((rows || []).map((r) => [String(r.id), r]))
+  return (plan || []).flatMap((p) => {
+    const h = byId.get(String(p.head_id))
+    if (!h) return []
+    return planDates(p, until).map((d) => ({ ...h, id: `g${h.id}-${d}`, due_date: d, status: '대기', done_at: null, ghost: true, head: h }))
+  })
+}
+
 // 그 날에 이 줄이 보이나
 //   할 일: 기한 날 하루 (끝낸 것도 그 날에 남긴다)
 //   일정 · 특이사항: 시작~끝 사이 매일. 반복이면 시작 뒤로 규칙에 맞는 날마다 (기간 길이는 그대로 따라간다)
@@ -91,6 +110,7 @@ export const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number);
 // 달력 · 위 줄에 쓰는 종류 — 색을 고른다
 //   all 전사 공유 · req 유관부서 요청 · note 부서 특이사항 · rep 반복 할 일 · late 기한 지남 · done 끝남 · todo 할 일
 export function chipKind(r, today) {
+  if (r.ghost) return 'ghost'
   if (r.status === '완료') return 'done'   // 끝낸 일정 · 요청도 회색 (v4.223.1)
   if (scopeOf(r) === 'all') return 'all'
   if (scopeOf(r) === 'req') return 'req'
@@ -130,7 +150,7 @@ export function chipText(r, myDept) {
   return `${r.repeat && !isNote(r) ? '↻ ' : ''}${t ? t.split('~')[0] + ' ' : ''}${withOwner(r, ttl(r))}`
 }
 // 그 날 보일 줄 — 전사 공유 → 부서 특이사항 → 요청 → 할 일 순서
-const ORD = { all: 0, note: 1, req: 2, late: 3, rep: 4, todo: 4, done: 5 }
+const ORD = { all: 0, note: 1, req: 2, late: 3, rep: 4, todo: 4, done: 5, ghost: 6 }
 export function itemsOn(rows, ymd, today) {
   return (rows || []).filter((r) => occursOn(r, ymd))
     .map((r) => ({ r, kind: chipKind(r, today) }))

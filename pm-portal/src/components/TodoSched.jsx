@@ -16,8 +16,9 @@ const CHIP = {
   late: 'bg-red-50 text-red-700 border-red-200',
   done: 'bg-slate-50 text-slate-400 border-slate-200 line-through',
   todo: 'bg-white text-slate-700 border-slate-300',
+  ghost: 'bg-white text-violet-500 border-violet-300 border-dashed opacity-70',   // 반복 예정 회차 (v4.273.0)
 }
-const LEGEND = [['all', '전사 공유'], ['req', '유관부서 요청'], ['note', '부서 특이사항'], ['todo', '할 일'], ['rep', '반복']]
+const LEGEND = [['all', '전사 공유'], ['req', '유관부서 요청'], ['note', '부서 특이사항'], ['todo', '할 일'], ['rep', '반복'], ['ghost', '반복 예정']]
 const WD = ['일', '월', '화', '수', '목', '금', '토']
 const md = (ymd) => `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8))}`
 
@@ -97,7 +98,8 @@ export function SchedCalendar({ rows, today, myDept, onOpen, onAdd, cycOn }) {
                 {Number(ymd.slice(8)) === 1 ? md(ymd) : Number(ymd.slice(8))}{isToday ? ' · 오늘' : ''}
               </button>
               {it.slice(0, max).map(({ r, kind }) => (
-                <button key={r.id} type="button" onClick={() => onOpen(r)} data-cal-item={kind} title={r.title}
+                <button key={r.id} type="button" onClick={() => onOpen(r.ghost ? r.head : r)} data-cal-item={kind}
+                  title={r.ghost ? `${r.title} — 반복 예정 · 그 날이 되면 할 일로 생깁니다` : r.title}
                   className={`h-[18px] shrink-0 rounded border px-1 text-left text-[10.5px] font-bold leading-4 truncate ${CHIP[kind]}`}>{chipText(r, myDept)}</button>
               ))}
               {it.length > max && <span className="text-[10px] text-slate-500 px-1">외 {it.length - max}건</span>}
@@ -112,7 +114,7 @@ export function SchedCalendar({ rows, today, myDept, onOpen, onAdd, cycOn }) {
 
 // 추가 · 수정 창 맨 위 — 누가 보나 · 종류 · 받는 부서 · 대회의실 · 반복
 //   mine: 내 부서. clash: 같은 시간 대회의실 일정 (경고만 — 저장은 된다)
-export function SchedFields({ draft, setDraft, rows, myDept, remind }) {
+export function SchedFields({ draft, setDraft, rows, myDept, remind, repeatAuto }) {
   const s = draft.scope || 'dept', note = draft.kind === 'note'
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   const clash = roomClash(rows, draft)
@@ -184,7 +186,7 @@ export function SchedFields({ draft, setDraft, rows, myDept, remind }) {
         <select data-sched-repeat value={draft.repeat || ''} onChange={(e) => set({ repeat: e.target.value })} className={inp}>
           {REPEATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        {draft.repeat && <p className="text-[11px] text-slate-500 mt-1">{note ? '적은 날짜부터 규칙에 맞는 날마다 보입니다.' : '끝내면 다음 회차가 자동으로 생깁니다. 쉬는 날이면 앞 평일로 당깁니다.'}</p>}
+        {draft.repeat && <p className="text-[11px] text-slate-500 mt-1">{note ? '적은 날짜부터 규칙에 맞는 날마다 보입니다.' : repeatAuto ? '그 날이 되면 할 일이 자동으로 생깁니다 (달력에 앞 회차가 흐리게 보임). 쉬는 날이면 앞 평일로 당깁니다. 멈추려면 가장 최근 회차를 「반복 안 함」으로.' : '끝내면 다음 회차가 자동으로 생깁니다. 쉬는 날이면 앞 평일로 당깁니다.'}</p>}
       </div>
     </div>
   )

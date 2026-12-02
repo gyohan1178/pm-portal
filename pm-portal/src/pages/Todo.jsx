@@ -15,7 +15,7 @@ import { useUndoSnack } from '../components/ux/UndoSnack'
 import Spin from '../components/ux/Spin'
 import { useCoach } from '../components/ux/CoachMarks'
 import { useRemember } from '../hooks/useRemember'
-import { hasSched, isNote, scopeOf, nextRepeat, REPEAT_LABEL, catOptions, timeText } from '../lib/todoSched'
+import { hasSched, isNote, scopeOf, nextRepeat, REPEAT_LABEL, catOptions, timeText, ghostRows, addDays } from '../lib/todoSched'
 import { pushPeople, noteAudience } from '../lib/push'
 import { ScopeBadge, SchedStrip, SchedCalendar, SchedFields, NotesList, TimeRemind } from '../components/TodoSched'
 
@@ -54,6 +54,15 @@ async function fetchTodos() {
   return (data || []).filter(r => r && r.id != null)
 }
 // 담당자 고르기용 사람 목록. 함수가 없으면(SQL 전) 빈 목록 → 이름을 직접 적는다.
+// 반복 할 일 다음 회차 (v4.273.0) — 함수가 없으면(SQL 전) null
+const repeatPlanQuery = {
+  queryKey: ['todoRepeatPlan'], staleTime: 10 * 60 * 1000,
+  queryFn: async () => {
+    const { data, error } = await supabase.rpc('pm_todo_repeat_plan')
+    if (error) { if (['42883', 'PGRST202'].includes(error.code) || /Could not find the function/i.test(error.message || '')) return null; throw error }
+    return data || []
+  },
+}
 async function fetchPeople() {
   const { data, error } = await supabase.rpc('pm_todo_people')
   if (error) return []
@@ -101,6 +110,13 @@ export default function Todo() {
   const remindCol = rows.some(r => r && 'remind_min' in r)
   const { data: pushPpl = null } = useQuery({ queryKey: ['pushPeople'], queryFn: () => pushPeople().catch(() => null), staleTime: 60 * 1000 })
   const [pushList, setPushList] = useState(false)
+  // 반복 할 일 자동 회차 (v4.273.0) — DB pm_todo_repeat_plan 이 있으면 그 날 예약이 만든다 → 완료 때 만들지 않고, 달력에 예정 회차를 흐리게
+  //   함수가 없으면(SQL 전) null → 예전처럼 완료 때 다음 회차. 다른 오류는 다시 시도 (예전 방식으로 잘못 넘어가 겹치지 않게)
+  const { data: plan } = useQuery(repeatPlanQuery)
+  const repeatAuto = Array.isArray(plan)
+  const today = todayStr()
+  const calRows = useMemo(() => (repeatAuto && sched ? [...rows, ...ghostRows(rows, plan, addDays(today, 400))] : rows), [rows, plan, repeatAuto, sched, today])
+  const nextOf = useMemo(() => new Map((repeatAuto ? plan : []).map(p => [String(p.head_id), String(p.next_date).slice(0, 10)])), [plan, repeatAuto])
   const todoRows = useMemo(() => rows.filter(r => !isNote(r)), [rows])   // 일정 · 특이사항은 할 일 묶음에 섞지 않는다
   const [view, setView] = useRemember('todo.view', 'list', (v) => v === 'list' || v === 'cal')
   const [rejectFor, setRejectFor] = useState(null)   // 「처리 못 함」 사유를 적는 줄
@@ -114,6 +130,7 @@ export default function Todo() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['todos'] })
     qc.invalidateQueries({ queryKey: ['menuAlerts'] })
+    qc.invalidateQueries({ queryKey: ['todoRepeatPlan'] })   // 반복 예정 회차 (v4.273.0)
   }
 
   const saveMut = useMutation({
@@ -318,11 +335,14 @@ export default function Todo() {
         if (done) return
         // 반복 할 일 — 끝내면 다음 회차를 만든다. 되돌리면 만든 회차도 지운다 (v4.197.0)
         let nextId = null
-        const to = sched ? nextRepeat(r.repeat, r.due_date) : null
+        // 자동 회차면 그 날 예약이 만든다 — 아직 모르면 물어보고, 확인이 안 되면 만들지 않는다 (겹치지 않게)
+        let auto = repeatAuto
+        if (sched && r.repeat && plan === undefined) { try { auto = Array.isArray(await qc.fetchQuery(repeatPlanQuery)) } catch { toastError('반복 설정을 확인하지 못해 다음 회차를 만들지 않았습니다'); auto = true } }
+        const to = sched && !auto ? nextRepeat(r.repeat, r.due_date) : null
         if (to) {
           const { data, error } = await supabase.from('pm_todo').insert({
             title: r.title, detail: r.detail || null, status: '대기', priority: r.priority || '보통', owner: r.owner || null, owner_id: r.owner_id || null,
-            due_date: to, agenda: !!r.agenda, tag: r.tag || null, scope: scopeOf(r), to_dept: r.to_dept || null, kind: 'todo', repeat: r.repeat,
+            due_date: to, agenda: !!r.agenda, tag: r.tag || null, scope: scopeOf(r), to_dept: r.to_dept || null, kind: 'todo', repeat: r.repeat, dept: r.dept || undefined,
             time_from: r.time_from || null, time_to: r.time_to || null, ...(remindCol ? { remind_min: r.remind_min ?? null } : {}),
             ...(me?.id ? { created_by: me.id } : {}), ...('seen_at' in r && r.owner_id && r.owner_id === me?.id ? { seen_at: new Date().toISOString() } : {}),
           }).select('id').single()
@@ -368,7 +388,7 @@ export default function Todo() {
                 </span>
               )}
               {sched && <ScopeBadge r={r} myDept={myDept} />}
-              {sched && r.repeat && <span data-todo-repeat className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">↻ {REPEAT_LABEL[r.repeat]}</span>}
+              {sched && r.repeat && <span data-todo-repeat className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">↻ {REPEAT_LABEL[r.repeat]}{nextOf.get(String(r.id)) ? ` · 다음 ${Number(nextOf.get(String(r.id)).slice(5, 7))}/${Number(nextOf.get(String(r.id)).slice(8))}` : ''}</span>}
               {r.agenda && (
                 <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[10px] font-bold">주간회의</span>
               )}
@@ -504,7 +524,7 @@ export default function Todo() {
 
       {/* 달력 보기 (PC) — 할 일 · 부서 특이사항 · 전사 공유 · 요청을 날짜 칸에 (v4.197.0) */}
       {sched && !narrow && view === 'cal' && (
-        <SchedCalendar rows={rows} today={todayStr()} myDept={myDept} onOpen={openItem} onAdd={(d) => newDraft(d)} />
+        <SchedCalendar rows={calRows} today={todayStr()} myDept={myDept} onOpen={openItem} onAdd={(d) => newDraft(d)} />
       )}
       {!(sched && !narrow && view === 'cal') && (<>
       {/* 사람 칩 — 들어오면 「나」 */}
@@ -725,7 +745,7 @@ export default function Todo() {
               <h3 className="text-base font-bold text-slate-800">{draft.id ? '할 일 수정' : '할 일 추가'}</h3>
             </div>
             <div className="p-4 space-y-3">
-              {sched && <SchedFields draft={draft} setDraft={setDraft} rows={rows} myDept={myDept} remind={remindCol} />}
+              {sched && <SchedFields draft={draft} setDraft={setDraft} rows={rows} myDept={myDept} remind={remindCol} repeatAuto={repeatAuto} />}
               <div data-todo-cat className={sched && draft.kind === 'note' ? 'hidden' : ''}>
                 <label className="block text-xs font-bold text-slate-500 mb-1">대분류 <span className="font-normal text-slate-400">— 고르거나 직접 적기 · 달력 · 카톡에 [외근] 처럼 붙음</span></label>
                 <div className="flex flex-wrap gap-1 mb-1.5">
