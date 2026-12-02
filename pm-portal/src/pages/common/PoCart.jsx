@@ -15,10 +15,12 @@ import { useCustomers } from '../../hooks/useCustomers'
 import { PriceModal } from '../../components/PriceBoard'
 import { canPrice, MAX_PARTS, VENDOR_NAME, VENDORS, MC } from '../../lib/priceLookup'
 import { useMyProfile } from '../../hooks/useProfile'
+import { fetchMfrLists } from '../../lib/altMfr'
+import { splitMfrs, realPn } from '../../lib/itemMeta'
 
 // 이 기능이 비고에 붙이는 「시세 …」 토막 — 다시 넣을 때 이것만 바꾸고 사람이 적은 글은 둔다 (v4.277.0)
 const SHOP_NAMES = [...VENDORS, MC].map((v) => v.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-const PRICE_NOTE = new RegExp(String.raw`\s*·?\s*시세 (?:${SHOP_NAMES}) \d{2}/\d{2}(?: · 재고 [\d,]+)?(?: · [\d,]+개로 \(최소 · 구매 단위 · 싼 구간\))?`, 'g')
+const PRICE_NOTE = new RegExp(String.raw`\s*·?\s*(?:대체 [^·]* · )?시세 (?:${SHOP_NAMES}) \d{2}/\d{2}(?: · 재고 [\d,]+)?(?: · [\d,]+개로 \(최소 · 구매 단위 · 싼 구간\))?`, 'g')
 // 담기함 머리 정렬 (v4.277.0) — 누른 순간의 순서를 고정한다 (구매처를 바꿔도 줄이 튀지 않게 · 다시 누르면 다시 정렬)
 const SORTS = {
   no: { label: '장', get: (c, g) => g?.no ?? 999 },
@@ -181,8 +183,16 @@ export default function PoCart({ open, onClose }) {
       const md = todayISO().slice(5).replace('-', '/')
       const jobs = [], noVendor = []
       let lines = 0, save = 0
+      // 같은 품목을 원래 품번 · 대체품 둘 다 골랐으면 살 수량 총액이 싼 쪽 하나만
+      const best = new Map()
       for (const p of list) {
-        const itemId = String(p.row.key).replace(/^i/, '')
+        const id = String(p.row.key).replace(/^i/, '').replace(/~alt\d+$/, '')
+        const cost = p.krw * Math.max(Number(p.offer?.at?.buy) || 0, Number(p.row.qty) || 0)
+        if (!best.has(id) || cost < best.get(id).cost) best.set(id, { p, cost })
+      }
+      if (best.size < list.length) toastError('같은 품목을 두 곳 이상 골라 총액이 싼 쪽 하나만 넣었습니다')
+      for (const { p } of best.values()) {
+        const itemId = String(p.row.key).replace(/^i/, '').replace(/~alt\d+$/, '')
         const rows = cart.filter((x) => String(x.item_id) === itemId)
         if (!rows.length) continue
         const vid = vidOf(p.vendor.id)
@@ -190,7 +200,7 @@ export default function PoCart({ open, onClose }) {
         const total = rows.reduce((a, x) => a + (Number(x.qty) || 0), 0)
         const buy = Math.max(Number(p.offer?.at?.buy) || 0, Number(p.row.qty) || 0, total)
         const extra = buy - total
-        const why = `시세 ${p.vendor.name} ${md}${p.offer?.stock != null ? ` · 재고 ${Number(p.offer.stock).toLocaleString('ko-KR')}` : ''}${extra > 0 ? ` · ${buy.toLocaleString('ko-KR')}개로 (최소 · 구매 단위 · 싼 구간)` : ''}`
+        const why = `${p.row.alt ? `대체 ${p.row.mpn}${p.row.mfr ? ` (${p.row.mfr})` : ''} · ` : ''}시세 ${p.vendor.name} ${md}${p.offer?.stock != null ? ` · 재고 ${Number(p.offer.stock).toLocaleString('ko-KR')}` : ''}${extra > 0 ? ` · ${buy.toLocaleString('ko-KR')}개로 (최소 · 구매 단위 · 싼 구간)` : ''}`
         // 총액 비교 — 지금(지금 단가 × 담은 수량) ↔ 바꾼 뒤(시세 단가 × 살 수량)
         const old0 = Number(rows[0].unit_price ?? rows[0].items?.purchase_price)
         if (old0 > 0) save += rows.reduce((a, x) => a + (Number(x.unit_price ?? x.items?.purchase_price) || 0) * (Number(x.qty) || 0), 0) - p.krw * buy
@@ -209,7 +219,7 @@ export default function PoCart({ open, onClose }) {
       const bad = res.find((r) => r.error)
       reload()
       if (bad) throw bad.error
-      toastSuccess(`${list.length}품목 · ${lines}줄에 시세 단가를 넣었습니다${save > 1 ? ` · 지금 단가보다 약 ${Math.round(save).toLocaleString('ko-KR')}원 덜 듦` : save < -1 ? ` · 지금 단가보다 약 ${Math.round(-save).toLocaleString('ko-KR')}원 더 듦` : ''}`)
+      toastSuccess(`${best.size}품목 · ${lines}줄에 시세 단가를 넣었습니다${save > 1 ? ` · 지금 단가보다 약 ${Math.round(save).toLocaleString('ko-KR')}원 덜 듦` : save < -1 ? ` · 지금 단가보다 약 ${Math.round(-save).toLocaleString('ko-KR')}원 더 듦` : ''}`)
       if (noVendor.length) toastError(`포털에 구매처가 없어 단가만 넣음: ${[...new Set(noVendor)].join(', ')}`)
       setPrice(null)
     } catch (e) { toastError('시세 단가를 넣지 못했습니다: ' + e.message) }
@@ -348,12 +358,22 @@ export default function PoCart({ open, onClose }) {
               </select>
             </div>}
             {canPrice(priceMe) && <button type="button" disabled={!cart.some((c) => c.items?.manufacturer_code)} data-cart-price
-              onClick={() => {
+              onClick={async () => {
                 const by = new Map()
                 cart.filter((c) => c.items?.manufacturer_code).forEach((c) => { const f = by.get(c.item_id); const cur = Number(c.unit_price ?? c.items.purchase_price); if (f) f.qty += Number(c.qty) || 0; else by.set(c.item_id, { key: `i${c.item_id}`, code: c.items.std_code, name: c.items.name, unit: c.items.unit || '', mfr: c.items.manufacturer || '', mpn: String(c.items.manufacturer_code).trim(), qty: Number(c.qty) || 0, price: cur > 0 ? cur : null, note: c.vendors?.name ? `담기함 ${c.vendors.name}` : '' }) })
-                const all = [...by.values()].map((r) => ({ ...r, qty: Math.max(1, r.qty) }))
-                if (all.length > MAX_PARTS) toastError(`한 번에 ${MAX_PARTS}품목까지 — 앞에서부터 ${MAX_PARTS}품목만 조회합니다`)
-                setPrice(all.slice(0, MAX_PARTS))
+                const base = [...by.values()].map((r) => ({ ...r, qty: Math.max(1, r.qty) })).slice(0, MAX_PARTS)
+                if (by.size > MAX_PARTS) toastError(`한 번에 ${MAX_PARTS}품목까지 — 앞에서부터 ${MAX_PARTS}품목만 조회합니다`)
+                // 고객 승인 대체품도 같이 (v4.277.1) — 원래 품번 바로 아래 줄로 · 사용 금지 · 단종은 빼고 · 남는 칸만큼
+                let lists = {}
+                try { lists = await fetchMfrLists(base.map((r) => r.key.slice(1))) } catch { lists = {} }
+                let room = MAX_PARTS - base.length, cut = 0
+                const all = base.flatMap((r) => {
+                  const alts = splitMfrs({ manufacturer_code: r.mpn }, lists[r.key.slice(1)] || []).alts.filter((m) => realPn(m.mfr_pn))
+                  const take = alts.slice(0, Math.max(0, room)); room -= take.length; cut += alts.length - take.length
+                  return [r, ...take.map((m, i) => ({ ...r, key: `${r.key}~alt${i}`, code: `${r.code} 대체`, mfr: m.mfr || '', mpn: String(m.mfr_pn).trim(), note: `고객 승인 대체품${m.status ? ` (${m.status})` : ''}`, alt: true }))]
+                })
+                if (cut) toastError(`대체품 ${cut}개는 한 번에 볼 수 있는 ${MAX_PARTS}줄을 넘어 빠졌습니다 — 담기함을 나눠 보세요`)
+                setPrice(all)
               }}
               className="px-3 py-2 text-xs font-bold rounded-lg border border-indigo-200 text-indigo-700 bg-white hover:bg-indigo-50 disabled:opacity-40">🔎 시세</button>}
             <span className="text-xs text-slate-400 ml-auto">
