@@ -49,6 +49,7 @@ const SalesQuote = lazy(() => import('./pages/master/SalesQuote'))
 const QuoteHistory = lazy(() => import('./pages/master/QuoteHistory'))
 const ERPExport = lazy(() => import('./pages/ERPExport'))
 const Todo = lazy(() => import('./pages/Todo'))
+const AiProposals = lazy(() => import('./pages/AiProposals'))
 const KakaoCallback = lazy(() => import('./pages/KakaoCallback'))
 const OAuthConsent = lazy(() => import('./pages/OAuthConsent'))
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
@@ -249,6 +250,7 @@ export default function App() {
         <Route path="help" element={<Help />} />
         <Route path="restore" element={<SnapshotRestore />} />
         <Route path="todo" element={<Todo />} />
+        <Route path="ai-proposals" element={<AiProposals />} />
         <Route path="flow" element={<WorkFlowPage />} />
         <Route path="production" element={<ProcessBoard />} />
         <Route path="production/qr-demo" element={<Navigate to="/production" replace />} />

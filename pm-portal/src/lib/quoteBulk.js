@@ -106,7 +106,8 @@ export async function matchItems(rows) {
 //   MOQ 를 적었으면 품목 마스터 MOQ 도 갱신 (v4.213.0) — 매출견적서는 items.moq 를 읽는다
 //   lines: [{ item_id, unit_price, lead_time, moq, updatePrice, ltWeeks, ltOnlyEmpty }]  ltOnlyEmpty = 품목 LT 가 비었을 때만
 //   납기 · MOQ 칸이 아직 없으면(SQL 전) 메모에 붙여 저장한다
-export async function saveQuotes(lines, { vendorId, quoteDate, validUntil, memo }) {
+//   onSaved — 견적 줄이 저장된 직후 한 번 (그 뒤 품목 갱신이 실패해도 견적은 들어갔다는 표시 · AI 제안함이 두 번 넣지 않게 · v4.279.0)
+export async function saveQuotes(lines, { vendorId, quoteDate, validUntil, memo, onSaved }) {
   const list = (lines || []).filter((l) => l.item_id && Number(l.unit_price) > 0)
   if (!list.length) throw new Error('저장할 줄이 없습니다')
   const base = (l) => ({
@@ -125,6 +126,7 @@ export async function saveQuotes(lines, { vendorId, quoteDate, validUntil, memo 
     ;({ error } = await supabase.from('quotes').insert(lite))
   }
   if (error) throw error
+  onSaved?.()
   let priced = 0, lt = 0, moqN = 0
   for (const l of list) {
     const patch = {}

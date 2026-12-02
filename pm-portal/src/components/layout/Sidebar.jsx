@@ -14,6 +14,7 @@ import { toast, toastError } from '../../lib/toast'
 import { visibleDepts, flowOf } from '../../lib/workflow'
 import { flowCountsQuery, flowSnapshot, readSeen, freshTotal, setTitleCount, FLOW_SEEN_EVENT } from '../../lib/flowSeen'
 import { docCountsQuery } from '../../lib/docRequest'
+import { aiTeamOk, AI_PROP_KEY } from '../../lib/aiProposals'
 import { useNarrow } from '../../hooks/useNarrow'
 import { useCycleTodo } from '../CycleTodo'
 import BrandMark from '../BrandMark'
@@ -70,7 +71,7 @@ const MENU_META = {
   '/schedule-changes': ['📅','납품 일정 변경'],
   '/upload': ['📥','파일 올리기'],
   '/rack-layout': ['🗺','창고 배치도'],
-  '/control-tower': ['🎯','관제탑'], '/flow': ['🧭','업무 흐름'], '/todo': ['📋','할 일'], '/search': ['🔎','통합 검색'], '/inventory': ['📦','재고현황'],
+  '/control-tower': ['🎯','관제탑'], '/ai-proposals': ['🤖','AI 제안함'], '/flow': ['🧭','업무 흐름'], '/todo': ['📋','할 일'], '/search': ['🔎','통합 검색'], '/inventory': ['📦','재고현황'],
   '/outbound': ['📤','ASSY 출고'], '/issue': ['🧺','다품목 출고'],
   '/inbound': ['📥','입고'], '/quote': ['💲','품목 단가 등록'], '/price-lookup': ['🔎','시세 보기'], '/payment-plan': ['💳','결제 계획'],
   '/sales-quote': ['📤','매출견적'], '/orders': ['📨','수주대장'],
@@ -440,6 +441,17 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   const [editing, setEditing] = useState(false)
   // 예전 즐겨찾기의 관제탑('/')은 새 주소로 — '/' 는 이제 첫 화면(업무 흐름)으로 간다 (v4.122.0)
   const [favorites, setFavorites] = useState(() => [...new Set((profile?.menu_favorites || []).map(t => (t === '/' ? '/control-tower' : t)))])
+  // 🤖 AI 제안함 (v4.279.0) — 구매자재팀만 · 나에게 온 대기 제안 수 (숫자만 · 10분마다 · 안 보면 쉼)
+  const aiOk = aiTeamOk(profile)
+  const aiReady = useMenuReady()   // 다른 메뉴 숫자처럼 화면이 뜬 뒤에
+  const { data: aiN } = useQuery({
+    queryKey: [AI_PROP_KEY, 'badge', profile?.id], enabled: aiReady && aiOk && !!profile?.id, staleTime: 2 * 60 * 1000,
+    refetchInterval: 10 * 60 * 1000, refetchIntervalInBackground: false, retry: false,
+    queryFn: async () => {
+      const { count, error } = await supabase.from('pm_ai_proposals').select('id', { count: 'exact', head: true }).eq('status', '대기').eq('assignee_id', profile.id)
+      return error ? 0 : (count || 0)   // SQL 전이면 0 (메뉴는 그대로)
+    },
+  })
   const [hidden, setHidden] = useState(() => profile?.menu_hidden || [])
 
   async function savePrefs(fav, hid) {
@@ -658,7 +670,8 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         {!fieldOnly && profile?.role !== 'viewer' && canAccessSection(profile, 'home') && (
         <div className="py-1">
           {canSeeFlow(profile) && <MenuItem to="/flow" icon="🧭" onNavigate={onNavigate} badge={flowFresh}>업무 흐름</MenuItem>}
-          <MenuItem to="/control-tower" icon="🎯" onNavigate={onNavigate}>관제탑</MenuItem>
+          {/* 관제탑은 메뉴에서 뺌 (v4.279.0 · 11/16~12/2 열람 11번) — 화면은 그대로 (분석 탭 · 고객사 탭 「🎯 관제탑」 · 주소로 들어감) */}
+          {aiOk && <MenuItem to="/ai-proposals" icon="🤖" onNavigate={onNavigate} badge={aiN || undefined}>AI 제안함</MenuItem>}
           {canAccessSection(profile, 'todo') && <MenuItem to="/todo" icon="📋" onNavigate={onNavigate} badge={alerts['/todo']}>할 일</MenuItem>}
           <MenuItem to="/upload" icon="📥" onNavigate={onNavigate}>파일 올리기</MenuItem>
         </div>
@@ -667,6 +680,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         {!fieldOnly && profile?.role !== 'viewer' && !canAccessSection(profile, 'home') && canAccessSection(profile, 'todo') && (
         <div className="py-1">
           <MenuItem to="/todo" icon="📋" onNavigate={onNavigate} badge={alerts['/todo']}>할 일</MenuItem>
+          {aiOk && <MenuItem to="/ai-proposals" icon="🤖" onNavigate={onNavigate} badge={aiN || undefined}>AI 제안함</MenuItem>}
         </div>
         )}
 

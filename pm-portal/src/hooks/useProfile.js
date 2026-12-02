@@ -1,3 +1,4 @@
+import { aiTeamOk } from '../lib/aiProposals'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 
@@ -240,6 +241,9 @@ export function canAccessPath(profile, pathname) {
   // BOM 은 영업도 연다 — 견적 접수에 BOM 이 없으면 영업이 고객 BOM 을 올린다 (v4.92.1)
   //   기초자료(기준코드 DB · 협력사 …) 권한까지 줄 필요 없이 BOM 화면만
   if (/^\/customer\/[^/]+\/bom$/.test(pathname)) return !isFieldOnly(profile) && (canAccessSection(profile, 'master') || canAccessSection(profile, 'sales'))
+
+  // 🤖 AI 제안함 — 구매자재팀(+관리자)만 (v4.279.0 · DB 도 같은 규칙)
+  if (pathname === '/ai-proposals') return aiTeamOk(profile)
 
   // 삭제 기록 복구는 편집 권한자만
   if (pathname === '/restore') return canEdit(profile)

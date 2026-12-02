@@ -41,6 +41,7 @@ const PAGE_LABELS = {
   'what-if':  ['분석', 'What-if 시뮬레이터'],
   insights:   ['분석', '인사이트 (관리자)'],
   'control-tower': ['', '관제탑'],
+  'ai-proposals': ['구매', '🤖 AI 제안함'],
   // 기초자료
   items:      ['기초자료', '기준코드 DB'],
   vendors:    ['기초자료', '협력사'],
