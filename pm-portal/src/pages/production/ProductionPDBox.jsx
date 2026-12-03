@@ -14,7 +14,8 @@ import { supabase } from '../../lib/supabase'
 import { exportPDBoxCSV, parsePDBoxCSV, SCHED_FIELDS } from '../../lib/pdboxCSV'
 import { parseEdMonthly } from '../../lib/edMonthly'
 import { DEFAULT_RULES, mergeRules, loadRules, parseEdForecastDetail, planFcApply, applyFcPlan, planSummary, normProj } from '../../lib/edForecast'
-import { EdTable, EdSummary, EdFilters, MissingModal, RulesModal, edPass, edDateOf } from './EdProductionTable'
+import { EdTable, EdSummary, EdFilters, MissingModal, RulesModal, MainAssyModal, edPass, edDateOf } from './EdProductionTable'
+import { loadMainAssy, saveMainAssy, fetchMainAssyLines, mainAssyIndex, mainAssyUse, MAIN_ASSY_SEED } from '../../lib/edMainAssy'
 import EdNeedMatch, { fetchEdProjects, useEdNeed } from './EdNeedMatch'
 import { fetchEdOrderGroups, orderIndex, planEdImport, planEdText, applyEdImport, applyEdDue } from '../../lib/edOrderSync'
 import { fetchEdPartnerLines, planEdPartner, planEdPartnerText, applyEdPartner } from '../../lib/edPartner'
@@ -30,7 +31,7 @@ import { useConfirm } from '../../components/ux/ConfirmDialog'
 import Spin from '../../components/ux/Spin'
 import BulkMissingModal from './BulkMissingModal'
 import QcCell from '../../components/QcCell'
-import { useMe } from '../../hooks/useProfile'
+import { useMe, isPurchasing } from '../../hooks/useProfile'
 import { AUTO_CUST, vmBoxesNeeded, qcIndex, qcKey, stagesOf, applyAutoStatus, fetchProdQc } from '../../lib/prodAuto'
 import { kst } from '../../lib/utils'
 const HarnAssyTab = lazy(() => import('./HarnAssyTab'))   // 생산관리 AXCELIS › 🧵 HARN ASSY (v4.242.0)
@@ -408,6 +409,19 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
   // 수주대장 발주 묶음 (v4.118.0) — 프로젝트 · 호기 · 파트별 발주서 · 줄 · 금액. SQL 전이면 setup:false
   const { data: edOrd } = useQuery({ queryKey: ['edOrderGroups'], queryFn: () => fetchEdOrderGroups(supabase), enabled: isED, staleTime: 120000 })
   const edOrderIdx = useMemo(() => orderIndex(edOrd?.groups), [edOrd])
+  // 메인 ASSY 대응표 (v4.294.0 · 요청서 1번) — pm_settings ed_main_assy + 대응표 품번인 수주대장 줄의 「PROJECT 이름 #호기」
+  const [showMain, setShowMain] = useState(false)
+  const canMain = isPurchasing(me) || me?.role === 'admin'
+  const { data: edMain, error: edMainErr } = useQuery({ queryKey: ['edMainAssy'], queryFn: () => loadMainAssy(supabase), enabled: isED, staleTime: 300000 })
+    // 열쇠는 품번만 — 표시 이름만 바꿨을 때 수주대장 줄을 다시 받지 않게
+  const { data: edMainLines, error: edMainLinesErr } = useQuery({ queryKey: ['edMainAssyLines', (edMain?.list || []).map(x => x.code).join(',')], queryFn: () => fetchMainAssyLines(supabase, edMain.list),
+    enabled: isED && !!edMain?.list?.length, staleTime: 300000 })
+  const edMainOf = useMemo(() => (edMain?.list?.length && edMainLines ? mainAssyIndex(edMain.list, edMainLines) : null), [edMain, edMainLines])
+  const edMainMut = useMutation({
+    mutationFn: (list) => saveMainAssy(supabase, list, me?.name),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['edMainAssy'] }); setShowMain(false); toastSuccess('메인 ASSY 대응표를 저장했습니다') },
+    onError: (e) => toastError('메인 ASSY 대응표 저장 오류: ' + e.message),
+  })
   const edImportMut = useMutation({
     // 협력사(남일 · 두웰 …) 발주도 같이 맞춘다 (v4.134.0)
     mutationFn: async ({ plan, pplan }) => {
@@ -932,6 +946,9 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
             <button onClick={() => setShowRules(true)}
               title="불출 예정일 = 납기 − N일 (EUV 35일 · H2D 20일) · 품질 검수 = 납기 − 4일"
               className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50">⚙ 불출·검수 기준</button>
+            <button onClick={() => setShowMain(true)} data-ed-main-btn disabled={!edMain}
+              title={edMainErr ? `메인 ASSY 대응표를 읽지 못했습니다 — ${edMainErr.message}` : '호기 한 줄을 메인 ASSY 이름으로 보여 주는 대응표 (구매자재가 고침)'}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-50">⚙ 메인 ASSY{edMainErr ? <span className="ml-1 text-red-600 font-bold">· 읽기 실패</span> : edMainLinesErr ? <span className="ml-1 text-red-600 font-bold" title={`수주대장 줄 읽기 실패 — ${edMainLinesErr.message}`}>· 수주 읽기 실패</span> : edMain && !edMain.saved && canMain ? <span className="ml-1 text-amber-600 font-bold">· 설정 전</span> : null}</button>
           </>
         )}
         {isCSK && (
@@ -1135,7 +1152,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               onField={setField} onEdit={(r) => openEdit(r)} onMissing={(r) => setMissRow(r)}
               projects={edProj?.projects || []} need={edNeed.byKey} onNeed={(k) => { setNeedFocus(k); setView('need') }}
               statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} partColor={partColor}
-              orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} />
+              orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} mainOf={edMainOf} />
           ) : isCSK ? (
             <CskTable list={filtered} sel={sel} setSel={setSel} rowSel={rowSel}
               onField={setField} onEdit={(r) => openEdit(r)}
@@ -1519,6 +1536,10 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       {missRow && (
         <MissingModal row={missRow} saving={toggleMut.isPending} onClose={() => setMissRow(null)}
           onSave={(list) => toggleMut.mutate({ id: missRow.id, field: 'missing_parts', value: list }, { onSuccess: () => setMissRow(null) })} />
+      )}
+      {showMain && edMain && (
+        <MainAssyModal list={edMain?.list || []} saved={!!edMain?.saved} seed={MAIN_ASSY_SEED} use={mainAssyUse(edMainLines)}
+          canEdit={canMain} saving={edMainMut.isPending} onClose={() => setShowMain(false)} onSave={(l) => edMainMut.mutate(l)} />
       )}
       {showRules && (
         <RulesModal rules={edRules} defaults={DEFAULT_RULES} saving={rulesMut.isPending}

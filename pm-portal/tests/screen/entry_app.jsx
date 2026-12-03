@@ -544,6 +544,19 @@ if (_qs.get('cycp')) S.RPCFN.pm_cycle_save = (a) => { const t = new Date().toISO
 if (_qs.get('ecp')) S.RPCFN.pm_movement_ecount_mark = (a) => { if (S.FAIL.ecmark) throw new Error(S.FAIL.ecmark); let n = 0; for (const r of S.DATA.stock_movements) if (a.p_ids.includes(r.id) && r.movement_type === '입고') { r.ecount_purchase_at = a.p_clear ? null : new Date().toISOString(); r.ecount_purchase_by = a.p_clear ? null : 'gyohan@jinsuntech.co.kr'; n++ } return n }
 if (_qs.get('iss') && _qs.get('iss') !== 'nofn') S.RPCFN.pm_order_issue_reply = () => { window.__issCalls++; let n = 0; for (const v of S.DATA.pm_line_issue_v) { const l = S.DATA.pm_order_line.find((x) => x.id === v.id); if (v.issued && l && l.reply == null) { l.reply = '가능'; l.reply_memo = '자재불출 완료 — 자동 회신'; l.replied_name = '자동(자재불출)'; n++ } } return n }
 if (_qs.get('iss') === 'nofn') S.MISSING = [...(S.MISSING || []), 'pm_line_issue_v']
+// v4.294.0 Edwards 메인 ASSY 대응표 — ?edmain=1 (저장됨) · ?edmain=seed (저장 전) · edsync=1 과 같이
+if (_qs.get('edmain')) {
+  const D = S.DATA
+  D.items.push({ id: 'ma1', std_code: 'ED-NKB943073', name: 'EUV MAIN ASSY' }, { id: 'ma2', std_code: 'NKB929035', name: 'MFM ASSY' }, { id: 'ma3', std_code: 'ED-IE0443201', name: 'H2D HPD ASSY' })
+  D.pm_order = D.pm_order || []; D.pm_order_line = D.pm_order_line || []
+  D.pm_order.push({ id: 'mo1', customer_code: 'ED', po_no: '6001500001', memo: null, cancelled: false }, { id: 'mo2', customer_code: 'ED', po_no: '6001500002', memo: 'Gen2 Plus_SS Nova PPM #13 (NKB973) / Harness 정한납품 4/14', cancelled: false })
+  D.pm_order_line.push(
+    { id: 'ml1', order_id: 'mo1', line_no: '00010', item_id: 'ma1', note: '도면번호 X · PROJECT Gen2 Plus_Hynix #29 (NKB943)', qty: 1, delivered_qty: 0, cancelled: false },
+    { id: 'ml2', order_id: 'mo1', line_no: '00020', item_id: 'ma2', note: 'PROJECT Gen2 Plus_Hynix #29', qty: 1, delivered_qty: 0, cancelled: false },
+    { id: 'ml3', order_id: 'mo2', line_no: '00010', item_id: 'ma3', note: null, qty: 1, delivered_qty: 0, cancelled: false },
+    { id: 'ml4', order_id: 'mo1', line_no: '00030', item_id: 'ma3', note: 'PROJECT BLENDER BOX Rev.3 OMT #12', qty: 1, delivered_qty: 0, cancelled: true })
+  if (_qs.get('edmain') !== 'seed') D.pm_settings = [...(D.pm_settings || []), { key: 'ed_main_assy', value: { list: [{ code: 'NKB943073', name: 'NKB943,973' }, { code: 'IE0443201', name: 'H2D-HPD' }, { code: 'NKB929035', name: 'MFM' }] } }]
+}
 if (_qs.get('edsync') && _qs.get('edsync') !== 'nofn') S.RPCFN.pm_ed_order_groups = () => window.__edGroups.map((g) => ({ ...g }))
 // v4.121.0 CSK ← 수주대장 — ?cskimp=1 (csk=1 과 같이) · ?cskimp=nofn 은 함수 없음(SQL 전)
 if (_qs.get('cskimp') && _qs.get('cskimp') !== 'nofn') S.RPCFN.pm_csk_order_units = () => [

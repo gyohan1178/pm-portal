@@ -272,7 +272,7 @@ function MemoCell({ r, onField }) {
 export const ED_COLS = 11   // v4.260.0 — 「구분」을 파트 옆으로 (노트북 1366 에 다 들어오게)
 //   v4.118.0 — 「🗂 호기로 묶기」: 프로젝트 #호기 한 줄 아래에 파트 줄 (접고 펼치기) · 「🧾 발주서」 칸 (수주대장 발주 · 줄 · 금액)
 const GROUP_KEY = 'pm.edGrouped.v1'
-export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false }) {
+export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null }) {
   const ids = list.filter(r => !r._month).map(r => r.id)
   const [grouped, setGroupedRaw] = useState(() => { try { return localStorage.getItem(GROUP_KEY) !== '0' } catch { return true } })
   const setGrouped = (v) => { setGroupedRaw(v); try { localStorage.setItem(GROUP_KEY, v ? '1' : '0') } catch { /* */ } }
@@ -291,9 +291,10 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
     })
   }, [list])
   // 접고 펼치기 — 기본: 가장 빠른 납기가 14일 안이면 펼침. 「모두 펼치기 · 접기」를 누르면 그 기준
+  //   v4.294.0 — 메인 ASSY 대응표가 있으면 기본은 모두 접음 (하위 오더 = 하네스 등은 펼칠 때만 · 요청서 1번)
   const [base, setBase] = useState(null)          // null 기본 · 'open' · 'close'
   const [flipped, setFlipped] = useState(() => new Set())
-  const defOpen = (g) => (base === 'open' ? true : base === 'close' ? false : (() => { const n = dday(g.first); return n != null && n <= 14 })())
+  const defOpen = (g) => (base === 'open' ? true : base === 'close' ? false : mainOf ? false : (() => { const n = dday(g.first); return n != null && n <= 14 })())
   const isOpen = (g) => defOpen(g) !== flipped.has(g.key)
   const flip = (g) => setFlipped((s) => { const n = new Set(s); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n })
   const setAll = (o) => { setBase(o ? 'open' : 'close'); setFlipped(new Set()) }
@@ -381,7 +382,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
       {grouped && <>
         <button type="button" onClick={() => setAll(true)} data-ed-openall className="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50">모두 펼치기</button>
         <button type="button" onClick={() => setAll(false)} data-ed-closeall className="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50">모두 접기</button>
-        <span className="text-[11px] text-slate-400">호기 {groups.length} · 파트 {ids.length} — 보라 줄을 누르면 파트가 접히고 펼쳐집니다 (납기 14일 안 호기는 펼쳐 둠) · 파트를 누르면 편집</span>
+        <span className="text-[11px] text-slate-400">호기 {groups.length} · 파트 {ids.length} — 보라 줄을 누르면 파트가 접히고 펼쳐집니다 {mainOf ? '(처음엔 모두 접힘 · 이름 = 메인 ASSY)' : '(납기 14일 안 호기는 펼쳐 둠)'} · 파트를 누르면 편집</span>
       </>}
     </div>
     <table className="pm-lines w-full text-xs whitespace-nowrap">
@@ -405,7 +406,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
       </thead>
       <tbody>
         {grouped
-          ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} />,
+          ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} mains={mainOf ? mainOf(g.pn, g.hogi) : null} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} />,
               ...(isOpen(g) ? g.rows.map((r) => partRow(r, true)) : [])])
           : list.map((r, i) => (r._month ? monthRow(r, i) : partRow(r)))}
         {!ids.length && <EmptyRow cols={ED_COLS} title="보여줄 줄이 없습니다" />}
@@ -416,7 +417,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
 }
 
 // 🗂 호기 줄 — 파트 칩 · 발주 합계 · 가장 빠른 납기 · 가장 늦은 파트 상태 · 진행 칸 수 (목업 모양)
-function GroupRow({ g, open, onToggle, sel, setSel, statusOpts, statusColor, partColor, orderIdx, orderSetup }) {
+function GroupRow({ g, mains, open, onToggle, sel, setSel, statusOpts, statusColor, partColor, orderIdx, orderSetup }) {
   const rows = g.rows
   const ords = [...new Set(rows.map(r => orderOf(orderIdx, r)).filter(Boolean))]
   const pis = rows.map(r => partnerInfo(r)).filter(Boolean)
@@ -437,8 +438,16 @@ function GroupRow({ g, open, onToggle, sel, setSel, statusOpts, statusColor, par
         <input type="checkbox" checked={all} onChange={e => setSel(s => { const x = new Set(s); rows.forEach(r => (e.target.checked ? x.add(r.id) : x.delete(r.id))); return x })} />
       </td>
       <td className="px-2 py-2 text-left whitespace-normal max-w-[270px]">
-        <div className="whitespace-nowrap"><span className="inline-block w-3 text-[10px] text-violet-500">{open ? '▼' : '▶'}</span>
-        <span className="font-bold text-slate-800">{g.pn}</span>
+        {mains?.length > 0 && (
+          <div className="whitespace-nowrap" data-ed-main={mains.map(m => m.name).join('+')}
+            title={`메인 ASSY — ${mains.map(m => `${m.name} (${m.code} · 발주서 ${m.pos.join(', ')})`).join('\n')}${mains[0].guess ? '\n프로젝트 이름 앞부분만 같아 추정' : ''}`}>
+            <span className="inline-block w-3 text-[10px] text-violet-500">{open ? '▼' : '▶'}</span>
+            <span className="font-extrabold text-slate-900 text-[13px]">{mains.map(m => m.name).join(' + ')}</span>
+            {mains[0].guess && <span className="ml-1 text-[9px] font-bold text-amber-600">추정</span>}
+          </div>
+        )}
+        <div className={`whitespace-nowrap ${mains?.length ? 'pl-3' : ''}`}>{!mains?.length && <span className="inline-block w-3 text-[10px] text-violet-500">{open ? '▼' : '▶'}</span>}
+        <span className={mains?.length ? 'text-[11px] text-slate-600' : 'font-bold text-slate-800'}>{g.pn}</span>
         <span className="ml-1.5 px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-extrabold font-mono text-[11px]">{g.hogi || '-'}</span></div>
         <div className="mt-0.5 pl-3 flex flex-wrap gap-y-0.5">{rows.map((r, i) => { const p = !r.part && partnerInfo(r); return p ? <span key={i} className="mr-1"><PartnerChip p={p} /></span> : <span key={i} className={`mr-1 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-bold ${r.part ? partColor(r.part) : 'bg-slate-100 text-slate-400'}`}>{r.part || '미분류'}</span> })}</div>
       </td>
@@ -594,6 +603,64 @@ export function RulesModal({ rules, onClose, onSave, saving, defaults, extraKind
           <button onClick={onClose} className="ml-auto px-4 py-2 text-sm rounded-lg border border-slate-200 text-slate-500">취소</button>
           <button disabled={saving} onClick={save}
             className="px-4 py-2 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">{saving ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : '저장'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── ⚙ 메인 ASSY 대응표 창 (v4.294.0 · 요청서 1번) ─────────────────────────
+//   호기에 묶인 발주 중 이 품번이 있으면 그 이름으로 호기 한 줄을 보여 준다. 순서 = 여러 개 걸렸을 때 앞에 오는 것.
+//   canEdit=false 면 보기만 (구매자재 · 관리자만 고침 — 요청서 6번)
+export function MainAssyModal({ list, saved, seed = [], use = {}, canEdit, saving, onClose, onSave }) {
+  const [rows, setRows] = useState(() => (saved ? list : seed).map(x => ({ ...x })))
+  const set = (i, p) => setRows(l => l.map((x, k) => (k === i ? { ...x, ...p } : x)))
+  const move = (i, d) => setRows(l => { const j = i + d; if (j < 0 || j >= l.length) return l; const n = [...l];[n[i], n[j]] = [n[j], n[i]]; return n })
+  const codeOf = (c) => String(c || '').trim().toUpperCase().replace(/^ED-/, '')
+  const dup = new Set(rows.map(r => codeOf(r.code)).filter((c, i, a) => c && a.indexOf(c) !== i))
+  return (
+    <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()} data-main-assy-modal>
+        <div className="px-5 py-3 border-b border-slate-100 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-800">⚙ 메인 ASSY 대응표</h3>
+            <p className="text-[11px] text-slate-400">호기에 묶인 수주대장 발주 중 이 품번이 있으면 그 이름으로 호기 한 줄을 보여 줍니다. 여러 개면 위에 있는 것부터 「+」로 잇습니다.{canEdit ? '' : ' (고치기는 구매자재 · 관리자)'}</p>
+            {!saved && <p className="mt-1 text-[11px] font-bold text-amber-600">아직 저장된 대응표가 없습니다 — 요청서(12/3)의 값을 채워 두었습니다. 저장해야 표에 나옵니다.</p>}
+          </div>
+          <button onClick={onClose} aria-label="닫기" className="text-slate-400 hover:text-slate-600">✕</button>
+        </div>
+        <div className="p-4 overflow-y-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 text-slate-500"><tr>
+              <th className="px-2 py-1.5 text-left w-[34%]">메인 ASSY 품번</th><th className="px-2 py-1.5 text-left w-[34%]">표시 이름</th>
+              <th className="px-2 py-1.5" title="수주대장에서 이 품번이 걸린 호기 수 (취소 줄 뺌)">지금 쓰는 호기</th><th className="px-2 py-1.5 w-20" />
+            </tr></thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} className="border-t border-slate-100">
+                  <td className="px-2 py-1"><input value={r.code || ''} disabled={!canEdit} onChange={e => set(i, { code: e.target.value })} placeholder="예: NKB943073"
+                    className={`w-full px-2 py-1 font-mono border rounded ${dup.has(codeOf(r.code)) ? 'border-red-400' : 'border-slate-200'}`} /></td>
+                  <td className="px-2 py-1"><input value={r.name || ''} disabled={!canEdit} onChange={e => set(i, { name: e.target.value })} placeholder="예: NKB943,973"
+                    className="w-full px-2 py-1 border border-slate-200 rounded" /></td>
+                  <td className="px-2 py-1 text-center text-slate-600">{saved ? (use[codeOf(r.code)] || 0) : <span className="text-slate-300" title="저장한 뒤에 셉니다">—</span>}</td>
+                  <td className="px-2 py-1 text-right whitespace-nowrap">{canEdit && <>
+                    <button type="button" onClick={() => move(i, -1)} title="위로" className="px-1 text-slate-400 hover:text-indigo-600">▲</button>
+                    <button type="button" onClick={() => move(i, 1)} title="아래로" className="px-1 text-slate-400 hover:text-indigo-600">▼</button>
+                    <button type="button" onClick={() => setRows(l => l.filter((_, k) => k !== i))} title="줄 지우기" className="px-1 text-slate-300 hover:text-rose-500">✕</button>
+                  </>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {dup.size > 0 && <p className="mt-1 text-[11px] text-red-600">같은 품번이 두 번 있습니다 — 위의 것만 씁니다</p>}
+          {canEdit && <button type="button" onClick={() => setRows(l => [...l, { code: '', name: '' }])}
+            className="mt-2 px-2.5 py-1 text-[11px] font-bold rounded border border-dashed border-slate-300 text-slate-500 hover:bg-slate-50">＋ 줄 추가</button>}
+          <p className="mt-2 text-[11px] text-slate-400">품번은 「ED-」를 붙여도 · 빼도 됩니다. 호기는 수주대장 줄 메모의 「PROJECT 이름 #호기」로 찾습니다.</p>
+        </div>
+        <div className="px-5 py-3 border-t border-slate-100 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg border border-slate-200 text-slate-500">{canEdit ? '취소' : '닫기'}</button>
+          {canEdit && <button disabled={saving} onClick={() => onSave(rows)} data-main-assy-save
+            className="px-4 py-2 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">{saving ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : '저장'}</button>}
         </div>
       </div>
     </div>
