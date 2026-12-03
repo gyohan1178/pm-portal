@@ -24,42 +24,84 @@ async function liveCounts() {
 }
 
 // v4.283.0 — 메뉴 숫자는 pm_menu_counts 한 줄에 담아 두고 모두가 그 줄을 읽는다 (메뉴숫자_1분계산_반영_261203.sql)
+//   v4.285.0 — 오래됐는지는 서버 시각으로(pm_menu_counts_get · 요청 한 번) · 붐벼서 잠깐 실패하면 직전 숫자 그대로
 //   예전엔 사람마다 · 화면 열 때마다 두 함수를 직접 불러, 6/15~12/3 서버 시간의 약 27% 가 이 계산이었다.
 //   줄이 1분 가까이 지났으면 읽은 사람이 다시 계산을 부른다 — 여럿이 불러도 서버에서 한 명만 계산.
 //   보는 사람이 없을 때(밤 · 주말)는 계산하지 않는다 (예약 작업을 두면 하루 1,440번 — 예전 실제 하루 약 100번보다 많다)
 //   내가 저장한 직후(invalidateQueries 로 flowCounts 를 부른 때)에는 그 자리에서 다시 계산해 바로 맞춘다.
 let flowDirty = false
 export const markFlowDirty = () => { flowDirty = true }
-const REFRESH_MS = 50 * 1000        // 이보다 오래된 줄이면 다시 계산 (화면이 1분마다 읽으므로 사실상 1분)
-const GIVEUP_MS = 10 * 60 * 1000    // 다시 계산이 계속 실패해 줄이 이만큼 오래되면 예전처럼 직접 계산
+const REFRESH_S = 50                // 이보다 오래된 줄이면 다시 계산 (화면이 1분마다 읽으므로 사실상 1분)
+const GIVEUP_S = 10 * 60            // 다시 계산이 계속 실패해 줄이 이만큼 오래되면 예전처럼 직접 계산
 // 계산해 둔 줄을 읽고 있나 — 아니면(SQL 전) 예전처럼 무거운 두 함수를 직접 부르므로 주기도 예전대로(2분 · 5분) 둔다
 let cacheOn = false
 let noTableAt = 0   // 표가 없다고 나온 때(SQL 전) — 10분 동안은 다시 묻지 않는다 (SQL 을 돌리면 열어 둔 창도 10분 안에 넘어온다)
+let getFnAt = -1    // v4.285.0 pm_menu_counts_get 이 없다고 나온 때 — 10분 동안은 예전 길(표 읽기 + 이 PC 시계)
+let lastGood = null // 마지막으로 받은 숫자 — 서버가 붐벼 실패하면 이걸 그대로 (무거운 계산으로 넘어가지 않게)
+const CALM_S = 5 * 60
+let calmUntil = 0   // 다시 계산이 실패한 뒤 5분은 다시 계산을 부르지 않고 표만 읽는다 (실패한 계산을 사람마다 1분마다 되풀이하지 않게)
+// 로그아웃 때 비운다 (Layout handleLogout) — 같은 창에서 다른 계정이 들어와도 앞 사람 숫자가 남지 않게
+export const resetFlowCounts = () => { lastGood = null; calmUntil = 0; cacheOn = false }
+
+const missingFn = (e) => e?.code === 'PGRST202' || e?.code === '42883'
+const missingTable = (e) => e?.code === 'PGRST205' || e?.code === '42P01'
+const ageOf = (r) => (r?.computed_at ? (Date.now() - new Date(r.computed_at).getTime()) / 1000 : Infinity)
+const readTable = () => supabase.from('pm_menu_counts').select('flow,confirm,computed_at').eq('id', 1).maybeSingle()
+
+// 계산해 둔 줄 하나 받기 — { row, age(초), err }
+async function readRow(force, calm) {
+  if (calm && !force) {   // 방금 다시 계산이 실패함 — 있는 줄만 (나이 상관없이)
+    const { data, error } = await readTable()
+    if (error) return { err: error }
+    return data?.flow ? { row: data, age: ageOf(data), calm: true } : { err: { message: 'no row' } }
+  }
+  if (force) {   // 내가 저장한 직후 — 그 자리에서 다시 계산
+    //   다른 사람이 막 계산 중이면 서버는 기다리지 않고 그 직전 줄을 준다 — 내 저장이 늦게는 1분 뒤(다음 읽기)에 보일 수 있다
+    const { data, error } = await supabase.rpc('pm_menu_counts_refresh', { p_force: true })
+    if (!error && data?.flow) return { row: data, age: 0 }
+    if (error && !missingFn(error)) return { err: error }
+  }
+  // 새 길 (메뉴숫자_서버시각_반영_261203.sql) — 서버가 자기 시각으로 오래됐는지 보고, 오래됐으면 다시 계산까지 한 번에
+  if (getFnAt < 0 || Date.now() - getFnAt > GIVEUP_S * 1000) {
+    const { data, error } = await supabase.rpc('pm_menu_counts_get', { p_max_age_s: REFRESH_S })
+    if (!error && data?.flow) { getFnAt = -1; const a = Number(data.age_s); return { row: data, age: Number.isFinite(a) ? a : ageOf(data) } }
+    if (!missingFn(error)) return { err: error || { message: 'no row' } }
+    getFnAt = Date.now()
+  }
+  // 예전 길 (v4.283.0) — 표를 읽고 이 PC 시계로 오래됐는지 본다
+  const { data, error } = await readTable()
+  if (error) return { err: error }
+  let row = data || null
+  if (!row?.flow || !(ageOf(row) < REFRESH_S)) {
+    const r2 = await supabase.rpc('pm_menu_counts_refresh', { p_force: false })
+    if (!r2.error && r2.data?.flow) row = r2.data
+    else if (!row?.flow) return { err: r2.error || { message: 'no row' } }
+  }
+  return { row, age: ageOf(row) }
+}
 
 async function cachedCounts() {
-  if (noTableAt && Date.now() - noTableAt < GIVEUP_MS) return liveCounts()
+  if (noTableAt && Date.now() - noTableAt < GIVEUP_S * 1000) return liveCounts()
   const force = flowDirty
   flowDirty = false
-  let row = null
-  if (!force) {
-    const { data, error } = await supabase.from('pm_menu_counts').select('flow,confirm,computed_at').eq('id', 1).maybeSingle()
-    if (error) {   // 표가 없음(SQL 전) · 못 읽음 → 예전처럼
-      if (error.code === 'PGRST205' || error.code === '42P01') noTableAt = Date.now()
-      cacheOn = false
-      return liveCounts()
-    }
-    noTableAt = 0
-    row = data || null
+  const { row, age, err, calm } = await readRow(force, Date.now() < calmUntil)
+  if (err) {
+    // 표 없음(SQL 전) · 계산 함수 없음 — 예전처럼 직접 계산
+    if (missingTable(err)) { noTableAt = Date.now(); lastGood = null; cacheOn = false; return liveCounts() }
+    if (missingFn(err)) { cacheOn = false; return liveCounts() }
+    // 그 밖(시간 초과 · 연결 · 서버 붐빔 · 계산 함수 안의 오류)은 무거운 계산으로 넘어가지 않는다 — 붐빌 때 일을 두 배로 만들지 않게
+    calmUntil = Date.now() + CALM_S * 1000
+    if (lastGood) return lastGood
+    const { data } = await readTable()          // 새로 연 창 — 있는 줄이면 나이 상관없이
+    if (data?.flow) { cacheOn = true; lastGood = mergeCounts(data.flow, data.confirm); return lastGood }
+    return null                                  // 숫자 없이 (화면은 숫자 칸만 비움)
   }
-  const age = (r) => (r?.computed_at ? Date.now() - new Date(r.computed_at).getTime() : Infinity)
-  if (!row?.flow || force || !(age(row) < REFRESH_MS)) {
-    const { data, error } = await supabase.rpc('pm_menu_counts_refresh', { p_force: force })
-    if (!error && data?.flow) row = data
-    // 계산 함수가 없음(SQL 전) · 실패가 이어져 줄이 너무 오래됨 → 예전처럼 직접
-    else if (!row?.flow || !(age(row) < GIVEUP_MS)) { cacheOn = false; return liveCounts() }
-  }
+  noTableAt = 0
+  // 다시 계산 함수가 없어(예전 길) 줄이 너무 오래됨 — 예전처럼 직접 계산. 방금 실패해 쉬는 중이면 있는 줄 그대로
+  if (!(age < GIVEUP_S) && !calm) { cacheOn = false; return liveCounts() }
   cacheOn = true
-  return mergeCounts(row.flow, row.confirm)
+  lastGood = mergeCounts(row.flow, row.confirm)
+  return lastGood
 }
 
 // 단계별 건수 — 업무 흐름 화면 · 사이드바가 같은 키로 한 번만 받는다. 함수가 아직 없으면(SQL 전) null
