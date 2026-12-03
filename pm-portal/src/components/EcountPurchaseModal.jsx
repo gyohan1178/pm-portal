@@ -14,7 +14,7 @@ import { useConfirm } from './ux/ConfirmDialog'
 const won = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR')
 const KIND_TAG = { nopo: '발주외', nocode: '거래처코드', noprice: '단가 0', noitem: '기준코드', fx: '외화' }
 
-export default function EcountPurchaseModal({ rows, customers = [], email, onClose, onMarked }) {
+export default function EcountPurchaseModal({ rows, customers = [], email, lead, onClose, onMarked }) {
   const done = rows.filter((r) => r.ecount_purchase_at)
   const [withDone, setWithDone] = useState(false)
   const [open, setOpen] = useState(() => new Set())
@@ -92,6 +92,7 @@ export default function EcountPurchaseModal({ rows, customers = [], email, onClo
         <div className="flex-1 min-w-0 min-h-0 overflow-auto pr-1 max-md:overflow-visible max-md:flex-none">
           {confirmEl}
           <h3 className="text-base font-bold text-slate-900">📤 이카운트 구매입력 변환</h3>
+          {lead && <div data-ecp-lead className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 mt-2">{lead}</div>}
           <p className="text-xs text-slate-400 mt-0.5 mb-3">체크한 입고 {target.length}줄 → 이카운트 「구매입력」 엑셀 업로드 양식(21칸). 같은 입고일 · 같은 구매처 · 같은 프로젝트 = 전표 1장(같은 순번).</p>
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 mb-3">
             ⚠ 이카운트 엑셀 업로드에는 <b>발주서 연결 칸이 없습니다</b> — 올리면 구매는 잡히지만 이카운트 발주서 잔량은 줄지 않으니, 이카운트 발주서 조회에서 직접 정리해 주세요.

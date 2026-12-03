@@ -70,6 +70,15 @@ async function fetchPendingPOs(customerId, vendorId) {
   }
   return await fetchAll(make)
 }
+// 입고 현황 · 이카운트 구매입력 창이 같은 값을 보게 — 한곳에서 정한다
+const HIST_SELECT = '*, items(std_code,name,unit,type,js_code,manufacturer,manufacturer_code), customers(name,code), purchase_orders(po_number, memo, mfr, mfr_code, item_rev, customer_id, vendor_id, fx_currency, vendors(name, ecount_code), projects(code), customers(name,code))'
+const histCust = (r) => (r.customers || !r.purchase_orders?.customers ? r : { ...r, customers: r.purchase_orders.customers })
+// 방금 입고한 줄 — 입고 처리 뒤 이카운트 구매입력 창에 바로 담으려고 (v4.289.0)
+async function fetchMovesByIds(ids) {
+  const { data, error } = await supabase.from('stock_movements').select(HIST_SELECT).in('id', ids).order('id')
+  if (error) throw error
+  return (data || []).map(histCust)
+}
 async function fetchInboundHistory({ from, to, customerId, vendorId }) {
   // movement_date가 null인 경우 created_at 기준으로 대체 조회
   // po_id로 발주(purchase_orders)를 조인해 발주 당시 구매처(vendor)를 가져옴
@@ -83,7 +92,7 @@ async function fetchInboundHistory({ from, to, customerId, vendorId }) {
   let data = [], capped = false
   for (let off = 0; off < CAP; off += PAGE) {
     let q = supabase.from('stock_movements')
-      .select('*, items(std_code,name,unit,type,js_code,manufacturer,manufacturer_code), customers(name,code), purchase_orders(po_number, memo, mfr, mfr_code, item_rev, customer_id, vendor_id, fx_currency, vendors(name, ecount_code), projects(code), customers(name,code))')
+      .select(HIST_SELECT)
       .eq('movement_type','입고')
       .gte('movement_date', from)
       .lte('movement_date', to)
@@ -98,7 +107,7 @@ async function fetchInboundHistory({ from, to, customerId, vendorId }) {
     if (off + PAGE >= CAP) capped = true
   }
   // 고객사 칸 · 정렬 · 검색이 같은 값을 보게 — 입고 줄에 없으면 발주의 고객사
-  const rows = (data || []).map((r) => (r.customers || !r.purchase_orders?.customers ? r : { ...r, customers: r.purchase_orders.customers }))
+  const rows = (data || []).map(histCust)
   return { rows, capped }
 }
 // 입고 줄의 고객사 — 발주 입고는 발주에, 발주외 입고는 입고 줄에 있다
@@ -337,6 +346,18 @@ export default function Inbound() {
   for (const r of history) histCacheRef.current.set(r.id, r)
 
   const [doneIds, setDoneIds] = useState(() => new Set())   // 방금 입고 처리한 줄 — 번쩍 표시 (v4.97.0)
+  // 입고 → 이카운트 구매입력 이어서 (v4.289.0 · 교한 요청 2026-12-03)
+  //   입고가 끝나면 방금 입고한 줄로 「이카운트 구매입력」 창을 바로 연다. 보내는 건 창에서 사람이 「⚡ 바로 입력」을 눌러야만.
+  //   로트 입력 창이 뜨면 그 창을 닫은 뒤에 연다.
+  const [ecpAfterOn, setEcpAfterOn] = useRemember('inbound.ecountAfter', true, (v) => typeof v === 'boolean')
+  const [ecpAfter, setEcpAfter] = useState(null)   // { rows: 방금 입고한 줄(stock_movements), want: 입고한 줄 수 }
+  async function openEcountAfter(moveIds, want) {
+    if (!moveIds?.length) { toast('방금 입고한 줄을 찾지 못해 이카운트 창을 열지 못했습니다 — 「📋 입고 현황」에서 골라 「📤 이카운트 구매입력」으로 보내 주세요'); return }
+    try {
+      const rows = await fetchMovesByIds(moveIds)
+      if (rows.length) setEcpAfter({ rows, want })
+    } catch (e) { toastError(`이카운트 창을 열지 못했습니다 — ${e.message || e} (「📋 입고 현황」에서 골라 보내 주세요)`) }
+  }
   const inboundMut = useMutation({
     mutationFn: () => { if (!guardEdit()) throw new Error('__READONLY__'); return processInbound({ items: checkedRows, inboundData, note, inboundDate }) },
     onSuccess: (r) => {
@@ -348,6 +369,7 @@ export default function Inbound() {
                      maker: r.items?.manufacturer, maker_code: r.items?.manufacturer_code,
                      vendor: r.vendors?.name || '', qty: Number(inboundData[r.id].qty) }))
       if (lotRows.length) setLotAsk({ rows: lotRows, date: inboundDate })
+      if (ecpAfterOn && r) openEcountAfter(r.moveIds, r.n)
       setResult(`입고 처리 완료 (${inboundDate}) — ${checkedRows.length}건`)
       // 처리한 줄을 초록으로 번쩍 → 0.9초 뒤 목록을 새로 받아 빠지게 (v4.97.0)
       //   체크는 바로 풀어 같은 줄을 두 번 처리하지 못하게 한다. 검색어도 함께 지운다.
@@ -917,6 +939,10 @@ export default function Inbound() {
                     <p className="text-xs text-slate-400 whitespace-nowrap">
                       입고일 <span className="font-semibold text-indigo-600">{inboundDate}</span>
                     </p>
+                    <label data-inbound-ecount-after className="inline-flex items-center gap-1 text-xs text-violet-700 font-semibold cursor-pointer whitespace-nowrap"
+                      title="입고가 끝나면 방금 입고한 줄로 이카운트 구매입력 창이 뜹니다 — 창에서 「⚡ 이카운트로 바로 입력」을 눌러야 보내집니다">
+                      <input type="checkbox" checked={ecpAfterOn} onChange={e=>setEcpAfterOn(e.target.checked)} className="accent-violet-600"/>
+                      ⚡ 입고 뒤 이카운트 구매입력 이어서</label>
                     <button onClick={async ()=>{
                       // 잔량보다 많이 받으면 한 번 확인한다 — MOQ 로 일부러 더 받는 건 그대로 진행,
                       //   부분입고 뒤 주문 수량을 통째로 다시 넣는 실수(예: 150 받은 뒤 1600 입력)를 막는다
@@ -1178,6 +1204,14 @@ export default function Inbound() {
         <EcountPurchaseModal rows={selRows} customers={customers} email={me?.email}
           onClose={()=>setEcpOpen(false)}
           onMarked={()=>{ setSelHist(new Set()); qc.invalidateQueries({ queryKey:['inboundHistory'], exact:false }) }} />
+      )}
+
+      {/* 입고 → 이카운트 구매입력 이어서 (v4.289.0) — 로트 입력 창이 닫힌 뒤에 */}
+      {ecpAfter && !lotAsk && (
+        <EcountPurchaseModal rows={ecpAfter.rows} customers={customers} email={me?.email}
+          lead={`✅ 방금 입고한 ${ecpAfter.rows.length}줄입니다.${ecpAfter.want > ecpAfter.rows.length ? ` (입고 ${ecpAfter.want}줄 중 ${ecpAfter.rows.length}줄만 찾음 — 나머지는 「📋 입고 현황」에서 골라 보내 주세요)` : ''} 맞으면 「⚡ 이카운트로 바로 입력」을 눌러 주세요 — 「취소」하면 아무것도 보내지 않습니다 (나중에 「📋 입고 현황」에서 골라 보내기 · 한 번 보낸 줄은 ✓ 표시가 붙기 전에 다시 보내지 마세요)`}
+          onClose={()=>setEcpAfter(null)}
+          onMarked={()=>{ qc.invalidateQueries({ queryKey:['inboundHistory'], exact:false }) }} />
       )}
 
       {/* 입고 단가 수정 (v4.268.0) */}
