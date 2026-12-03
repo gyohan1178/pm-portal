@@ -18,7 +18,7 @@ import PoCart, { addToCart, fetchCart } from './PoCart'
 import { ilikeAny } from '../../lib/pgFilter'
 import { cutLabel } from '../../lib/requestCut'
 import { buildLabelZpl } from '../../lib/labelZpl'
-import { requestLabelRows, sendZplToPrinter } from '../../lib/requestLabel'
+import { requestLabelRows, groupPrintRows, sendZplToPrinter } from '../../lib/requestLabel'
 import { downloadRequestExcel } from '../../lib/requestExcel'
 import { SkelBar } from '../../components/ux/Skeleton'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
@@ -1054,12 +1054,15 @@ export default function MaterialRequest() {
       if (error) throw error
       if (!data?.length) { toastError('출력할 내용이 없습니다'); return }
 
-      const h = data[0]
       const today = new Date().toLocaleDateString('ko-KR')
       // 인쇄 함수는 절단 길이를 안 돌려준다 → 목록에서 고른 줄의 값을 붙인다 (요청번호+품번)
       const cutOf = new Map(checked.map(c => [`${c.req_no}|${c.std_code}`, c]))
       const cutTxt = (r) => cutLabel(cutOf.get(`${r.req_no}|${r.std_code}`) || r)
-      const body = data.map((r, i) => `<tr>
+      // 묶음(요청번호)마다 한 장씩 — 합치지 않는다. 번호도 묶음마다 1부터 = 🏷 라벨 번호 (v4.286.0, 2026-12-03 교한)
+      const groups = groupPrintRows(data, checked)
+      const sheet = (g, gi) => {
+        const rows = g.rows, h = rows[0] || {}
+        const body = rows.map((r, i) => `<tr>
         <td class="c">${i + 1}</td>
         <td class="c mono b">${r.location || '<span class="no">미지정</span>'}</td>
         <td class="mono">${r.std_code || '-'}</td>
@@ -1070,37 +1073,13 @@ export default function MaterialRequest() {
         <td class="c">${r.unit || ''}</td>
         <td class="chk"></td>
       </tr>`).join('')
-
-      // 요청 머리 — 여러 요청을 함께 뽑으면 요청번호를 모두 적는다
-      const reqNos = [...new Set(data.map(r => r.req_no))].join(', ')
-      const purposes = [...new Set(data.map(r => r.purpose).filter(Boolean))]
-      const needs = [...new Set(data.map(r => r.need_date).filter(Boolean))].sort()
-
-      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>자재 요청서</title>
-<style>
-  *{font-family:'Malgun Gothic',sans-serif;box-sizing:border-box}
-  body{padding:24px;color:#111}
-  .head{display:flex;justify-content:space-between;align-items:flex-end;
-        border-bottom:2px solid #333;padding-bottom:8px;margin-bottom:6px}
-  h1{font-size:20px;margin:0}
-  .meta{font-size:12px;color:#555;text-align:right;line-height:1.6}
-  .info{font-size:12px;margin:8px 0;line-height:1.7}
-  .info b{display:inline-block;width:60px;color:#555}
-  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
-  th,td{border:1px solid #999;padding:5px 6px;text-align:left}
-  th{background:#f0f0f0;font-size:11px}
-  .c{text-align:center}.b{font-weight:bold}.mono{font-family:consolas,monospace}
-  .chk{width:44px;text-align:center}
-  .no{color:#b00;font-weight:normal;font-size:10px}
-  .urgent{background:#c00;color:#fff;padding:1px 6px;border-radius:3px;font-size:11px}
-  .sign{display:flex;gap:40px;margin-top:24px;font-size:12px}
-  .sign span{border-top:1px solid #999;padding-top:4px;width:120px;text-align:center}
-  @page{size:A4;margin:12mm}
-</style></head><body>
+        const purposes = [...new Set(rows.map(r => r.purpose).filter(Boolean))]
+        const needs = [...new Set(rows.map(r => r.need_date).filter(Boolean))].sort()
+        return `<section class="sheet">
   <div class="head">
-    <h1>자재 요청서${data.some(r => r.urgency === '긴급') ? ' <span class="urgent">긴급</span>' : ''}</h1>
+    <h1>자재 요청서${rows.some(r => r.urgency === '긴급') ? ' <span class="urgent">긴급</span>' : ''}${groups.length > 1 ? ` <span class="grp">묶음 ${gi + 1} / ${groups.length}</span>` : ''}</h1>
     <div class="meta">
-      요청번호 ${reqNos}<br>
+      요청번호 ${g.req_no}<br>
       출력일 ${today}
     </div>
   </div>
@@ -1127,6 +1106,33 @@ export default function MaterialRequest() {
     <tbody>${body}</tbody>
   </table>
   <div class="sign"><span>요청</span><span>불출</span><span>확인</span></div>
+</section>`
+      }
+
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>자재 요청서</title>
+<style>
+  *{font-family:'Malgun Gothic',sans-serif;box-sizing:border-box}
+  body{padding:24px;color:#111}
+  .sheet + .sheet{break-before:page;page-break-before:always;margin-top:24px}
+  .head{display:flex;justify-content:space-between;align-items:flex-end;
+        border-bottom:2px solid #333;padding-bottom:8px;margin-bottom:6px}
+  h1{font-size:20px;margin:0}
+  .grp{font-size:13px;font-weight:normal;color:#333;border:1px solid #333;border-radius:3px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+  .meta{font-size:12px;color:#555;text-align:right;line-height:1.6}
+  .info{font-size:12px;margin:8px 0;line-height:1.7}
+  .info b{display:inline-block;width:60px;color:#555}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+  th,td{border:1px solid #999;padding:5px 6px;text-align:left}
+  th{background:#f0f0f0;font-size:11px}
+  .c{text-align:center}.b{font-weight:bold}.mono{font-family:consolas,monospace}
+  .chk{width:44px;text-align:center}
+  .no{color:#b00;font-weight:normal;font-size:10px}
+  .urgent{background:#c00;color:#fff;padding:1px 6px;border-radius:3px;font-size:11px}
+  .sign{display:flex;gap:40px;margin-top:24px;font-size:12px}
+  .sign span{border-top:1px solid #999;padding-top:4px;width:120px;text-align:center}
+  @page{size:A4;margin:12mm}
+</style></head><body>
+${groups.map(sheet).join('\n')}
 </body></html>`
 
       const win = window.open('', '_blank')
@@ -1146,16 +1152,19 @@ export default function MaterialRequest() {
     try {
       const { data, error } = await supabase.rpc('pm_request_print', { p_ids: checked.map(r => r.id) })
       if (error) throw error
-      const { labels, skipped } = requestLabelRows(data || [], checked)
+      const { labels, skipped, groups } = requestLabelRows(data || [], checked)
+      const items = labels.filter(l => !l.head)   // 묶음 구분 라벨(head)은 빼고 센다
       // 고객사 승인 대체품 — 라벨 맨 아래 「대체 …」 (v4.236.0)
-      const ml = await fetchMfrLists(labels.map(l => l.item_id))
-      labels.forEach(l => { const a = altOf(l.makerPn, ml[l.item_id]); if (a) l.alts = a.text })
-      if (!labels.length) { toastError(`출력할 라벨이 없습니다${skipped.length ? ` (${skipped.map(s => `${s.code || '-'} ${s.why}`).join(', ')})` : ''}`); return }
+      const ml = await fetchMfrLists(items.map(l => l.item_id).filter(Boolean))
+      items.forEach(l => { const a = altOf(l.makerPn, ml[l.item_id]); if (a) l.alts = a.text })
+      if (!items.length) { toastError(`출력할 라벨이 없습니다${skipped.length ? ` (${skipped.map(s => `${s.code || '-'} ${s.why}`).join(', ')})` : ''}`); return }
       const skipTxt = skipped.length ? `\n\n빠지는 줄 ${skipped.length}: ${skipped.slice(0, 5).map(s => `${s.no}. ${s.code || '-'} (${s.why})`).join(', ')}${skipped.length > 5 ? ' …' : ''}` : ''
-      if (!(await ask({ title: `라벨 ${labels.length}장을 ZM400 으로 출력할까요?`, desc: 'NO 는 🖨 출력(요청서) 번호와 같습니다.',
+      const heads = labels.length - items.length
+      if (!(await ask({ title: `라벨 ${labels.length}장을 ZM400 으로 출력할까요?`,
+        desc: groups > 1 ? `요청 ${groups}건 — 묶음마다 앞에 구분 라벨 1장(MR 1/${groups} …) · 번호는 묶음마다 1부터, 🖨 출력(요청서) 각 장의 번호와 같습니다. (품목 ${items.length}장 + 구분 ${heads}장)` : 'NO 는 🖨 출력(요청서) 번호와 같습니다.',
         items: skipped.slice(0, 5).map(s => `빠짐 — ${s.no}. ${s.code || '-'} (${s.why})`), more: Math.max(0, skipped.length - 5), okText: '라벨 출력' }))) return
       await sendZplToPrinter(buildLabelZpl(labels))
-      toastSuccess(`자재요청 라벨 ${labels.length}장 전송`)
+      toastSuccess(`자재요청 라벨 ${labels.length}장 전송${groups > 1 ? ` (요청 ${groups}건 · 묶음별 번호)` : ''}`)
     } catch (e) { toastError('라벨 출력 실패: ' + e.message) }
     finally { setLabelBusy(false) }
   }

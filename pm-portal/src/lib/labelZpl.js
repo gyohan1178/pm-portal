@@ -183,7 +183,7 @@ export function headerLabelZpl(h) {
     `^FO${X0},${Y0 + mm(8.4)}^A0N,${cs},${cs}^FB${UW},1,0,L^FD${esc(code)}^FS`,
     `^FO${X0},${Y0 + mm(15.2)}^A0N,${ns},${ns}^FB${UW},1,0,L^FD${esc(name)}^FS`,
     `^FO${X0},${LY}^GB${UW},2,3^FS`,
-    cell(X0, LY + mm(1.4), `QTY ${fmtN(h.units)} SET`),
+    cell(X0, LY + mm(1.4), h.units == null ? ' ' : `QTY ${fmtN(h.units)} SET`),   // 자재요청 묶음 구분 라벨은 수량 없음 (v4.286.0)
     cell(X0 + half, LY + mm(1.4), h.po ? `PO ${h.po}` : ' '),
     cell(X0, LY + mm(5.0), h.items),
     cell(X0 + half, LY + mm(5.0), h.range),
