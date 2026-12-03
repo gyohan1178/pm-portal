@@ -517,6 +517,16 @@ if (_qs.get('matchk')) {
     ] : [row('ED-OK1', 'ok'), row('ED-OK2', 'ok')] })
 }
 if (_qs.get('oc')) S.RPCFN.pm_order_confirm_summary = () => (_qs.get('oc') === '2' ? { unconf_po: 3, unconf_lines: 19, later_po: 2, waiting_po: 0, one_step: true, odd_lines: 4, late_lines: 6, late_noreason: 2 } : { unconf_po: 3, unconf_lines: 19, later_po: 2, waiting_po: 1 })
+// v4.283.0 메뉴 숫자 1분 계산 (pm_menu_counts) — ?menuc=1 계산해 둔 줄(30초 전) · ?menuc=old 오래된 줄(5분 전) · ?menuc=nofn 5분 전 줄 · 계산 함수 없음 · ?menuc=dead 30분 전 줄 · 계산 함수 없음(예전처럼 직접) · ?menuc=notbl 표 없음(SQL 전)
+//   다시 계산(pm_menu_counts_refresh)하면 미확인 PO 가 5 로 바뀐다 — 어느 쪽 숫자가 보이는지로 구분
+const _mc = _qs.get('menuc')
+if (_mc === 'notbl') S.MISSING = [...(S.MISSING || []), 'pm_menu_counts']   // SQL 전 — 표가 없다고 나옴
+else if (_mc) {
+  const flow = { ord_unconfirmed: 11, ord_waiting: 11, req_open: 7, rfq_price: 1 }
+  const confirm = { unconf_po: 2, unconf_lines: 6, later_po: 1, waiting_po: 0, one_step: true, odd_lines: 1, late_lines: 2, late_noreason: 1 }
+  S.DATA.pm_menu_counts = [{ id: 1, flow, confirm, computed_at: new Date(Date.now() - (_mc === '1' ? 0.5 : _mc === 'dead' ? 30 : 5) * 60000).toISOString() }]
+  if (_mc !== 'nofn' && _mc !== 'dead') S.RPCFN.pm_menu_counts_refresh = () => ({ id: 1, flow, confirm: { ...confirm, unconf_po: 5 }, computed_at: new Date().toISOString() })
+}
 if (_qs.get('cyc')) Object.assign(S.RPCFN, {
   pm_cell_hold_active: () => S.DATA.holds.map((h) => ({ ...h, neg_cnt: S.DATA.inventory.filter((i) => i.location === h.location && i.qty < 0).length })),
   pm_cell_hold_set: (a) => { const loc = a.p_loc.toUpperCase(); const auto = S.DATA.inventory.some((i) => i.location === loc && i.qty < 0); const ex = S.DATA.holds.find((h) => h.location === loc); if (ex) ex.reason = a.p_reason; else S.DATA.holds.push({ location: loc, reason: a.p_reason, auto_neg: auto, held_date: new Date().toISOString().slice(0, 10), held_name: '김교한' }); return [] },

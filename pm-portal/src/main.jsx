@@ -9,6 +9,7 @@ import './index.css'
 import { initScale } from './lib/viewPrefs'
 import { isNetErr, reportNetFail, reportNetOk, queryRetry, queryRetryDelay } from './lib/netStatus'
 import ErrorBoundary from './components/ErrorBoundary'
+import { markFlowDirty } from './lib/flowSeen'
 
 // 화면 크기 (노트북이면 조금 작게) — 첫 화면부터 맞춘다 (v4.63.0)
 initScale()
@@ -58,6 +59,10 @@ const origInvalidate = queryClient.invalidateQueries.bind(queryClient)
 let broadPending = null
 const broadAsked = new Set()   // 이번 묶음에서 이름을 대고 부른 키 — 빼는 목록에 있어도 그 키는 다시 받는다
 queryClient.invalidateQueries = (filters, options) => {
+  // 메뉴 숫자를 콕 집어 다시 받으라고 한 것 = 방금 저장으로 숫자가 바뀌었다 → 서버에서 바로 다시 계산 (v4.283.0)
+  //   (1분마다 받는 것은 서버가 1분마다 계산해 둔 줄을 읽기만 한다)
+  const k0 = Array.isArray(filters) ? filters[0] : filters?.queryKey?.[0]
+  if (k0 === 'flowCounts') markFlowDirty()
   if (Array.isArray(filters)) {
     if (filters[0] != null) broadAsked.add(filters[0])
     broadPending ||= new Promise((resolve) => setTimeout(() => {

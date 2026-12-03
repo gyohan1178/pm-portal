@@ -4,24 +4,75 @@
 import { supabase } from './supabase'
 import { autoDeliverLegacy } from './legacyDeliver'
 
+// 두 계산 결과를 화면이 쓰는 한 묶음으로
+//   수주 확인 숫자를 PO 기준 · 급한 것만으로 (v4.198.1 · 수주확인_PO기준_반영_261116.sql)
+//   함수가 없으면(SQL 전) 예전 숫자(품목 줄) 그대로
+//   v4.199.0 한 단계(one_step) — 회신이 곧 확인이라 「회신 대기」는 없다 (0)
+function mergeCounts(data, oc) {
+  if (oc && data) return { ...data, ord_unconfirmed: oc.unconf_po, ord_waiting: oc.one_step ? 0 : oc.waiting_po, ord_later: oc.later_po, ord_by_po: true, ord_one_step: !!oc.one_step,
+    // v4.200.3 영업이 챙길 것 — 특이사항 줄 · 사유 없는 납기 지남 줄 (수주_업무흐름숫자_반영_261116.sql 뒤)
+    ...(oc.odd_lines != null ? { ord_odd: oc.odd_lines, ord_late_noreason: oc.late_noreason } : {}) }
+  return data || null
+}
+
+// 예전 방식 — 두 함수를 직접 부른다 (메뉴숫자_1분계산 SQL 전 · 그 표를 못 읽을 때)
+async function liveCounts() {
+  // 두 숫자를 동시에 받는다 (v4.276.0 — 예전엔 하나 끝나고 다음)
+  const [{ data, error }, { data: oc, error: e2 }] = await Promise.all([supabase.rpc('pm_flow_counts'), supabase.rpc('pm_order_confirm_summary')])
+  if (error) return null
+  return mergeCounts(data, e2 ? null : oc)
+}
+
+// v4.283.0 — 메뉴 숫자는 pm_menu_counts 한 줄에 담아 두고 모두가 그 줄을 읽는다 (메뉴숫자_1분계산_반영_261203.sql)
+//   예전엔 사람마다 · 화면 열 때마다 두 함수를 직접 불러, 6/15~12/3 서버 시간의 약 27% 가 이 계산이었다.
+//   줄이 1분 가까이 지났으면 읽은 사람이 다시 계산을 부른다 — 여럿이 불러도 서버에서 한 명만 계산.
+//   보는 사람이 없을 때(밤 · 주말)는 계산하지 않는다 (예약 작업을 두면 하루 1,440번 — 예전 실제 하루 약 100번보다 많다)
+//   내가 저장한 직후(invalidateQueries 로 flowCounts 를 부른 때)에는 그 자리에서 다시 계산해 바로 맞춘다.
+let flowDirty = false
+export const markFlowDirty = () => { flowDirty = true }
+const REFRESH_MS = 50 * 1000        // 이보다 오래된 줄이면 다시 계산 (화면이 1분마다 읽으므로 사실상 1분)
+const GIVEUP_MS = 10 * 60 * 1000    // 다시 계산이 계속 실패해 줄이 이만큼 오래되면 예전처럼 직접 계산
+// 계산해 둔 줄을 읽고 있나 — 아니면(SQL 전) 예전처럼 무거운 두 함수를 직접 부르므로 주기도 예전대로(2분 · 5분) 둔다
+let cacheOn = false
+let noTableAt = 0   // 표가 없다고 나온 때(SQL 전) — 10분 동안은 다시 묻지 않는다 (SQL 을 돌리면 열어 둔 창도 10분 안에 넘어온다)
+
+async function cachedCounts() {
+  if (noTableAt && Date.now() - noTableAt < GIVEUP_MS) return liveCounts()
+  const force = flowDirty
+  flowDirty = false
+  let row = null
+  if (!force) {
+    const { data, error } = await supabase.from('pm_menu_counts').select('flow,confirm,computed_at').eq('id', 1).maybeSingle()
+    if (error) {   // 표가 없음(SQL 전) · 못 읽음 → 예전처럼
+      if (error.code === 'PGRST205' || error.code === '42P01') noTableAt = Date.now()
+      cacheOn = false
+      return liveCounts()
+    }
+    noTableAt = 0
+    row = data || null
+  }
+  const age = (r) => (r?.computed_at ? Date.now() - new Date(r.computed_at).getTime() : Infinity)
+  if (!row?.flow || force || !(age(row) < REFRESH_MS)) {
+    const { data, error } = await supabase.rpc('pm_menu_counts_refresh', { p_force: force })
+    if (!error && data?.flow) row = data
+    // 계산 함수가 없음(SQL 전) · 실패가 이어져 줄이 너무 오래됨 → 예전처럼 직접
+    else if (!row?.flow || !(age(row) < GIVEUP_MS)) { cacheOn = false; return liveCounts() }
+  }
+  cacheOn = true
+  return mergeCounts(row.flow, row.confirm)
+}
+
 // 단계별 건수 — 업무 흐름 화면 · 사이드바가 같은 키로 한 번만 받는다. 함수가 아직 없으면(SQL 전) null
 export const flowCountsQuery = {
   queryKey: ['flowCounts'],
   queryFn: async () => {
     await autoDeliverLegacy()   // 이관분 납기 지난 줄 — 하루 한 번 납품 처리한 뒤에 센다 (v4.108.0)
-    // 두 숫자를 동시에 받는다 (v4.276.0 — 예전엔 하나 끝나고 다음)
-    const [{ data, error }, { data: oc, error: e2 }] = await Promise.all([supabase.rpc('pm_flow_counts'), supabase.rpc('pm_order_confirm_summary')])
-    if (error) return null
-    // 수주 확인 숫자를 PO 기준 · 급한 것만으로 (v4.198.1 · 수주확인_PO기준_반영_261116.sql)
-    //   함수가 없으면(SQL 전) 예전 숫자(품목 줄) 그대로
-    //   v4.199.0 한 단계(one_step) — 회신이 곧 확인이라 「회신 대기」는 없다 (0)
-    if (!e2 && oc && data) return { ...data, ord_unconfirmed: oc.unconf_po, ord_waiting: oc.one_step ? 0 : oc.waiting_po, ord_later: oc.later_po, ord_by_po: true, ord_one_step: !!oc.one_step,
-      // v4.200.3 영업이 챙길 것 — 특이사항 줄 · 사유 없는 납기 지남 줄 (수주_업무흐름숫자_반영_261116.sql 뒤)
-      ...(oc.odd_lines != null ? { ord_odd: oc.odd_lines, ord_late_noreason: oc.late_noreason } : {}) }
-    return data || null
+    return cachedCounts()
   },
-  staleTime: 2 * 60 * 1000,
-  refetchInterval: 5 * 60 * 1000,
+  // 계산해 둔 줄은 한 줄 읽기라 가볍다 — 서버가 1분마다 새로 계산하므로 화면도 1분마다 (v4.283.0)
+  //   SQL 전(직접 계산)이면 예전 그대로 2분 · 5분
+  staleTime: () => (cacheOn ? 30 * 1000 : 2 * 60 * 1000),
+  refetchInterval: () => (cacheOn ? 60 * 1000 : 5 * 60 * 1000),
 }
 
 const KEY = (uid, dept) => `pm.flowSeen.${uid || 'me'}.${dept}`
