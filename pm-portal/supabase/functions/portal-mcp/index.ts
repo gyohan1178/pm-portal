@@ -76,6 +76,10 @@ export const custPo = (txt: string) => {
   return m ? { po: m[1], line: '', del: '', tag: false } : null
 }
 
+// 자재요청 상태 구분 — 포털 자재요청 화면 탭(진행 중 · 완료 · 반려 · 전체)과 같다. 비우면 진행 중
+export const MR_STATUS = ['진행 중', '완료', '반려', '전체']
+export const mrStatus = (v: unknown) => { const s = String(v ?? '').trim(); if (!s) return '진행 중'; return MR_STATUS.includes(s) ? s : (s === '진행중' ? '진행 중' : '') }
+
 // 품목별 열린 구매발주 (자재요청 화면 「발주」 칸과 같은 조건)
 async function openPo(c: Ctx, ids: string[]) {
   const out: Record<string, { n: number, rem: number, eta: string, list: any[] }> = {}
@@ -94,34 +98,43 @@ const TOOLS = [
   {
     name: 'material_requests',
     title: '자재 요청 목록',
-    description: '진행 중인 자재 요청(최근 90일) — 요청번호 · 요청 제목 · 품번 · 수량 · 재고 · 필요일 · 요청자 · 처리자 · 필요 사유 · 처리 메모 · 고객 PO번호/라인(제목 · 사유에 적힌 것) · 직전 요청(같은 품목 이전 요청), 그리고 그 품번에 걸린 구매발주(건수 · 잔량 · 입고 예정). 발주 안 걸린 것만 · 처리자 · 검색어(요청번호 · 품번 · 품명 · 요청자 · 제목 · 사유 · 메모 · 고객 PO번호)로 거를 수 있다.',
+    description: '자재 요청(최근 90일) — 기본은 진행 중만. status 로 완료 · 반려 · 전체(포털 자재요청 「전체」 탭과 같은 범위)도 본다. 「이 PO 로 낸 자재요청이 없다」고 판단하기 전에는 status 「전체」로 다시 찾을 것. 요청번호 · 요청 제목 · 품번 · 수량 · 재고 · 필요일 · 요청자 · 처리자 · 필요 사유 · 처리 메모 · 고객 PO번호/라인(제목 · 사유에 적힌 것) · 직전 요청(같은 품목 이전 요청), 그리고 그 품번에 걸린 구매발주(건수 · 잔량 · 입고 예정). 발주 안 걸린 것만 · 처리자 · 검색어(요청번호 · 품번 · 품명 · 요청자 · 제목 · 사유 · 메모 · 고객 PO번호)로 거를 수 있다.',
     inputSchema: { type: 'object', properties: {
+      status: { type: 'string', enum: MR_STATUS, default: '진행 중', description: '진행 중(기본 · 완료 · 반려 뺌) · 완료 · 반려 · 전체 — 포털 자재요청 탭과 같은 구분' },
       only_no_po: { type: 'boolean', description: '발주가 안 걸린 품목만' },
       handler: { type: 'string', description: '처리자 이름 (예: 김교한)' },
       q: { type: 'string', description: '요청번호 · 품번 · 품명 · 요청자 · 요청 제목 · 사유 · 메모 · 고객 PO번호 검색어 (예: 6001371969)' },
       limit: { type: 'integer', minimum: 1, maximum: 200, default: 60 },
     } },
     run: async (c: Ctx, a: any) => {
-      let rows = ((await rpc(c, 'pm_request_list', { p_status: null, p_days: 90 })) || []).filter((r: any) => !['완료', '반려'].includes(r.status))
+      // 포털 탭과 같은 값을 그대로 넘긴다 (진행 중 = null · 완료 · 반려 · 전체). 진행 중은 예전처럼 완료 · 반려를 한 번 더 뺀다 (v4.291.0)
+      const st = mrStatus(a.status)
+      if (!st) return `status 는 ${MR_STATUS.join(' · ')} 중 하나입니다`
+      let rows = ((await rpc(c, 'pm_request_list', { p_status: st === '진행 중' ? null : st, p_days: 90 })) || [])
+      if (st === '진행 중') rows = rows.filter((r: any) => !['완료', '반려'].includes(r.status))
       const hd = String(a.handler || '').trim(), q = String(a.q || '').trim().toLowerCase()
       if (hd) rows = rows.filter((r: any) => String(r.handler || '').includes(hd))
       if (q) rows = rows.filter((r: any) => [r.req_no, r.std_code, r.item_name, r.requester, r.maker_code, r.purpose, r.reason, r.handle_memo, r.product_code, r.product_name, r.notice_msg].some((v) => String(v || '').toLowerCase().includes(q)))
       const ids = [...new Set(rows.map((r: any) => r.item_id).filter(Boolean))] as string[]
       const po = ids.length ? await openPo(c, ids) : {}
-      if (a.only_no_po) rows = rows.filter((r: any) => r.item_id && !po[r.item_id])
+      // 끝난 요청(완료 · 반려 · 취소)은 「지금 열린 발주」로 판단할 수 없다 — 발주 안 걸린 것만 거를 때는 진행 중 요청만 남긴다
+      const closed = (r: any) => ['완료', '반려', '취소'].includes(r.status)
+      if (a.only_no_po) rows = rows.filter((r: any) => !closed(r) && r.item_id && !po[r.item_id])
       const lim = clamp(a.limit, 60, 200)
       const shown = rows.slice(0, lim)
       // 직전 요청 — 같은 품목의 다른 요청 중 이 요청일까지 가장 늦은 것 (자재요청 화면 「직전」과 같은 120일)
       let prevFail = false
       const prev: Record<string, any[]> = {}
       const pids = [...new Set(shown.map((r: any) => r.item_id).filter(Boolean))] as string[]
-      const since = new Date(Date.now() - 120 * 86400e3).toISOString()
+      // 120일은 보여 줄 요청 중 가장 이른 요청일부터 센다 (완료 · 전체로 보면 90일 전 요청도 있다)
+      const first = shown.map((r: any) => String(r.req_date || '').slice(0, 10)).filter(Boolean).sort()[0] || today()
+      const since = new Date(new Date(`${first}T00:00:00+09:00`).getTime() - 120 * 86400e3).toISOString()
       for (let i = 0; i < pids.length; i += 100) {
         const got = await api(c, `pm_material_request?select=item_id,req_no,qty,status,created_at&item_id=in.(${pids.slice(i, i + 100).join(',')})&created_at=gte.${since}&order=created_at.desc&limit=1000`).catch(() => { prevFail = true; return [] })
         for (const x of got || []) (prev[x.item_id] ||= []).push(x)
       }
       const t = today()
-      const head = `진행 중 자재 요청 ${rows.length}줄 (품번 ${new Set(rows.map((r: any) => r.std_code)).size}개) · 발주 걸린 품번 ${Object.keys(po).length}개${rows.length > lim ? ` · 앞 ${lim}줄만` : ''}`
+      const head = `${st === '전체' ? '자재 요청(전체 · 최근 90일)' : `${st} 자재 요청`} ${rows.length}줄 (품번 ${new Set(rows.map((r: any) => r.std_code)).size}개) · 발주 걸린 품번 ${Object.keys(po).length}개${rows.length > lim ? ` · 앞 ${lim}줄만` : ''}`
       const lines = shown.map((r: any) => {
         const p = r.item_id && po[r.item_id]
         const cp = custPo(`${r.purpose || ''} ${r.reason || ''}`)
@@ -132,7 +145,7 @@ const TOOLS = [
           cp ? `고객PO ${cp.po}${cp.line ? ` · 라인 ${cp.line}${cp.del ? '/' + cp.del : ''}` : ''}` : '',
           r.reason ? `사유 ${String(r.reason).slice(0, 120)}` : '', r.handle_memo ? `처리메모 ${String(r.handle_memo).slice(0, 80)}` : '',
           pv ? `직전 ${String(new Date(new Date(pv.created_at).getTime() + 9 * 3600e3).toISOString()).slice(5, 10)} ${num(pv.qty)}개 요청(${pv.req_no})` : '',
-          p ? `발주 ${p.n}건 잔량 ${num(p.rem)} 입고 ${md(p.eta)}${p.eta && p.eta < t ? '(지남)' : ''}` : '발주 없음'].filter(Boolean).join(' | ')
+          p ? `발주 ${p.n}건 잔량 ${num(p.rem)} 입고 ${md(p.eta)}${p.eta && p.eta < t ? '(지남)' : ''}` : (closed(r) ? '지금 열린 발주 없음' : '발주 없음')].filter(Boolean).join(' | ')
       })
       return [head, ...lines].join('\n') + (prevFail ? '\n⚠ 직전 요청 조회에 실패해 「직전」은 빠졌습니다' : '')
     },
