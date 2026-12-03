@@ -14,7 +14,7 @@ import { supabase } from '../../lib/supabase'
 import { KINDS, kindOf, ruleKindOf, dueOf, issueDueOf, issueBaseOf, qcDueOf } from '../../lib/edForecast'
 import { bomGroupOf, bomProjectFor } from '../../lib/edNeed'
 import Spin from '../../components/ux/Spin'
-import { orderOf, edHogiKey } from '../../lib/edOrderSync'
+import { orderOf, edHogiKey, dlvState } from '../../lib/edOrderSync'
 import { partnerInfo } from '../../lib/edPartner'
 import { kst } from '../../lib/utils'
 
@@ -94,7 +94,8 @@ export function EdSummary({ rows, rules, quick, setQuick }) {
         <span className="text-red-600">{late.elec[0]}</span> <span className="text-xs text-slate-300">/</span> <span className="text-orange-500">{late.elec[1]}</span>
       </Box>
       <Box id="nopo" label="발주서 미접수" title="누르면 이 줄만 봅니다">{nopo}</Box>
-      <Box id="fix" label="확정 납기" title="누르면 이 줄만 봅니다">{fix}</Box>
+      {/* v4.295.0 — 납기는 수주대장 PO 납기를 따름. 예전 확정 납기가 남은 줄만 보여 준다 */}
+      {fix > 0 && <Box id="fix" label="예전 확정 납기" title="예전에 ✎ 로 넣은 확정 납기가 남은 줄 (수주대장 PO 납기가 있으면 그것을 씀) — 누르면 이 줄만 봅니다">{fix}</Box>}
       {/* v4.118.1 — 포캐스트 반영 단추를 빼면서 「포캐스트 반영」 칸도 뺌 (포캐스트로 만든 줄이 남아 있을 때만 보임) */}
       {fcNew > 0 && (
         <Box id="fc" label="포캐스트로 만든 줄" title="예전에 포캐스트로 새로 만든 줄 — 누르면 이 줄만 봅니다">
@@ -128,25 +129,11 @@ export function EdFilters({ f, setF }) {
 }
 
 // ── 칸들 ────────────────────────────────────────────────────────────
-function DueCell({ r, onField }) {
-  const [editing, setEditing] = useState(false)
+// 📅 납기 — v4.295.0 (요청서 2번 c · 6번) 아무도 고치지 않는다: 수주대장 PO 납기(수정 발주서)를 따라감.
+//   PO 가 없는 줄만 예전 확정 납기 · 포캐스트. 납기가 바뀌면 3일 동안 「변경됨」은 3번에서
+function DueCell({ r }) {
   const k = kindOf(r)
   const d = dueOf(r)
-  const save = (v) => {
-    setEditing(false)
-    const cur = r.due_fix ? String(r.due_fix).slice(0, 10) : ''
-    if (!r.due_fix && v && v === d?.fc) return        // 포캐스트 날짜를 그대로 두고 나가면 확정이 아니다
-    if (v !== cur) onField(r.id, 'due_fix', v || null)
-  }
-  if (editing) {
-    return <td className="px-2 py-2 border-l border-slate-100">
-      <input type="date" autoFocus defaultValue={d?.date || ''}
-        onBlur={e => save(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter') save(e.target.value); if (e.key === 'Escape') setEditing(false) }}
-        className="text-[11px] border border-indigo-300 rounded px-1 py-0.5 w-28" />
-      <span className="block text-[8px] text-slate-400 mt-0.5">비우면 포캐스트로</span>
-    </td>
-  }
   // 남은 날만 D-N 으로 띄운다 (지난 날은 표시 안 함 · 2026-09-30 확정).
   //   포캐스트 날짜가 없어 납품요청일을 대신 보여 줄 때도 D-N 을 띄운다.
   const shownDate = d?.date || (r.req_date ? String(r.req_date).slice(0, 10) : null)
@@ -157,17 +144,26 @@ function DueCell({ r, onField }) {
     : null
   const src = k === 'EUV' ? 'to 정한' : 'H2D 자재'
   return (
-    <td data-no-select className="px-2 py-2 border-l border-slate-100 text-center whitespace-nowrap group"
-      title={d ? (d.fixed ? `확정 납기 · 포캐스트 ${d.fc || '없음'}` : d.po ? `PO 납기 (수주대장 가장 빠른 발주 납기)${d.fc ? ` · 포캐스트 ${d.fc}` : ''} · ✎ 로 확정 납기 입력` : `포캐스트 ${src} 기준 (발주서 없음) · ✎ 로 확정 납기 입력`)
-        : '납품요청일 · ✎ 로 확정 납기 입력'} data-ed-due={d?.fixed ? 'fix' : d?.po ? 'po' : d ? 'fc' : 'req'}>
+    <td data-no-select className="px-2 py-2 border-l border-slate-100 text-center whitespace-nowrap"
+      title={d ? (d.po ? `PO 납기 (수주대장 가장 빠른 발주 납기 · 수정 발주서를 따라감)${d.oldFix ? ` · 예전 확정 납기 ${d.oldFix}` : ''}${d.fc ? ` · 포캐스트 ${d.fc}` : ''}` : d.fixed ? `예전 확정 납기 (수주대장 발주 없음) · 포캐스트 ${d.fc || '없음'}` : `포캐스트 ${src} 기준 (발주서 없음)`)
+        : '납품요청일'} data-ed-due={d?.fixed ? 'fix' : d?.po ? 'po' : d ? 'fc' : 'req'}>
       {d
-        ? <span className={d.fixed ? 'font-semibold text-slate-800 border-b-2 border-emerald-400' : d.po ? 'text-slate-700' : 'text-slate-500'}>{md(d.date)}</span>
+        ? <span className={d.po ? 'font-semibold text-slate-800' : d.fixed ? 'text-slate-700' : 'text-slate-500'}>{md(d.date)}</span>
         : r.req_date ? <span className="text-slate-700">{md(r.req_date)}</span> : <span className="text-slate-300">—</span>}
       {tag}
-      <button type="button" onClick={() => setEditing(true)} title="확정 납기 입력 (비우면 포캐스트 날짜)"
-        className="ml-0.5 text-[10px] text-slate-300 hover:text-indigo-600 px-0.5">✎</button>
     </td>
   )
+}
+
+// 수주대장 납품 상태 (v4.295.0 · 요청서 2번 b) — 걸린 수주 줄 중 납품 끝 / 전체
+export function DlvBadge({ d, small = false }) {
+  const st = dlvState(d)
+  if (!st || st === 'none') return null
+  const tip = `수주대장 납품 — 끝 ${d.n_done} / 걸린 줄 ${d.n_lines}${d.n_part ? ` · 일부 납품 ${d.n_part}` : ''}${d.last_at ? ` · 마지막 납품 ${d.last_at}` : ''}
+발주서 ${(d.pos || []).join(', ')}`
+  return st === 'done'
+    ? <span data-ed-dlv="done" title={tip} className={`${small ? 'ml-1' : 'block mt-0.5'} text-[9px] font-bold text-emerald-600`}>납품 완료 {d.n_done}/{d.n_lines}</span>
+    : <span data-ed-dlv="part" title={tip} className={`${small ? 'ml-1' : 'block mt-0.5'} text-[9px] font-bold text-sky-600`}>부분완료 {d.n_done}/{d.n_lines}</span>
 }
 
 function FrameCell({ r, onField }) {
@@ -272,7 +268,7 @@ function MemoCell({ r, onField }) {
 export const ED_COLS = 11   // v4.260.0 — 「구분」을 파트 옆으로 (노트북 1366 에 다 들어오게)
 //   v4.118.0 — 「🗂 호기로 묶기」: 프로젝트 #호기 한 줄 아래에 파트 줄 (접고 펼치기) · 「🧾 발주서」 칸 (수주대장 발주 · 줄 · 금액)
 const GROUP_KEY = 'pm.edGrouped.v1'
-export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null }) {
+export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null, dlv = null }) {
   const ids = list.filter(r => !r._month).map(r => r.id)
   const [grouped, setGroupedRaw] = useState(() => { try { return localStorage.getItem(GROUP_KEY) !== '0' } catch { return true } })
   const setGrouped = (v) => { setGroupedRaw(v); try { localStorage.setItem(GROUP_KEY, v ? '1' : '0') } catch { /* */ } }
@@ -348,12 +344,13 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
             {o.guessed ? <span className="block text-[9px] text-amber-600 font-bold">ⓘ 파트 추정</span> : null}
           </td>
         </>)}
-        <DueCell r={r} onField={onField} />
+        <DueCell r={r} />
         <td data-no-select className="px-2 py-2">
           <select value={r.status || 'PO접수'} onChange={e => onField(r.id, 'status', e.target.value)} onClick={e => e.stopPropagation()}
             className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-400 ${statusColor[r.status] || 'bg-slate-100 text-slate-500'}`}>
             {statusOpts.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
+          <DlvBadge d={dlv?.get(String(r.id))} />
         </td>
         <FrameCell r={r} onField={onField} />
         <IssueCell r={r} rules={rules} which="harn" onField={onField} need={need[`${r.id}|harn`]} bom={bomCode(r, 'harn')} onNeed={onNeed} />
@@ -394,7 +391,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
           </th>
           <th className="px-2 py-2 text-left font-bold" title="구분 = H2D HP · H2D LH 등 (발주서 메모 두 번째 칸)">프로젝트 #호기 / 파트 · 구분</th>
           <th className="px-2 py-2 text-left font-bold" title="수주대장의 진행 중 발주 (같은 프로젝트 · 호기 · 파트)">🧾 발주서</th>
-          <th className="px-2 py-2 font-bold text-indigo-600 border-l border-slate-200" title="확정 납기(✎) → 수주대장 PO 납기(가장 빠른 발주 납기) → 포캐스트(발주서 없을 때) · ✎ 로 확정">📅 납기</th>
+          <th className="px-2 py-2 font-bold text-indigo-600 border-l border-slate-200" title="수주대장 PO 납기(가장 빠른 발주 납기 · 수정 발주서를 따라감) → 발주서 없으면 예전 확정 납기 · 포캐스트. 고칠 수 없음">📅 납기</th>
           <th className="px-2 py-2 font-bold">상태</th>
           <th className="px-2 py-2 font-bold text-amber-600 border-l border-slate-200" title="Frame · 누르면 입고 · ✎ 로 확정일">⚙ 가공물<br />입고</th>
           <th className="px-2 py-2 font-bold text-teal-600 border-l border-slate-200" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 하네스<br />불출</th>
@@ -406,7 +403,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
       </thead>
       <tbody>
         {grouped
-          ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} mains={mainOf ? mainOf(g.pn, g.hogi) : null} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} />,
+          ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} mains={mainOf ? mainOf(g.pn, g.hogi) : null} dlv={dlv} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} />,
               ...(isOpen(g) ? g.rows.map((r) => partRow(r, true)) : [])])
           : list.map((r, i) => (r._month ? monthRow(r, i) : partRow(r)))}
         {!ids.length && <EmptyRow cols={ED_COLS} title="보여줄 줄이 없습니다" />}
@@ -417,7 +414,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
 }
 
 // 🗂 호기 줄 — 파트 칩 · 발주 합계 · 가장 빠른 납기 · 가장 늦은 파트 상태 · 진행 칸 수 (목업 모양)
-function GroupRow({ g, mains, open, onToggle, sel, setSel, statusOpts, statusColor, partColor, orderIdx, orderSetup }) {
+function GroupRow({ g, mains, dlv, open, onToggle, sel, setSel, statusOpts, statusColor, partColor, orderIdx, orderSetup }) {
   const rows = g.rows
   const ords = [...new Set(rows.map(r => orderOf(orderIdx, r)).filter(Boolean))]
   const pis = rows.map(r => partnerInfo(r)).filter(Boolean)
@@ -460,6 +457,9 @@ function GroupRow({ g, mains, open, onToggle, sel, setSel, statusOpts, statusCol
       <td className="px-2 py-2.5 whitespace-normal" title="가장 늦은 파트 기준 · 칸 하나 = 파트 하나">
         <span className="inline-flex gap-0.5 align-middle mr-1">{rows.map((r, i) => <span key={i} className={`w-2 h-2 rounded-sm ${dot(r.status)}`} title={`${r.part || '-'} ${r.status || 'PO접수'}`} />)}</span>
         <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${statusColor[low] || 'bg-slate-100 text-slate-500'}`}>{low}</span>
+        {(() => { const ds = rows.map(r => dlv?.get(String(r.id))).filter(d => d && d.n_lines); if (!ds.length) return null
+          const sum = { n_lines: ds.reduce((a, d) => a + d.n_lines, 0), n_done: ds.reduce((a, d) => a + d.n_done, 0), n_part: ds.reduce((a, d) => a + (d.n_part || 0), 0), pos: [...new Set(ds.flatMap(d => d.pos || []))], last_at: ds.map(d => d.last_at).filter(Boolean).sort().pop() || null }
+          return <DlvBadge d={sum} /> })()}
       </td>
       <td className="px-2 py-2.5 border-l border-violet-100 text-[10px]" title="가공물(Frame) 입고">{frac(frame, 'text-amber-600')}</td>
       <td className="px-2 py-2.5 border-l border-violet-100 text-[10px]" title="하네스 불출">{frac(harn, 'text-teal-600')}</td>
@@ -589,7 +589,7 @@ export function RulesModal({ rules, onClose, onSave, saving, defaults, extraKind
                 ))}
               </tbody>
             </table>
-            <p className="mt-1 text-[11px] text-slate-400">납기 = 확정 납기(✎), 없으면 수주대장 발주 납기. H2D-LH · H2D-HPD 는 H2D 의 하위 구분입니다.
+            <p className="mt-1 text-[11px] text-slate-400">납기 = 수주대장 발주 납기 (발주가 없으면 예전 확정 납기 · 포캐스트). H2D-LH · H2D-HPD 는 H2D 의 하위 구분입니다.
               MFM · BDM · SIC 등은 <b className="text-orange-600">비워 두면</b> 불출 예정일을 계산하지 않습니다.</p>
           </section>
           <section>

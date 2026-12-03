@@ -193,8 +193,9 @@ export function fcDueOf(r) {
 export const hasOrderMark = (r) => (Array.isArray(r?.changes) ? r.changes : []).some((c) => c && (c.type === '수주대장 불러오기' || c.src === '수주대장') && !c.pkey)
 export function dueOf(r) {
   const fc = fcDueOf(r)
+  // v4.295.0 (요청서 2번) — 납기는 수주대장(수정 발주서) PO 납기를 따른다. 예전 확정 납기(due_fix)는 PO 납기가 없는 줄에만 (값은 지우지 않음)
+  if (r.po_received && r.req_date && hasOrderMark(r)) return { date: String(r.req_date).slice(0, 10), fixed: false, po: true, fc, oldFix: r.due_fix ? String(r.due_fix).slice(0, 10) : null }
   if (r.due_fix) return { date: String(r.due_fix).slice(0, 10), fixed: true, fc }
-  if (r.po_received && r.req_date && hasOrderMark(r)) return { date: String(r.req_date).slice(0, 10), fixed: false, po: true, fc }
   return fc ? { date: fc, fixed: false, fc } : null
 }
 // which: 'harn' 하네스 · 'elec' 전장

@@ -557,6 +557,16 @@ if (_qs.get('edmain')) {
     { id: 'ml4', order_id: 'mo1', line_no: '00030', item_id: 'ma3', note: 'PROJECT BLENDER BOX Rev.3 OMT #12', qty: 1, delivered_qty: 0, cancelled: true })
   if (_qs.get('edmain') !== 'seed') D.pm_settings = [...(D.pm_settings || []), { key: 'ed_main_assy', value: { list: [{ code: 'NKB943073', name: 'NKB943,973' }, { code: 'IE0443201', name: 'H2D-HPD' }, { code: 'NKB929035', name: 'MFM' }] } }]
 }
+// v4.295.0 Edwards 납품 연결 — ?eddlv=1 (edsync=1 과 같이): pe1 다 납품 · pe4 일부 · pe5 납품 전 / mark_done 은 다 납품된 줄을 완료로
+if (_qs.get('eddlv')) {
+  window.__edDlvCalls = []
+  S.RPCFN.pm_ed_prod_delivery = () => [
+    { prod_id: 'pe1', n_lines: 3, n_done: 3, n_part: 0, qty: 3, delivered: 3, last_at: '2026-12-01', pos: ['6001369289'] },
+    { prod_id: 'pe4', n_lines: 10, n_done: 4, n_part: 1, qty: 10, delivered: 4.5, last_at: '2026-11-28', pos: ['6001369294'] },
+    { prod_id: 'pe5', n_lines: 2, n_done: 0, n_part: 0, qty: 2, delivered: 0, last_at: null, pos: ['6001369295'] }]
+  S.RPCFN.pm_ed_mark_done = (a) => { window.__edDlvCalls.push(['mark', a]); let n = 0; for (const r of S.DATA.production) if (r.id === 'pe1' && r.status !== '완료') { r.status = '완료'; r.changes = [...(r.changes || []), { type: '완료', auto: 'ed_dlv', from: 'PO접수', src: '수주대장' }]; n++ } return { done: n, reopened: 0 } }
+  S.RPCFN.pm_prod_sync_ed = () => { window.__edDlvCalls.push(['sync']); return { created: 0, exist: 5, skipped: 1, due_updated: 1 } }
+}
 if (_qs.get('edsync') && _qs.get('edsync') !== 'nofn') S.RPCFN.pm_ed_order_groups = () => window.__edGroups.map((g) => ({ ...g }))
 // v4.121.0 CSK ← 수주대장 — ?cskimp=1 (csk=1 과 같이) · ?cskimp=nofn 은 함수 없음(SQL 전)
 if (_qs.get('cskimp') && _qs.get('cskimp') !== 'nofn') S.RPCFN.pm_csk_order_units = () => [

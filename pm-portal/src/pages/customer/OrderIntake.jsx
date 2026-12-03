@@ -40,6 +40,7 @@ import OrderUpload from './OrderUpload'
 const OrderMrModal = lazy(() => import('./OrderMrModal'))
 import { mrTagOf, fetchOrderMrMap } from '../../lib/orderMr'
 import OrderEntry, { downloadTemplate } from './OrderEntry'
+import { runEdAfterOrder } from '../../lib/edAfterOrder'
 import { cacheGet, cacheSet, cacheDel } from '../../lib/localCache'
 import { KINDS, KIND_SHORT, KIND_TONE, kindOf, isTempPo, CANCEL_REASONS, cancelLines, uncancelLines, promotePo, renamePo, setSlipNo } from '../../lib/orderEntry'
 // AX PO 엑셀 — 고객사 PO · 생산관리 · 수주대장을 한 번에 (v4.101.0). 엑셀 읽기가 무거워 누를 때만 받는다
@@ -746,6 +747,8 @@ export default function OrderIntake() {
   }
   // 수주대장 납품 → CSK 생산관리 호기 완료 · 되돌림 (v4.110.0). 실패해도 납품 저장은 그대로 — 안내만
   const syncProd = async (ls) => {
+    // Edwards — 납품 표시 · 취소 · 되돌림 뒤 생산관리 완료 · 완료 취소를 바로 (v4.295.0)
+    if ((ls || []).some((l) => (l.o?.customer_code || l.customer_code) === 'ED')) runEdAfterOrder(meName, qc)
     const plnds = cskPlndsOf(ls)
     if (!plnds.length) return null
     try {
@@ -845,6 +848,7 @@ export default function OrderIntake() {
     mutationFn: ({ ls, date, reason }) => setDueDates(ls, date, reason, meName),
     onSuccess: (r) => {
       patchLines((l) => r.patches.get(l.id) || null); setChecked(new Set()); setDueDate('')
+      if ((r.ls || []).some((l) => l.o?.customer_code === 'ED')) runEdAfterOrder(meName, qc)   // Edwards 납기 → 생산관리 납품요청일 (v4.295.0)
       if (r.reset) qc.invalidateQueries({ queryKey: ['menuAlerts'] })
       const msg = `납기 변경 ${r.n}품목${r.reset ? ` · 회신 초기화 ${r.reset}` : ''}`
       if (undoable(r.ls)) snack.show(msg, () => undoMut(r.ls, DUE_FIELDS, { field: 'due_date', textOf: (l) => l.due_date || null, label: '납기 변경' }))

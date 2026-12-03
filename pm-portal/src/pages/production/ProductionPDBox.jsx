@@ -17,7 +17,7 @@ import { DEFAULT_RULES, mergeRules, loadRules, parseEdForecastDetail, planFcAppl
 import { EdTable, EdSummary, EdFilters, MissingModal, RulesModal, MainAssyModal, edPass, edDateOf } from './EdProductionTable'
 import { loadMainAssy, saveMainAssy, fetchMainAssyLines, mainAssyIndex, mainAssyUse, MAIN_ASSY_SEED } from '../../lib/edMainAssy'
 import EdNeedMatch, { fetchEdProjects, useEdNeed } from './EdNeedMatch'
-import { fetchEdOrderGroups, orderIndex, planEdImport, planEdText, applyEdImport, applyEdDue } from '../../lib/edOrderSync'
+import { fetchEdOrderGroups, orderIndex, planEdImport, planEdText, applyEdImport, applyEdDue, fetchEdDelivery, markEdDone, dlvState } from '../../lib/edOrderSync'
 import { fetchEdPartnerLines, planEdPartner, planEdPartnerText, applyEdPartner } from '../../lib/edPartner'
 import { fetchCskOrderUnits, planCskImport, planCskText, applyCskImport } from '../../lib/cskOrderSync'
 import { ruleKindOf, KINDS } from '../../lib/edForecast'
@@ -409,6 +409,8 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
   // 수주대장 발주 묶음 (v4.118.0) — 프로젝트 · 호기 · 파트별 발주서 · 줄 · 금액. SQL 전이면 setup:false
   const { data: edOrd } = useQuery({ queryKey: ['edOrderGroups'], queryFn: () => fetchEdOrderGroups(supabase), enabled: isED, staleTime: 120000 })
   const edOrderIdx = useMemo(() => orderIndex(edOrd?.groups), [edOrd])
+  // 수주대장 납품 상태 (v4.295.0 · 요청서 2번) — 줄마다 납품 끝 / 걸린 줄. SQL 전이면 setup:false (표시 없음)
+  const { data: edDlv } = useQuery({ queryKey: ['edDelivery'], queryFn: () => fetchEdDelivery(supabase), enabled: isED, staleTime: 120000 })
   // 메인 ASSY 대응표 (v4.294.0 · 요청서 1번) — pm_settings ed_main_assy + 대응표 품번인 수주대장 줄의 「PROJECT 이름 #호기」
   const [showMain, setShowMain] = useState(false)
   const canMain = isPurchasing(me) || me?.role === 'admin'
@@ -428,12 +430,16 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       const n = plan?.ins?.length ? await applyEdImport(supabase, plan, me?.name) : 0
       const d = plan?.due?.length ? await applyEdDue(supabase, plan, me?.name) : 0   // 납기 맞추기 (v4.143.0)
       const p = pplan ? await applyEdPartner(supabase, pplan, me?.name) : { created: 0, updated: 0 }
-      return { n, d, p }
+      // 다 납품된 줄 완료 (v4.295.0) — 실패해도 앞에서 만든 줄 · 납기는 그대로라 화면은 새로 고친다
+      let k = null
+      try { k = plan?.done?.length || plan?.reopen?.length ? await markEdDone(supabase, me?.name) : null } catch (e) { toastError('납품 완료 표시 실패 — 다음 아침 7시에 다시 맞춥니다: ' + e.message) }
+      return { n, d, p, k }
     },
-    onSuccess: ({ n, d, p }) => {
-      toastSuccess(`수주대장에서 생산관리 ${n + p.created}줄을 만들었습니다${p.created ? ` (협력사 ${p.created}줄)` : ''}${d ? ` · 납기 ${d}줄 맞춤` : ''}${p.updated ? ` · 협력사 ${p.updated}줄 고침` : ''}`)
+    onSuccess: ({ n, d, p, k }) => {
+      toastSuccess(`수주대장에서 생산관리 ${n + p.created}줄을 만들었습니다${p.created ? ` (협력사 ${p.created}줄)` : ''}${d ? ` · 납기 ${d}줄 맞춤` : ''}${p.updated ? ` · 협력사 ${p.updated}줄 고침` : ''}${k?.done ? ` · 납품 완료 ${k.done}줄` : ''}${k?.reopened ? ` · 완료 취소 ${k.reopened}줄` : ''}`)
       qc.invalidateQueries({ queryKey: ['production'] })
       qc.invalidateQueries({ queryKey: ['edOrderGroups'] })
+      qc.invalidateQueries({ queryKey: ['edDelivery'] })
     },
     onError: (e) => toastError('수주대장 불러오기 오류: ' + e.message),
   })
@@ -441,18 +447,26 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
     const res = await fetchEdOrderGroups(supabase)        // 지금 수주대장 기준으로 다시 받는다
     if (!res.setup) { toastError('Edwards생산_수주불러오기_반영_261029.sql 을 먼저 실행해 주세요'); return }
     const plan = planEdImport(res.groups, rows)
+    // 수주대장 납품이 다 끝난 진행 중 줄 → 완료 · 자동 완료 뒤 새 발주가 생긴 줄 → 되돌림 (v4.295.0 · 요청서 2번)
+    const dl = await fetchEdDelivery(supabase).catch(() => null)
+    if (dl?.setup) {
+      const autoDone = (r) => { const c = (Array.isArray(r.changes) ? r.changes : []).filter(x => x && (x.type === '완료' || x.type === '완료취소')).pop(); return c?.auto === 'ed_dlv' }
+      plan.done = rows.filter(r => r.status !== '완료' && !autoDone(r) && dlvState(dl.map.get(String(r.id))) === 'done')   // 자동 완료 뒤 사람이 되돌린 줄은 그대로 (SQL 과 같은 기준)
+      plan.reopen = rows.filter(r => r.status === '완료' && autoDone(r) && ['part', 'none'].includes(dlvState(dl.map.get(String(r.id)))))
+    }
     // 협력사(남일 · 두웰 …) 발주 — 「기타」 고객사 중 BOM 기준이 Edwards 인 업체 (v4.134.0)
     let pplan = { ins: [], upd: [], same: [] }
     try { pplan = planEdPartner(await fetchEdPartnerLines(supabase), rows) } catch (e) { toastError('협력사 발주 읽기 실패 — Edwards 발주만 불러옵니다: ' + e.message) }
     const pN = pplan.ins.length + pplan.upd.length
-    if (!plan.ins.length && !plan.due.length && !pN) {
+    if (!plan.ins.length && !plan.due.length && !pN && !plan.done?.length && !plan.reopen?.length) {
       toastSuccess(`새로 만들 줄이 없습니다 — 이미 있음 ${plan.exist.length + pplan.same.length}줄${plan.noHogi.lines ? ` · 호기 번호 없는 발주 ${plan.noHogi.lines}줄` : ''}`)
       return
     }
     const ok = await ask({
-      title: `수주대장 발주로 생산관리 ${plan.ins.length + pplan.ins.length}줄을 만들까요?${plan.due.length ? ` (납기 ${plan.due.length}줄 맞춤)` : ''}${pplan.upd.length ? ` (협력사 ${pplan.upd.length}줄 고침)` : ''}`,
-      desc: '발주서 메모의 「PROJECT 이름 #호기」 · 파트별로 만듭니다 (상태 PO접수 · 발주서 접수 ✔ · 납품요청일 = 가장 빠른 발주 납기). 이미 있는 줄은 납품요청일만 수주대장 납기에 맞추고(확정 납기 ✎ 는 그대로), 상태 · 불출 · 비고는 그대로 둡니다. 메모에 파트가 없는 발주는 같은 PO · 같은 품번의 예전 파트로 정했습니다 (만든 뒤 편집에서 바꿀 수 있음).\n협력사(남일 · 두웰 …) 발주는 AXCELIS 3rd party 처럼 발주 한 줄 = 한 줄(호기 칸 「수량EA」)로 만들고, 납기 · 수량이 바뀌면 고치고, 납품이 끝나면 완료로 바꿉니다.',
-      items: [...planEdText(plan), ...planEdPartnerText(pplan)],
+      title: `수주대장 발주로 생산관리 ${plan.ins.length + pplan.ins.length}줄을 만들까요?${plan.due.length ? ` (납기 ${plan.due.length}줄 맞춤)` : ''}${plan.done?.length ? ` (납품 완료 ${plan.done.length}줄 → 완료)` : ''}${pplan.upd.length ? ` (협력사 ${pplan.upd.length}줄 고침)` : ''}`,
+      desc: '발주서 메모의 「PROJECT 이름 #호기」 · 파트별로 만듭니다 (상태 PO접수 · 발주서 접수 ✔ · 납품요청일 = 가장 빠른 발주 납기). 이미 있는 줄은 납품요청일(= 납기)을 수주대장 납기에 맞추고, 수주대장 납품이 다 끝난 줄은 「완료」로 바꿉니다 (그 뒤 새 발주가 생기면 되돌림). 불출 · 비고는 그대로 둡니다. 메모에 파트가 없는 발주는 같은 PO · 같은 품번의 예전 파트로 정했습니다 (만든 뒤 편집에서 바꿀 수 있음).\n협력사(남일 · 두웰 …) 발주는 AXCELIS 3rd party 처럼 발주 한 줄 = 한 줄(호기 칸 「수량EA」)로 만들고, 납기 · 수량이 바뀌면 고치고, 납품이 끝나면 완료로 바꿉니다.',
+      items: [...planEdText(plan), ...(plan.done || []).map(r => { const x = dl.map.get(String(r.id)); return `✔ ${r.pn} ${r.hogi || ''} · ${r.part || '미분류'} — 수주대장 납품 ${x.n_done}/${x.n_lines} 끝 → 완료` }),
+        ...(plan.reopen || []).map(r => `↩ ${r.pn} ${r.hogi || ''} · ${r.part || '미분류'} — 자동 완료 뒤 납품 안 된 발주가 생김 → 이전 상태로`), ...planEdPartnerText(pplan)],
       okText: '불러오기 실행' })
     if (!ok) return
     edImportMut.mutate({ plan, pplan })
@@ -985,10 +999,9 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               <select value={bulkField} onChange={e=>setBulkField(e.target.value)}
                 className="max-w-[128px] px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400">
                 <option value="arrival_date">{isED ? '⚙ Frame 입고 (확정)' : '⚙ 가공물 입고예정'}</option>
-                {isED && <option value="due_fix">📅 확정 납기</option>}
                 <option value="machine_date">⚙ 가공물 발주일</option>
                 <option value="elec_done">⚡ 전장 완료요청</option>
-                <option value="req_date">📦 납품요청일</option>
+                {!isED && <option value="req_date">📦 납품요청일</option>}
               </select>
               <span className="inline-flex flex-col">
                 <input type="date" value={bulkDate} onChange={e=>{ setBulkDate(e.target.value); if (e.target.value) setBulkDateErr(false) }} data-bulk-date
@@ -1152,7 +1165,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               onField={setField} onEdit={(r) => openEdit(r)} onMissing={(r) => setMissRow(r)}
               projects={edProj?.projects || []} need={edNeed.byKey} onNeed={(k) => { setNeedFocus(k); setView('need') }}
               statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} partColor={partColor}
-              orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} mainOf={edMainOf} />
+              orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} mainOf={edMainOf} dlv={edDlv?.setup ? edDlv.map : null} />
           ) : isCSK ? (
             <CskTable list={filtered} sel={sel} setSel={setSel} rowSel={rowSel}
               onField={setField} onEdit={(r) => openEdit(r)}
@@ -1414,12 +1427,12 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                   </select>
                 </Field>
               </div>
-              <Field label="납품요청일"><input type="date" value={edit.req_date || ''} onChange={e => setEdit(s => ({ ...s, req_date: e.target.value }))} className="inp" /></Field>
-              {isED && (
-                <Field label="📅 확정 납기 (비우면 포캐스트 납기)">
-                  <input type="date" value={edit.due_fix ? String(edit.due_fix).slice(0, 10) : ''} onChange={e => setEdit(s => ({ ...s, due_fix: e.target.value || null }))} className="inp" />
+              {isED ? (
+                // v4.295.0 (요청서 2번) — Edwards 납기는 고치지 않는다: 수주대장 PO 납기(수정 발주서)를 따라감
+                <Field label="📅 납기 (수주대장 PO 납기 · 고칠 수 없음)">
+                  <p className="inp bg-slate-50 text-slate-600" data-ed-due-ro>{edit.req_date ? String(edit.req_date).slice(0, 10) : '—'}{edit.due_fix ? <span className="ml-2 text-[11px] text-slate-400">예전 확정 납기 {String(edit.due_fix).slice(0, 10)}</span> : null}</p>
                 </Field>
-              )}
+              ) : <Field label="납품요청일"><input type="date" value={edit.req_date || ''} onChange={e => setEdit(s => ({ ...s, req_date: e.target.value }))} className="inp" /></Field>}
               <div className="rounded-lg bg-amber-50 p-3 space-y-2">
                 <p className="text-xs font-bold text-amber-600">⚙ 가공물</p>
                 <div className="grid grid-cols-2 gap-3">

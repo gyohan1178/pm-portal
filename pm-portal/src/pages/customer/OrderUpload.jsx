@@ -10,6 +10,8 @@ import { fetchEtcNames, ETC_NAME_SEED } from '../../lib/orderEntry'
 import { toastError, toastSuccess } from '../../lib/toast'
 import { fetchSkipRules, saveSkipRules, rulesFor, skipRuleOf, ruleLabel, ruleFromLine } from '../../lib/orderSkip'
 import { swallow } from '../../lib/errorLog'
+import { runEdAfterOrder } from '../../lib/edAfterOrder'
+import { useQueryClient } from '@tanstack/react-query'
 
 const fmt = (v) => (v == null || v === '' ? '—' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: 2 }))
 
@@ -64,6 +66,7 @@ async function readFile(file, readLines = pdfLines, rules = []) {
 }
 
 export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
+  const qc = useQueryClient()   // Edwards 생산관리 화면 새로 고침 (v4.295.0)
   const [files, setFiles] = useState([])        // [{ name, po, lines, existing, diff, saved, force, allDelivered }]
   const [sel, setSel] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -197,6 +200,7 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
       toastSuccess(r.created ? `${cur.po.po_no} 등록 — 품목 ${r.lines}${r.linked ? ` (발주 예정 ${r.linked}건 확정)` : ''}`
         : [`${cur.po.po_no}`, r.changed ? `변경 ${r.changed}건 반영` : '', r.fills?.length ? `빈 칸 채움: ${r.fills.join(' · ')}` : ''].filter(Boolean).join(' — '))
       onSaved?.()
+      if (cur.po.customer === 'ED') await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
     }
     catch (e) { toastError('등록 실패: ' + e.message) }
     setBusy(false)
@@ -217,6 +221,7 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
     }
     setProg(null)
     if (n) { toastSuccess(`점검 통과 ${n}건 등록${bad.length ? ` · 실패 ${bad.length}건` : ''}`); onSaved?.() }
+    if (n && todo.some((i) => files[i].po.customer === 'ED')) await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
     if (bad.length) toastError(`등록 실패 ${bad.length}건 — ${bad.slice(0, 3).join(' / ')}`)
     setBusy(false)   // v4.90.5 에서 빠졌던 것 — 등록 뒤 「읽는 중」에 멈춰 있던 문제
   }

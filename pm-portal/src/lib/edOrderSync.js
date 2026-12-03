@@ -132,3 +132,37 @@ export function planEdText(plan) {
   if (plan.noHogi.lines) lines.push(`호기 번호 없는 발주 ${plan.noHogi.lines}줄 — 만들지 않음 (${plan.noHogi.projs.slice(0, 5).join(' · ')}${plan.noHogi.projs.length > 5 ? ' …' : ''})`)
   return lines
 }
+
+// ── 납품 연결 (v4.295.0 · 요청서 2번) ─────────────────────────────────
+//   pm_ed_prod_delivery — 생산관리 줄마다 걸린 수주대장 줄의 납품 상태 (Edwards납품연결_반영_261204.sql)
+//   pm_ed_mark_done — 다 납품된 줄 → 완료 · 그 뒤 새 발주가 생기면 되돌림. 함수가 없으면(SQL 전) setup:false
+const noFn = (e) => e && (e.code === 'PGRST202' || e.code === '42883' || /pm_ed_(prod_delivery|mark_done)/.test(e.message || ''))
+export async function fetchEdDelivery(supabase) {
+  const { data, error } = await supabase.rpc('pm_ed_prod_delivery')
+  if (error) { if (noFn(error)) return { setup: false, map: new Map() }; throw error }
+  return { setup: true, map: new Map((data || []).map((d) => [String(d.prod_id), d])) }
+}
+// 납품 상태 한 줄 — done: 다 납품 · part: 일부 · none: 아직 · null: 걸린 줄 없음
+export function dlvState(d) {
+  if (!d || !d.n_lines) return null
+  if (d.n_done >= d.n_lines) return 'done'
+  return d.n_done > 0 || d.n_part > 0 ? 'part' : 'none'
+}
+export async function markEdDone(supabase, by) {
+  const { data, error } = await supabase.rpc('pm_ed_mark_done', { p_by: by || null })
+  if (error) { if (noFn(error)) return null; throw error }
+  return data || { done: 0, reopened: 0 }
+}
+// 수주대장에 Edwards 발주를 등록 · 납품 표시 · 납기 변경한 뒤 — 생산관리를 바로 맞춘다 (아침 7시 자동과 같은 일)
+//   새 호기 · 파트 줄 만들기 · 납품요청일 = 가장 빠른 발주 납기 · 다 납품된 줄 완료
+export async function syncEdAfterOrder(supabase, by) {
+  const { data, error } = await supabase.rpc('pm_prod_sync_ed')
+  if (error) throw error
+  const dlv = await markEdDone(supabase, by)
+  return { ...(data || {}), dlv }
+}
+export const edSyncMsg = (r) => {
+  if (!r) return ''
+  const p = [r.created ? `새 줄 ${r.created}` : '', r.due_updated ? `납기 ${r.due_updated}줄 맞춤` : '', r.dlv?.done ? `완료 ${r.dlv.done}줄` : '', r.dlv?.reopened ? `완료 취소 ${r.dlv.reopened}줄` : ''].filter(Boolean)
+  return p.length ? `Edwards 생산관리 — ${p.join(' · ')}` : ''
+}
