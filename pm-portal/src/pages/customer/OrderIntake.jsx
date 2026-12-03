@@ -40,6 +40,7 @@ import OrderUpload from './OrderUpload'
 const OrderMrModal = lazy(() => import('./OrderMrModal'))
 import { mrTagOf, fetchOrderMrMap } from '../../lib/orderMr'
 import OrderEntry, { downloadTemplate } from './OrderEntry'
+import { cacheGet, cacheSet, cacheDel } from '../../lib/localCache'
 import { KINDS, KIND_SHORT, KIND_TONE, kindOf, isTempPo, CANCEL_REASONS, cancelLines, uncancelLines, promotePo, renamePo, setSlipNo } from '../../lib/orderEntry'
 // AX PO 엑셀 — 고객사 PO · 생산관리 · 수주대장을 한 번에 (v4.101.0). 엑셀 읽기가 무거워 누를 때만 받는다
 const CustomerPOUpload = lazy(() => import('./CustomerPOUpload'))
@@ -441,6 +442,18 @@ function ReplyForm({ count, onSave, busy, unit = '건' }) {
   )
 }
 
+// 직전 자료 기억 (v4.284.0) — 받는 목록 모양을 바꾸면 v 숫자를 올린다 (옛 기록을 안 쓰게)
+const ORDER_CACHE_KEY = (uid) => `orderIntake.fast.v1.${uid}`
+const ORDER_CACHE_MAX_MS = 3 * 24 * 60 * 60 * 1000   // 3일 넘은 기록은 쓰지 않는다
+// 지금 화면의 빠른 목록이 어디서 왔나 — 'cache' 이 브라우저 기억 · 'fresh' 서버에서 새로 받음 (화면을 나갔다 와도 이어지게 모듈에 둔다)
+let ordersFrom = null
+const fetchOrdersFastMarked = async () => { const r = await fetchOrdersFast(); ordersFrom = 'fresh'; return r }
+const cacheAgo = (at) => {
+  if (!at) return '지난번'
+  const m = Math.round((Date.now() - at) / 60000)
+  return m < 1 ? '방금 전' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`
+}
+
 export default function OrderIntake() {
   const qc = useQueryClient()
   const { data: profile, isLoading: pLoading } = useMyProfile()
@@ -448,7 +461,7 @@ export default function OrderIntake() {
   const isAdmin = profile?.role === 'admin'
   const [asSales, setAsSales] = useState(false)
   const isBuy = !pLoading && isPurchasing(profile) && !asSales
-  const editable = !!profile && canEdit(profile)
+  const canEditMe = !!profile && canEdit(profile)   // 편집 권한 — 직전 자료를 보여 주는 동안엔 아래 editable 이 false
   const meName = (profile?.name || '').trim() || profile?.email || ''
 
   const { data: qcfg } = useQuery({ queryKey: QUOTE_CFG_KEY, queryFn: fetchQuoteMarginCfg, staleTime: 10 * 60 * 1000 })
@@ -486,7 +499,34 @@ export default function OrderIntake() {
   // v4.182.2 — 빠른 길이 한 번 실패했다고 바로 「전부 받기」(1.4만 줄)로 넘어가지 않는다
   //   서버가 붐벼 한 번 시간 초과가 나면 가장 무거운 길로 빠져 20초 넘게 걸리고 「인터넷 불안정」 이 떴다
   //   → 보기(SQL)가 아예 없을 때만 전부 받기 · 그 밖의 실패는 같은 빠른 요청을 다시 시도 · 그래도 안 되면 「다시 불러오기」
-  const fastQ = useQuery({ queryKey: ['orderIntake', 'fast'], queryFn: fetchOrdersFast, retry: (c, e) => !noViewErr(e) && queryRetry(c, e), retryDelay: queryRetryDelay })
+  const fastQ = useQuery({ queryKey: ['orderIntake', 'fast'], queryFn: fetchOrdersFastMarked, retry: (c, e) => !noViewErr(e) && queryRetry(c, e), retryDelay: queryRetryDelay })
+  // v4.284.0 직전 자료로 바로 띄우기 — 열 때마다 2~3MB(1~3초)를 받느라 표가 늦게 떴다
+  //   이 브라우저에 지난번 목록을 기억해 두고(IndexedDB · 내 계정만 · 로그아웃 때 지움), 열면 그걸 먼저 보여 주고 뒤에서 새로 받는다.
+  //   직전 자료인지는 ordersFrom(모듈 표시)으로 — 'cache' 로 띄웠다가 새로 받으면 'fresh'. 보여 주는 동안은 고치기 잠금(옛 줄 위에 저장하지 않게)
+  //   (갱신 시각으로 판단하면 PO 상세 열기 · 화면 고치기만으로 잠금이 풀려 쓰지 않는다)
+  const uid = profile?.id
+  const [cacheAt, setCacheAt] = useState(null)
+  useEffect(() => {
+    if (!uid) return
+    let alive = true
+    cacheGet(ORDER_CACHE_KEY(uid)).then((c) => {
+      if (!alive || !c || !Array.isArray(c.data)) return
+      if (!(Date.now() - c.at < ORDER_CACHE_MAX_MS)) { cacheDel(ORDER_CACHE_KEY(uid)); return }   // 오래된 기록은 지운다
+      if (c.data.length && !Array.isArray(c.data[0]?.lines)) return          // 모양이 다른 옛 기록은 쓰지 않는다
+      if (qc.getQueryData(['orderIntake', 'fast']) !== undefined) return     // 새 자료가 먼저 왔으면 그대로
+      ordersFrom = 'cache'
+      qc.setQueryData(['orderIntake', 'fast'], c.data, { updatedAt: 1 })
+      setCacheAt(c.at)
+    })
+    return () => { alive = false }
+  }, [uid]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fromCache = !!fastQ.data && ordersFrom === 'cache'
+  // 새로 받은 목록(작업 뒤 고친 것 포함)을 기억 — 연달아 바뀌면 마지막 것만 · 직전 자료를 보여 주는 동안은 기억하지 않는다
+  useEffect(() => {
+    if (!uid || !fastQ.data || ordersFrom !== 'fresh') return
+    const t = setTimeout(() => { if (ordersFrom === 'fresh') cacheSet(ORDER_CACHE_KEY(uid), fastQ.data) }, 2000)
+    return () => clearTimeout(t)
+  }, [uid, fastQ.dataUpdatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
   // 예상 매출 · 단가 없는 품목 수 — 빠르게 받은 때는 DB 합계 (검색어도 같이). placeholderData 로 검색 바꾸는 동안 숫자가 비지 않게
   //   예상 매출 합계가 실패해도 목록은 그대로 — 합계 칸만 「—」
   // v4.185.0 — 예상 매출은 「보기」를 켰을 때만 받는다 (기본 접힘 · 이 브라우저에 기억) — 화면 열 때 서버 요청을 줄여 목록이 먼저 뜨게
@@ -498,13 +538,16 @@ export default function OrderIntake() {
   const wantFull = needFull || fastBroken
   const fullQ = useQuery({ queryKey: ['orderIntake', 'full'], queryFn: fetchOrders, enabled: wantFull })
   const usingFull = wantFull && !!fullQ.data
+  const locked = fromCache && !usingFull          // 직전 자료를 보여 주는 중 — 고치기 잠금 (전부 받기로 새 목록이 떠 있으면 잠그지 않음)
+  const editable = canEditMe && !locked
   const orders = (usingFull ? fullQ.data : fastQ.data) || []
   const isLoading = wantFull ? !fullQ.data && !fullQ.error : fastQ.isLoading
   const error = wantFull ? fullQ.error : null
   const refresh = () => { qc.invalidateQueries({ queryKey: ['orderIntake'] }); qc.invalidateQueries({ queryKey: ['orderMoney'] }) }
   // 생산관리 연결 — 수주 줄 id → 호기 · 자재불출 여부 (SQL 전이면 빈 목록)
   // 호기 연결 · 자재요청 연결 · 불출 자동 회신은 목록이 뜬 다음에 (v4.185.0 — 열 때 한꺼번에 몰려 목록 요청이 줄을 섰다)
-  const listReady = !!(fastQ.data || fullQ.data)
+  //   직전 자료를 보여 주는 동안엔 기다린다 — 새 목록 요청과 겹치면 서로 줄을 서서 더 늦어진다 (v4.284.0)
+  const listReady = !!(fastQ.data || fullQ.data) && !locked
   // 초도품 FA · PPAP 지정된 줄 (v4.203.0) — 줄 id → { id, kind }
   const { data: faMap } = useQuery({ queryKey: ['orderFaMap'], queryFn: fetchFaLineMap, staleTime: 60 * 1000, enabled: listReady })
   const { data: prodMap } = useQuery({ queryKey: ['lineProdMap'], queryFn: fetchLineProdMap, staleTime: 5 * 60 * 1000, enabled: listReady })
@@ -992,6 +1035,13 @@ export default function OrderIntake() {
           <button type="button" onClick={() => fastQ.refetch()} className="px-3 py-1.5 rounded-lg bg-white border border-red-200 font-bold hover:bg-red-100">다시 불러오기</button>
         </div>
       )}
+      {locked && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 flex flex-wrap items-center gap-2" data-order-cache>
+          <span className="font-bold">⏳ {cacheAgo(cacheAt)} 목록을 먼저 보여 주는 중</span>
+          <span>{fastQ.isFetching ? '— 새 목록을 받고 있어요. 받으면 회신 · 납품 표시를 할 수 있어요' : '— 새 목록을 받지 못했어요'}</span>
+          {!fastQ.isFetching && <button type="button" onClick={() => fastQ.refetch()} className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 font-bold hover:bg-amber-100">다시 받기</button>}
+        </div>
+      )}
       <PageHead crumb="영업" title="수주대장"
         desc={<>전장 고객사 PO 를 발주서 PDF 로 접수하고, 구매자재가 품번마다 확인 · 회신합니다. 같은 PO 를 다시 올리면 바뀐 것만 반영되고 변경 이력이 남습니다.
           {isBuy ? ' 품번을 체크해 한꺼번에 회신하세요.' : ' 구매자재 회신은 결론 · 준비일 · 메모만 보입니다.'}</>}>
@@ -1406,7 +1456,7 @@ export default function OrderIntake() {
               <span className="text-[11px] text-slate-400 truncate">{isBuy ? '회신 · 일정 · 처리를 한 번에 — 지금 안 맞는 버튼은 흐리게 보입니다' : `단품으로 바로 납품하는 품목은 체크해서 자재 요청 — 구매자재가 렉에 챙겨 둡니다${editable ? ' · 나간 품목은 「납품 표시」' : ''}`}</span>
               <button type="button" onClick={() => setChecked(new Set())} data-bulk-clear className="ml-auto shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-500 border border-slate-200 hover:bg-slate-50">선택 해제 ✕</button>
             </div>
-            <fieldset className="contents [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed [&_select:disabled]:opacity-40 [&_input:disabled]:opacity-40">
+            <fieldset disabled={locked} data-bulk-locked={locked ? '1' : undefined} className="contents [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed [&_select:disabled]:opacity-40 [&_input:disabled]:opacity-40">
             {isBuy && (
               <BulkRow t="회신">
                 <ReplyForm count={checkedLines.length} busy={replyMut.isPending} onSave={(form) => replyMut.mutate({ ls: checkedLines, form })} />
@@ -1467,7 +1517,7 @@ export default function OrderIntake() {
         </Suspense>
       )}
       {poOpen && byOrder.get(poOpen) && (
-        <PoDrawer key={poOpen} o={byOrder.get(poOpen)} isBuy={isBuy} editable={editable} fx={fx} oddMap={oddMap} prodMap={linkMap} histLoading={!openFull} onClose={() => setPoOpen(null)}
+        <PoDrawer key={poOpen} o={byOrder.get(poOpen)} isBuy={isBuy && !locked} editable={editable} fx={fx} oddMap={oddMap} prodMap={linkMap} histLoading={!openFull} onClose={() => setPoOpen(null)}
           onOddOk={(ls, on) => oddMut.mutate({ ls, on })}
           onCancel={(ls, reason, memo, done) => cancelMut.mutate({ ls, reason, memo }, { onSuccess: done })} cancelBusy={cancelMut.isPending}
           onUncancel={(ls) => uncancelMut.mutate(ls)}

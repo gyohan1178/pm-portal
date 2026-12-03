@@ -15,6 +15,7 @@ import { pushLogout } from '../../lib/push'
 import PageHelp from '../PageHelp'
 import CommandPalette from '../CommandPalette'
 import NetBanner from '../NetBanner'
+import { cacheClear } from '../../lib/localCache'
 import { getSidebarCollapsed, setSidebarCollapsed } from '../../lib/viewPrefs'
 
 const CUSTOMER_NAMES = { ax:'AXCELIS', ed:'Edwards', vm:'VM', csk:'CSK' }
@@ -143,6 +144,8 @@ export default function Layout({ profile }) {
   // 이 기기만 로그아웃 — 기본값(모든 기기)이면 폰 · 다른 PC · 이카운트 중계 로그인까지 끊긴다 (v4.255.1)
   async function handleLogout() {
     await Promise.race([pushLogout(profile?.id), new Promise(r => setTimeout(r, 1500))])   // 이 기기를 내 휴대폰 알림 목록에서 뺀다 (v4.272.0)
+    // 이 브라우저에 기억한 목록(수주대장 등)을 먼저 지운다 — 로그아웃이 실패해도 남지 않게 (v4.284.0)
+    await Promise.race([cacheClear(), new Promise(r => setTimeout(r, 1000))])
     const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) toastError('로그아웃하지 못했습니다 — 인터넷을 확인하고 다시 눌러 주세요')
   }

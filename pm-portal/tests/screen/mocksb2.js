@@ -119,7 +119,7 @@ function q(table) {
   }
   return api
 }
-const auth = { getUser: async () => ({ data: { user: { id: 'u1', email: 'a@b' } } }), getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }
+const auth = { getUser: async () => ({ data: { user: { id: 'u1', email: 'a@b' } } }), getSession: async () => ({ data: { session: null } }), signOut: async () => { S.SIGNED_OUT = true; return { error: null } }, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }
 const rpcRun = async (fn, args) => { S.RPC.push({ fn, args }); if (S.RPCFAIL && S.RPCFAIL[fn] > 0) { S.RPCFAIL[fn]--; return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } } } if (S.RPCFN && S.RPCFN[fn]) return { data: S.RPCFN[fn](args), error: null }; if (fn === 'pm_order_money' && !(S.MISSING || []).includes('pm_order_money')) return { data: VIEWS.pm_order_money_v(args?.p_q), error: null }; return { data: null, error: { code: 'PGRST202', message: 'mock no fn ' + fn } } }
 // rpc 도 실제처럼 .order() · .range() 를 붙일 수 있게 (한 번에 S.MAXROWS 행까지)
 const rpcB = (fn, args) => { const st = { range: null, ord: [] }; const b = {
