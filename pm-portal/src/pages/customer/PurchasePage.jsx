@@ -1675,7 +1675,7 @@ export default function PurchasePage() {
             title={fRows.length ? `해외 업체(${fv[0].name}) ${fRows.length}건 영문 발주서 — 인쇄하거나 PDF 로 저장` : '해외 업체 발주를 한 곳만 고르면 영문 발주서를 뽑습니다'}
             className={B(fRows.length, 'border-sky-300 text-sky-700 bg-white hover:bg-sky-100')}>🌏 해외 발주서</button>
           {/* 협력사 납기 회신 요청 — 업체별 메일용 표 · 엑셀 (발주번호 없이) */}
-          <button disabled={!has} style={{ width: 112 }} data-po-duereq onClick={() => setDueReq(checkedPOs)}
+          <button disabled={!has} style={{ width: 112 }} data-po-duereq onClick={() => setDueReq(sorted.filter(p=>checked[p.id]))}
             title="체크한 건을 업체별로 모아 납기 회신을 요청하는 메일 표 · 엑셀을 만듭니다"
             className={B(has, 'border-violet-300 text-violet-700 bg-white hover:bg-violet-100')}>📨 납기 회신 요청</button>
 

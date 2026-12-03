@@ -1,5 +1,6 @@
 // 협력사 납기 회신 요청 (v4.184.0) — 구매발주에서 체크한 건을 업체별로 모아 메일에 붙일 표 · 엑셀로
 //   발주번호는 넣지 않는다 (이카운트 발주번호와 안 맞는 경우가 많아 협력사가 헷갈림) — 품번 · 제조사품번으로 찾게
+//   v4.291.0 — 구매발주 목록에 보이는 차례 그대로 (업체도 목록에 먼저 나온 차례 · 창에서 다시 정렬하지 않음)
 //   v4.290.0 — 발주 메모(상위품번 등)를 「메모」 칸으로 같이 (표 · 엑셀 · 메일)
 //   v4.184.1 — 첫 인사 문구는 빼고(메일에서 직접 쓰므로), 회신 칸 두 개 대신 「특이사항」 한 칸 · v4.184.2 모든 줄 같은 문구
 // 받을 날 — 협력사 변경 납기 > 요청 납기 (구매발주 dueOf 와 같은 규칙)
@@ -22,7 +23,7 @@ export const DUE_COLS = [
 export const DUE_NOTE = '기재된 일정에 변경 없는지 확인 부탁드립니다'
 export const dueNote = () => DUE_NOTE
 
-// 체크한 발주 → [{ vendor, rows:[…] }] (업체 이름순 · 업체 안에서는 요청 납기순)
+// 체크한 발주(목록 차례대로) → [{ vendor, rows:[…] }] — 업체는 목록에 먼저 나온 차례, 업체 안 줄도 목록 차례 그대로 (v4.291.0)
 export function buildDueRequest(pos, vendors = []) {
   const by = new Map(), vm = new Map((vendors || []).map((v) => [v.id, v]))
   for (const p of pos || []) {
@@ -37,9 +38,8 @@ export function buildDueRequest(pos, vendors = []) {
     })
     by.set(vendor, g)
   }
-  const out = [...by.values()].sort((a, b) => a.vendor.localeCompare(b.vendor, 'ko'))
+  const out = [...by.values()]
   out.forEach((g) => {
-    g.rows.sort((a, b) => (a.req || '9999').localeCompare(b.req || '9999') || a.code.localeCompare(b.code))
     g.rows.forEach((r, i) => { r.no = i + 1; r.key = `${g.vendor}|${r.code}|${r.req}|${i}`; r.note = dueNote(r) })
   })
   return out

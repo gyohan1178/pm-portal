@@ -17,7 +17,7 @@ const ok = (c, m, x) => { if (c) { pass++; console.log('  ✓ ' + m) } else { fa
   ok(!(await p.$eval('[data-po-duereq]', (e) => e.disabled)), '① 체크하면 버튼 켜짐', boxes.length)
   await p.click('[data-po-duereq]'); await p.waitForTimeout(400)
   const vendors = await p.$$eval('[data-due-vendor]', (v) => v.map((x) => x.getAttribute('data-due-vendor')))
-  ok(vendors.join(',') === '로이코,파워일렉', '② 업체별로 나눔 (이름순)', vendors)
+  ok(vendors.join(',') === '로이코,파워일렉', '② 업체별로 나눔 (목록에 먼저 나온 차례)', vendors)
   // 펼쳐서 내용
   await p.click('[data-due-vendor="로이코"] button'); await p.waitForTimeout(200)
   const txt = await p.$eval('[data-due-vendor="로이코"]', (e) => e.innerText)
