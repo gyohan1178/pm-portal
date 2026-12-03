@@ -241,10 +241,31 @@ async function mcmaster(mpn: string, again = false): Promise<Offer[]> {
   if (p.status !== 200 || !Array.isArray(p.j)) throw new Error(`조회 실패 (${p.status})`)
   if (!info) { const g = await call(`https://api.mcmaster.com/v1/products/${pn}`, { client: m.c, headers: h }).catch(() => null); info = g && g.status === 200 ? g.j : null }   // 이름 · 단종 여부 (못 받아도 단가는 보여 준다)
   const uoms = [...new Set(p.j.map((x: any) => txt(x?.UnitOfMeasure)))]
-  return [{ mfr: 'McMaster-Carr', mpn: pn, sku: pn, stock: null, lead: '', moq: null, mult: null, pack: uoms.join(' / '), cur: 'USD',
-    breaks: brk(p.j.map((x: any) => ({ q: num(x?.MinimumQuantity), p: num(x?.Amount) }))), url: `https://www.mcmaster.com/${pn}`,
-    note: [info && !/^active$/i.test(txt(info.ProductStatus)) ? txt(info.ProductStatus) : '', txt(info?.FamilyDescription), txt(info?.DetailDescription)].filter(Boolean).join(' · '),
-    unsure: uoms.length === 1 && /^(each|ea)$/i.test(String(uoms[0])) ? '' : `단가 단위 ${uoms.join(' / ') || '모름'}` }]
+  const each = uoms.length === 1 && /^(each|ea)$/i.test(String(uoms[0]))
+  const pq = each ? 1 : mcPackQty(info, uoms)
+  if (!each) console.log('mcm-shape', pn, JSON.stringify({ uoms, pq, keys: Object.keys(info || {}), specs: (info?.Specifications || []).map((s: any) => [txt(s?.Attribute), (Array.isArray(s?.Values) ? s.Values : [s?.Value]).map(txt).join('|')]) }).slice(0, 1800))   // 포장 수량 칸 확인용 (제품 정보만)
+  const rows = p.j.map((x: any) => ({ q: num(x?.MinimumQuantity), p: num(x?.Amount) }))
+  const base = { mfr: 'McMaster-Carr', mpn: pn, sku: pn, stock: null, lead: '', cur: 'USD', url: `https://www.mcmaster.com/${pn}`,
+    note: [info && !/^active$/i.test(txt(info.ProductStatus)) ? txt(info.ProductStatus) : '', txt(info?.FamilyDescription), txt(info?.DetailDescription)].filter(Boolean).join(' · ') }
+  // 팩으로 파는 품번 — 포장 수량을 알면 개당 단가로 바꾼다 (주문은 팩 단위라 최소 · 배수 = 팩 수량)
+  if (pq && pq > 1) {
+    const packTxt = rows.map((r: any) => `$${r.p}/팩`).slice(0, 1).join('')
+    return [{ ...base, moq: pq, mult: pq, pack: `${pq}개 팩 (${packTxt})`,
+      breaks: brk(rows.map((r: any) => ({ q: (r.q || 1) * pq, p: Math.round((r.p / pq) * 1e5) / 1e5 }))), unsure: '' }]
+  }
+  return [{ ...base, moq: null, mult: null, pack: uoms.join(' / '), breaks: brk(rows),
+    unsure: each ? '' : `단가 단위 ${uoms.join(' / ') || '모름'} — 포장 수량을 못 찾음` }]
+}
+// 포장 수량 — 제품 정보의 사양(Packaging · Package Quantity …) 또는 글 속 「Packs of 100」
+function mcPackQty(info: any, uoms: string[]): number | null {
+  const n = (s: string) => { const v = Number(String(s).replace(/,/g, '')); return v > 0 && v < 1e6 ? v : null }
+  for (const s of (Array.isArray(info?.Specifications) ? info.Specifications : [])) {
+    const a = txt(s?.Attribute), v = (Array.isArray(s?.Values) ? s.Values : [s?.Value]).map(txt).join(' ')
+    if (/pack|package|pkg/i.test(a)) { const m = v.match(/([\d,]+)/); if (m && n(m[1])) return n(m[1]) }
+  }
+  const all = `${uoms.join(' ')} ${JSON.stringify(info || {})}`
+  const m = all.match(/\b(?:packs?|pkgs?\.?|packages?|box(?:es)?|bags?)\s+of\s+([\d,]+)/i)
+  return m ? n(m[1]) : null
 }
 
 // gap = 품번 사이 쉬는 시간 (마우저 분당 30 · 디지키 120 · OnlineComponents 100)
