@@ -1,5 +1,6 @@
 // 협력사 납기 회신 요청 (v4.184.0) — 구매발주에서 체크한 건을 업체별로 모아 메일에 붙일 표 · 엑셀로
 //   발주번호는 넣지 않는다 (이카운트 발주번호와 안 맞는 경우가 많아 협력사가 헷갈림) — 품번 · 제조사품번으로 찾게
+//   v4.290.0 — 발주 메모(상위품번 등)를 「메모」 칸으로 같이 (표 · 엑셀 · 메일)
 //   v4.184.1 — 첫 인사 문구는 빼고(메일에서 직접 쓰므로), 회신 칸 두 개 대신 「특이사항」 한 칸 · v4.184.2 모든 줄 같은 문구
 // 받을 날 — 협력사 변경 납기 > 요청 납기 (구매발주 dueOf 와 같은 규칙)
 const dueOf = (p) => String(p?.vendor_date || p?.promise_date || '').slice(0, 10)
@@ -14,7 +15,7 @@ export const remainOf = (p) => {
 export const DUE_COLS = [
   ['no', 'No'], ['code', '품번'], ['name', '품명'], ['maker', '제조사'], ['maker_pn', '제조사 품번'],
   ['order_date', '발주일'], ['qty', '발주 수량'], ['remain', '미입고'], ['req', '요청 납기'], ['promised', '변경 약속일'],
-  ['note', '특이사항'],
+  ['memo', '메모'], ['note', '특이사항'],
 ]
 
 // 줄마다 특이사항 — 모든 줄에 같은 문구 (v4.184.2 · 임박 · 지남 두 경우뿐이라 나눌 필요 없음). 창에서 줄마다 고쳐 쓸 수 있음
@@ -31,6 +32,7 @@ export function buildDueRequest(pos, vendors = []) {
       code: p.items?.std_code || '', name: p.items?.name || '', maker: p.items?.manufacturer || '', maker_pn: p.items?.manufacturer_code || '',
       order_date: String(p.order_date || '').slice(0, 10), qty: n(p.qty_ordered) || 0, remain: remainOf(p),
       req: String(p.promise_date || '').slice(0, 10), promised: String(p.vendor_date || '').slice(0, 10),
+      memo: String(p.memo || '').replace(/\s+/g, ' ').trim(),
       late: !!(dueOf(p) && dueOf(p) < new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)),
     })
     by.set(vendor, g)
@@ -56,7 +58,7 @@ export function dueHtml(g) {
   const body = g.rows.map((r) => `<tr>${DUE_COLS.map(([k]) => {
     const right = k === 'qty' || k === 'remain' || k === 'no'
     const red = k === 'req' && r.late && !r.promised
-    const nowrap = k !== 'name' && k !== 'note'
+    const nowrap = k !== 'name' && k !== 'note' && k !== 'memo'
     return `<td style="${td}${right ? ';text-align:right' : ''}${red ? ';color:#dc2626;font-weight:bold' : ''}${nowrap ? ';white-space:nowrap' : ''}${k === 'note' ? ';background:#fefce8' : ''}">${esc(cellOf(r, k))}</td>`
   }).join('')}</tr>`).join('')
   return `<div style="font-family:'맑은 고딕',Malgun Gothic,Arial,sans-serif"><div style="font-size:13px;margin:0 0 4px"><b>${esc(g.vendor)}</b> · ${g.rows.length}건</div>`
@@ -94,7 +96,7 @@ export async function downloadDueExcel(groups, { title = '납기회신요청', c
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
   const used = new Set()
-  const W = { no: 5, code: 16, name: 34, maker: 14, maker_pn: 20, order_date: 11, qty: 9, remain: 8, req: 11, promised: 11, note: 52 }
+  const W = { no: 5, code: 16, name: 34, maker: 14, maker_pn: 20, order_date: 11, qty: 9, remain: 8, req: 11, promised: 11, memo: 30, note: 52 }
   for (const g of groups) {
     let nm = g.vendor.replace(/[\\/?*[\]:]/g, ' ').slice(0, 28).trim() || '업체'
     let k = 2; const base = nm
@@ -120,6 +122,7 @@ export async function downloadDueExcel(groups, { title = '납기회신요청', c
         c.value = r[key] === '' || r[key] == null ? null : r[key]
         if (key === 'qty' || key === 'remain') c.numFmt = '#,##0'
         if (key === 'note') { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEFCE8' } }; c.alignment = { wrapText: true, vertical: 'top' } }
+        if (key === 'memo') c.alignment = { wrapText: true, vertical: 'top' }
         if (key === 'req' && r.late && !r.promised) c.font = { bold: true, color: { argb: 'FFDC2626' } }
         c.border = { top: { style: 'hair' }, bottom: { style: 'hair' }, left: { style: 'hair' }, right: { style: 'hair' } }
       })
