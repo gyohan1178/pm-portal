@@ -108,6 +108,7 @@ function AdminRoute({ profile, children }) {
 export default function App() {
   const [session, setSession] = useState(undefined) // undefined = 로딩중
   const qc = useQueryClient()
+  const loc = useLocation()
   const uidRef = useRef(undefined)   // 지금 로그인한 사람 id — 사람이 바뀌면 앞 사람 데이터를 비운다
 
   useEffect(() => {
@@ -128,7 +129,7 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
-  const { data: profile, isLoading: profileLoading } = useProfile(session)
+  const { data: profile, isLoading: profileLoading, isError: profileFailed, isFetching: profileRetrying, refetch: retryProfile } = useProfile(session)
 
   // 설정에서 카카오 연결을 하고 돌아옴 (v4.254.0) — 주소에 값이 왔다고 성공으로 보지 않고, 실제로 연결됐는지 확인해 알린다
   const uid = session?.user?.id
@@ -157,6 +158,24 @@ export default function App() {
   if (session && profileLoading) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
       <div className="text-slate-400 text-sm">계정 확인 중...</div>
+    </div>
+  )
+
+  // 계정 정보를 못 받음(인터넷 · 서버 붐빔) — 권한을 모르는 채로 그리면 엉뚱한 화면으로 보내지므로 여기서 멈추고 다시 받게 한다 (v4.288.0)
+  //   예전엔 이때 구매 담당도 「자재 요청」으로 떨어지고 다시 시도하지 않았다
+  //   계정 정보 없이 도는 화면(공정 현황판 TV · 스캔 · 카카오 · AI 연결 허용)은 막지 않는다 — 사람 없이 켜 두는 TV 가 멈추지 않게
+  const noProfilePath = /^\/(board|scan|kakao\/callback|oauth)(\/|$)/.test(loc.pathname)
+  if (session && profileFailed && profile === undefined && !noProfilePath) return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4" data-profile-failed>
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 max-w-sm w-full text-center space-y-3">
+        <p className="text-sm font-semibold text-slate-800">계정 정보를 받지 못했습니다</p>
+        <p className="text-xs text-slate-500 break-keep">인터넷이 잠깐 끊겼거나 서버가 붐빕니다. 잠시 뒤 다시 눌러 주세요.</p>
+        <button type="button" onClick={() => retryProfile()} disabled={profileRetrying}
+          className="w-full h-10 rounded-lg bg-violet-600 text-white text-sm font-semibold hover:bg-violet-700 disabled:opacity-50">{profileRetrying ? '받는 중…' : '다시 받기'}</button>
+        <p className="text-[11px] text-slate-400">15초마다 저절로 다시 받습니다</p>
+        <button type="button" onClick={() => supabase.auth.signOut({ scope: 'local' })}
+          className="w-full h-9 rounded-lg border border-slate-200 text-xs font-semibold text-slate-500 hover:bg-slate-50">로그아웃</button>
+      </div>
     </div>
   )
 

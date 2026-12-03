@@ -18,7 +18,6 @@ import { logActivity } from '../../lib/activityLog'
 import { toastSuccess, toastError } from '../../lib/toast'
 import { fetchAll } from '../../lib/paginate'
 import { ResizableTable } from '../../components/ResizableTable'
-import * as XLSX from 'xlsx'
 import CustomerTabs from '../../components/CustomerTabs'
 import PageHead from '../../components/PageHead'
 import PoDueDialog from '../../components/PoDueDialog'
@@ -102,7 +101,8 @@ async function fillRevOf(list) {
   return revOf
 }
 
-function exportEcount(items, vendors, staffCode, revOf = {}, custName = '') {
+async function exportEcount(items, vendors, staffCode, revOf = {}, custName = '') {
+  const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
   const vendorMap = Object.fromEntries(vendors.map(v=>[v.id, v]))
   const today = new Date()
   const yyyymmdd = `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`
@@ -740,8 +740,9 @@ export default function PurchasePage() {
       return prev.map((l,j)=> j===i ? {...l, [field]: value} : l)
     })
   }
-  function exportStatusExcel() {
+  async function exportStatusExcel() {
     try {
+      const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
       const rows = sorted
       if (!rows.length) { toastError('내보낼 현황이 없습니다'); return }
       const header = ['발주일자','코드','품명','제조사','제조사품번','발주수량','미입고수량','단가','공급가','납기약속일','상태','업체확인일자']
@@ -1039,7 +1040,8 @@ export default function PurchasePage() {
 
   const histShown = (history||[]).filter(r=>!hItem || `${r.items?.std_code||''} ${r.items?.name||''}`.toLowerCase().includes(hItem.toLowerCase()))
 
-  function exportHistory() {
+  async function exportHistory() {
+    const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
     const data = history.map(r=>({
       '입고일':r.movement_date,'기준코드':r.items?.std_code,'품명':r.items?.name,
       '수량':r.qty,'단위':r.items?.unit,'단가':r.purchase_orders?.unit_price||0,
@@ -1627,7 +1629,7 @@ export default function PurchasePage() {
           {/* 발주번호는 「⚡ 이카운트로 보내기」로 이카운트가 준다 — 이카운트에서 직접 발행한 것만 🔖 로 (v4.271.0) */}
           <button disabled={!has} style={{ width: 112 }} data-po-ecount onClick={async ()=>{
             // REV 없이 만든 가공물 발주(이번 기능 전 · 수기 등록)는 지금 BOM 의 REV 를 찾아 붙인다
-            exportEcount(checkedPOs, vendors, ecountStaff, await fillRevOf(checkedPOs), memoCust(cs))
+            try { await exportEcount(checkedPOs, vendors, ecountStaff, await fillRevOf(checkedPOs), memoCust(cs)) } catch (e) { toastError('발주서 엑셀을 만들지 못했습니다 — ' + (e?.message || e)) }
           }}
             className={B(has, 'border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-100')}>📑 이카운트 발주서</button>
           {/* ⚡ 이카운트로 바로 보내기 (v4.253.0) — 엑셀 대신 API. 받은 이카운트 번호가 발주번호에 들어간다 */}

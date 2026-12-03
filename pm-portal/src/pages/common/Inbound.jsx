@@ -23,7 +23,6 @@ import { useRowSelect } from '../../hooks/useRowSelect'
 import { logActivity } from '../../lib/activityLog'
 import AutoInput from '../../components/AutoInput'
 import { fetchAll } from '../../lib/paginate'
-import * as XLSX from 'xlsx'
 import { todayISO, ymdKST, kstYmd } from '../../lib/utils'
 import { useSearchParams } from 'react-router-dom'
 import { pendingHay, histHay, histMemo } from '../../lib/inboundSearch'
@@ -607,7 +606,8 @@ export default function Inbound() {
   // 화면에는 200건씩 그린다. 수천 건을 한 번에 그리면 검색이 밀린다.
   const hVis = useVisibleRows(histShown, 200, [hCustomer, dHVendor, dHItem, dHAll, hQuery, hSort])
 
-  function exportHistory() {
+  async function exportHistory() {
+    const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
     const data = histShown.map(r=>({
       '입고일':r.movement_date, '기준코드':r.items?.std_code, '품명':r.items?.name,
       '제조사':mfrOf(r), '제조사품번':mpnOf(r),

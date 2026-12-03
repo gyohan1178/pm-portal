@@ -37,6 +37,7 @@ function q(table) {
   const st = { cols: null, f: [], write: null, single: false, maybe: false, head: false, range: null, limit: null }
   const run = () => {
     if (!st.write) (S.READLOG ||= []).push(table)
+    if (!st.write && S.READFAILALL && S.READFAILALL[table] > 0) { S.READFAILALL[table]--; return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } } }   // v4.288.0 쪽 나눔 없는 읽기도
     if (!st.write && st.range && S.READFAIL && S.READFAIL[table] > 0) { S.READFAIL[table]--; return { data: null, error: { code: '57014', message: S.READFAILMSG || 'canceling statement due to statement timeout' } } }
     if (S.MISSING && S.MISSING.includes(table)) return { data: null, error: { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` } }
     let rows = (S.DATA[table] || (VIEWS[table] && !st.write ? VIEWS[table]() : []) || []).filter((r) => st.f.every((fn) => fn(r)))

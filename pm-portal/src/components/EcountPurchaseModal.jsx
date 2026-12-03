@@ -2,7 +2,6 @@
 //   체크한 입고 줄을 전표(같은 입고일 · 구매처 · 프로젝트)로 묶어 미리 보여 주고, 엑셀로 내려받는다.
 //   내려받으면 그 줄에 「이카운트 ✓」 표시를 남긴다 (입고_이카운트표시_반영_261029.sql 필요 — 없으면 엑셀만 받고 안내)
 import { useMemo, useState } from 'react'
-import * as XLSX from 'xlsx'
 import { buildPurchase, purchaseWorkbook, ECOUNT_WH } from '../lib/ecountPurchaseInput'
 import { ecountStaffOf } from '../lib/ecountStaff'
 import { supabase } from '../lib/supabase'
@@ -71,6 +70,7 @@ export default function EcountPurchaseModal({ rows, customers = [], email, onClo
     setBusy(true)
     try {
       const d = today.replace(/-/g, '')
+      const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0) — 입고 화면을 열 때 받지 않게
       XLSX.writeFile(purchaseWorkbook(XLSX, built.aoa), `이카운트_구매입력_${d}.xlsx`)
       const n = await mark(target.map((r) => r.id), false)
       if (n >= 0) toastSuccess(`구매입력 엑셀 ${built.slips.length}전표 · ${target.length}줄 — 입고 현황에 「이카운트 ✓」 표시 ${n}줄`)

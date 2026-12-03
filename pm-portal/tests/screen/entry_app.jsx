@@ -394,6 +394,8 @@ if (_qs.get('big')) {
 // v4.185.0 수주대장 예상 매출은 기본 접힘 — 예전 시험은 펼친 상태로 (?moneyoff=1 이면 기본 그대로)
 try { if (_qs.get('moneyoff')) localStorage.removeItem('pm.oi.money'); else localStorage.setItem('pm.oi.money', '1') } catch {}
 if (_qs.get('livefail')) S.READFAIL = { pm_order_line_live_v: +_qs.get('livefail') }
+// v4.288.0 ?proffail=N 계정 정보(pm_profiles) 읽기가 N번 실패
+if (_qs.get('proffail')) S.READFAILALL = { ...(S.READFAILALL || {}), pm_profiles: +_qs.get('proffail') }
 if (_qs.get('moneyfail')) S.RPCFAIL = { pm_order_money: +_qs.get('moneyfail') }
 window.__S = S
 if (_qs.get('nov')) S.MISSING = [...(S.MISSING || []), 'pm_order_line_live_v', 'pm_order_line_hist_v', 'pm_order_money']

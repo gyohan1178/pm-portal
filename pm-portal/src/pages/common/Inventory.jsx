@@ -21,7 +21,6 @@ import { fetchAll } from '../../lib/paginate'
 import { sameMap, repOf, membersByRep } from '../../lib/sameItem'
 import { useNavigate } from 'react-router-dom'
 import { ResizableTable } from '../../components/ResizableTable'
-import * as XLSX from 'xlsx'
 
 const catBadge = c => PROC_CATS.has(c) ? 'bg-violet-50 text-violet-700' : (c==='기타'||c==='-' ? 'bg-slate-100 text-slate-500' : 'bg-blue-50 text-blue-600')
 import { toast, toastError, toastSuccess } from '../../lib/toast'
@@ -87,6 +86,10 @@ const SORT_GET = {
   stock_managed: r => (r.items?.stock_managed ?? true) ? 1 : 0, cs_codes: r => (r.items?.customer_item_codes || []).map(c => c.customer_code).join(' '),
 }
 
+// 내가 본 수량 그대로일 때만 덮어쓰기 (v4.288.0) — 읽고 → 확인 창 → 덮어쓰는 사이 입고 · 출고 · 다른 사람 수정이 들어오면
+//   그 움직임이 조용히 사라지던 것. 조건이 안 맞으면 바뀐 줄이 0 이라 화면이 알려 준다
+const sameQty = (q, seen) => (seen === null ? q.is('qty', null) : q.eq('qty', seen))
+
 export default function Inventory() {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useRemember('inv.type', '전체', (v) => typeof v === 'string')   // 보던 조건 기억 (v4.191.0)
@@ -129,31 +132,45 @@ export default function Inventory() {
     const { data: cur, error: e0 } = await supabase.from('inventory').select('id,qty').in('id', ids)
     if (e0) throw e0
     const now = new Map((cur || []).map(r => [r.id, Number(r.qty) || 0]))
+    const raw = new Map((cur || []).map(r => [r.id, r.qty ?? null]))
     const moved = backs.filter(b => now.has(b.id) && now.get(b.id) !== Number(b.to))
     if (moved.length && !(await ask({ title: '그사이 재고가 바뀐 품목이 있습니다 — 그래도 고치기 전 수량으로 덮어쓸까요?',
       desc: '고친 뒤에 입고 · 출고가 있었습니다. 덮어쓰면 그 사이 움직인 수량이 재고에서 사라집니다.',
       items: moved.slice(0, 5).map(b => `${b.code} · 고친 값 ${b.to} → 지금 ${now.get(b.id)} · 되돌리면 ${b.from}`), more: Math.max(0, moved.length - 5),
       okText: '그래도 덮어쓰기', cancelText: '그만두기', danger: true }))) throw new Error('취소했습니다')
+    const missed = []
     for (const b of backs) {
-      const { error } = await supabase.from('inventory').update({ qty: b.from, updated_at: new Date().toISOString() }).eq('id', b.id)
+      // 확인 창을 보는 사이 또 바뀌었으면 그 줄은 건너뛴다 (v4.288.0)
+      const { data: upd, error } = await sameQty(supabase.from('inventory').update({ qty: b.from, updated_at: new Date().toISOString() }).eq('id', b.id), raw.get(b.id) ?? null).select('id')
       if (error) throw error
+      if (!upd?.length) missed.push(b)
     }
-    logActivity('update', 'inventory', backs.length === 1 ? backs[0].code : `${backs.length}건`,
-      `재고 수정 되돌리기 (${label}) ` + backs.slice(0, 12).map(b => `${b.code} ${b.to}→${b.from}`).join(', '))
-    return `되돌렸습니다 — ${backs.length === 1 ? `${backs[0].code} 재고 ${backs[0].from}` : `${backs.length}건`}`
+    const missedTxt = missed.slice(0, 5).map(b => b.code).join(', ') + (missed.length > 5 ? ` 외 ${missed.length - 5}건` : '')
+    if (missed.length === backs.length) throw new Error(`그사이 또 바뀌어 되돌리지 않았습니다 — ${missedTxt}`)
+    if (missed.length) toastError(`그사이 또 바뀌어 되돌리지 않은 품목: ${missedTxt}`)
+    const done = backs.filter(b => !missed.includes(b))   // 실제로 되돌린 줄만 기록 · 알림
+    logActivity('update', 'inventory', done.length === 1 ? done[0].code : `${done.length}건`,
+      `재고 수정 되돌리기 (${label}) ` + done.slice(0, 12).map(b => `${b.code} ${b.to}→${b.from}`).join(', '))
+    return `되돌렸습니다 — ${done.length === 1 ? `${done[0].code} 재고 ${done[0].from}` : `${done.length}건`}`
   }
   const afterUndoQty = () => { setChecked({}); refreshProcurement(qc) }
 
   const zeroMut = useMutation({
     mutationFn: async (ids) => {
       // 선택된 음수재고 inventory 행을 0으로 — 되돌리기용으로 바꾸기 전 수량을 떠 둔다
-      const { data: cur } = await supabase.from('inventory').select('id,qty,item_id').in('id', ids)
+      const { data: cur, error: e0 } = await supabase.from('inventory').select('id,qty,item_id').in('id', ids)
+      if (e0) throw e0
       const byId = new Map((allRows || []).map(r => [r.id, r]))
-      const backs = (cur || []).map(r => ({ id: r.id, code: byId.get(r.id)?.items?.std_code || r.item_id, from: Number(r.qty) || 0, to: 0 }))
-      for (const id of ids) {
-        const { error } = await supabase.from('inventory').update({ qty: 0 }).eq('id', id)
+      const backs = []
+      let skipped = 0
+      for (const r of cur || []) {
+        // 지금도 음수일 때만 0 으로 — 그사이 입고로 양수가 됐으면 건드리지 않는다 (v4.288.0)
+        const { data: upd, error } = await supabase.from('inventory').update({ qty: 0 }).eq('id', r.id).lt('qty', 0).select('id,qty')
         if (error) throw error
+        if (!upd?.length) { skipped++; continue }
+        backs.push({ id: r.id, code: byId.get(r.id)?.items?.std_code || r.item_id, from: Number(r.qty) || 0, to: 0 })
       }
+      if (skipped) toastError(`그사이 음수가 아니게 된 ${skipped}건은 그대로 두었습니다`)
       return backs
     },
     onSuccess: (backs) => {
@@ -177,13 +194,15 @@ export default function Inventory() {
       const { data: cur, error: e1 } = await supabase.from('inventory').select('qty').eq('id', row.id).maybeSingle()
       if (e1) throw e1
       const dbQty = Number(cur?.qty) || 0
+      const seenQty = cur?.qty ?? null   // 덮어쓸 때 이 값 그대로일 때만 (아래 sameQty)
       if (dbQty !== (Number(row.qty) || 0) &&
           !(await ask({ title: `${row.items?.std_code} 재고가 그사이 바뀌었습니다 — 그래도 ${qty} 로 덮어쓸까요?`,
             desc: `화면을 연 뒤 입고 · 출고로 ${row.qty} → ${dbQty} 가 되었습니다. 덮어쓰면 그 움직임이 재고에서 사라집니다.`,
             items: [`${row.items?.std_code} · ${row.items?.name || ''} · 지금 ${dbQty} → ${qty}`],
             okText: `${qty} 로 덮어쓰기`, cancelText: '그만두기', danger: true }))) return null
-      const { error } = await supabase.from('inventory').update({ qty, updated_at: new Date().toISOString() }).eq('id', row.id)
+      const { data: upd, error } = await sameQty(supabase.from('inventory').update({ qty, updated_at: new Date().toISOString() }).eq('id', row.id), seenQty).select('id')
       if (error) throw error
+      if (!upd?.length) throw new Error(`${row.items?.std_code} — 방금 입고 · 출고 · 다른 사람이 재고를 바꿨습니다. 바뀐 수량을 보고 다시 고쳐 주세요`)
       logActivity('update', 'inventory', row.items?.std_code || row.item_id, `재고 수정 (재고현황) ${dbQty} → ${qty}`)
       return { id: row.id, code: row.items?.std_code, from: dbQty, to: Number(qty) }
     },
@@ -229,7 +248,8 @@ export default function Inventory() {
   function onAuditFile(e) {
     const f = e.target.files?.[0]; if (!f) return
     const reader = new FileReader()
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
+      const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
       const wb = XLSX.read(ev.target.result, { type: 'binary' })
       const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]])
       const rows = json.map(j => {
@@ -465,7 +485,8 @@ export default function Inventory() {
     value: '지금 조건의 품목마다 「현재고 × 품목 매입가」를 더한 값 (원). 매입가가 없는 품목은 0 으로, 음수 재고는 빼서 계산합니다. M = 백만 원.',
   }
 
-  function exportExcel() {
+  async function exportExcel() {
+    const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
     const data=rows.map(r=>({'기준코드':r.items?.std_code,'품명':r.items?.name,'제조사':r.items?.manufacturer||'','제조사품번':r.items?.manufacturer_code||'','구분':catOf(r.items),'자재구분':r.items?.type,'단위':r.items?.unit,'현재고':r.qty,'매입가':r.items?.purchase_price||0,'재고금액':r.qty*(r.items?.purchase_price||0),'안전재고':r.items?.safety_stock,'보관위치':locWithAux(r.location||'', auxAll.get(r.item_id), true),'최종업데이트':kstYmd(r.updated_at)}))
     const wb=XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'재고현황')
@@ -473,8 +494,9 @@ export default function Inventory() {
   }
 
   // 브랜드별 실사 양식 — 현재 필터된 품목으로 실사수량 빈칸 엑셀 생성
-  function downloadAuditTemplate() {
+  async function downloadAuditTemplate() {
     if (!rows.length) { toastError('대상 품목이 없습니다.'); return }
+    const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
     // 보관위치를 앞쪽에 둔다 — 실사는 위치를 찾아가서 하는 일이다
     const data=[...rows]
       .sort((a,b)=>String(a.location||'ㅎ').localeCompare(String(b.location||'ㅎ'))

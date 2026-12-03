@@ -7,6 +7,8 @@ export function useProfile(session) {
   return useQuery({
     queryKey: ['profile', session?.user?.id],
     enabled: !!session?.user?.id,
+    // 못 받았으면(인터넷 · 서버 붐빔) 15초마다 저절로 다시 — 「계정 정보를 받지 못했습니다」 화면이 혼자 풀리게 (v4.288.0)
+    refetchInterval: (q) => (q.state.status === 'error' && q.state.data === undefined ? 15 * 1000 : false),
     queryFn: async () => {
       const { data, error } = await supabase
         .from('pm_profiles')

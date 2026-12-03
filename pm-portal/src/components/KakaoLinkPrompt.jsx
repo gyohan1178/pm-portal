@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchProviders, fetchIdentities, startOauthLink, kakaoTarget } from '../lib/oauth'
 import { todayISO } from '../lib/utils'
+import { supabase } from '../lib/supabase'
 import { toastError, toastSuccess } from '../lib/toast'
 
 const skipKey = (id) => `pm_kakao_later_${id}`
@@ -19,15 +20,19 @@ export default function KakaoLinkPrompt({ profile }) {
     setShow(false)
     if (!id || !target || skipped(id)) return
     let alive = true
-    ;(async () => {
+    // v4.288.0 첫 화면 요청과 겹치지 않게 — 이미 연결한 사람은 로그인 정보만 보고 끝(요청 없음) · 아니면 4초 뒤에 확인
+    //   예전엔 화면을 열자마자 서버에 두 번(설정 · 내 계정) 물어 첫 화면이 약 0.8초 늦었다
+    const t = setTimeout(async () => {
       try {
+        const { data } = await supabase.auth.getSession()
+        if (!alive || (data?.session?.user?.identities || []).some((x) => x.provider === 'kakao')) return
         const on = await fetchProviders()
         if (!alive || !on.some((p) => p.id === 'kakao')) return
         const ids = await fetchIdentities()
         if (alive && !ids.some((x) => x.provider === 'kakao')) setShow(true)
       } catch { /* 확인 못 하면 안 띄움 */ }
-    })()
-    return () => { alive = false }
+    }, 4000)
+    return () => { alive = false; clearTimeout(t) }
   }, [id, target])
 
   useEffect(() => {   // 카카오 화면에서 뒤로 가기로 돌아오면 버튼 풀기
