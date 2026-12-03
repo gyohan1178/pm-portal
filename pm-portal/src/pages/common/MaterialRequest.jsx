@@ -1318,18 +1318,67 @@ ${groups.map(sheet).join('\n')}
     } catch (e) { toastError('되돌리기 실패: ' + e.message) }
   }
 
-  // 요청자 본인 취소
-  async function cancelMine(id) {
-    if (!(await ask({ title: '이 요청을 취소할까요?', desc: '구매자재팀 목록에서 빠지고 되돌릴 수 없습니다. 다시 필요하면 새로 요청하세요.', okText: '요청 취소', cancelText: '그대로 두기', danger: true }))) return
+  // 요청자 본인 취소 — 요청(요청번호) 전체. 예전엔 첫 줄 하나만 취소돼 나머지 품목이 남았다 (2026-12-03 고침)
+  //   pm_request_cancel 은 줄 하나씩 · 본인 요청 · 「요청 · 확인」만 (서버에서도 막음)
+  const cancellable = (r) => r.is_mine && ['요청', '확인'].includes(r.status)
+  const afterMine = () => {
+    qc.invalidateQueries({ queryKey: ['materialRequests'] })
+    qc.invalidateQueries({ queryKey: ['todoList'] }); qc.invalidateQueries({ queryKey: ['ctReqPending'] })
+  }
+  async function cancelRows(rows) {
+    let ok = 0; const fail = []
+    for (const r of rows) {
+      const { data, error } = await supabase.rpc('pm_request_cancel', { p_id: r.id })
+      if (error) fail.push(`${r.std_code || r.item_name || r.id}: ${error.message}`)
+      else if (data === 'ok') ok++
+      else fail.push(`${r.std_code || r.item_name || r.id}: ${data}`)
+    }
+    return { ok, fail }
+  }
+  async function cancelMine(reqNo) {
+    const rows = list.filter(r => r.req_no === reqNo && cancellable(r))
+    if (!rows.length) { toastError('취소할 수 있는 줄이 없습니다 (이미 처리가 시작됨)'); return }
+    if (!(await ask({ title: `이 요청을 취소할까요?${rows.length > 1 ? ` (품목 ${rows.length}줄)` : ''}`, desc: '구매자재팀 목록에서 빠지고 되돌릴 수 없습니다. 다시 필요하면 새로 요청하세요.\n품목 하나만 빼려면 품목 줄의 「✕ 빼기」를 누르세요.', okText: '요청 취소', cancelText: '그대로 두기', danger: true }))) return
     try {
-      const { data, error } = await supabase.rpc('pm_request_cancel', { p_id: id })
-      if (error) throw error
-      if (data === 'ok') {
-        toastSuccess('요청이 취소되었습니다')
-        qc.invalidateQueries({ queryKey: ['materialRequests'] })
-        qc.invalidateQueries({ queryKey: ['todoList'] }); qc.invalidateQueries({ queryKey: ['ctReqPending'] })
-      } else toastError(data)
+      const { ok, fail } = await cancelRows(rows)
+      if (ok) toastSuccess(`요청이 취소되었습니다${rows.length > 1 ? ` (${ok}줄)` : ''}`)
+      if (fail.length) toastError(`${fail.length}줄 취소 못 함 — ${fail.slice(0, 2).join(' / ')}`)
     } catch (e) { toastError('취소 실패: ' + e.message) }
+    finally { afterMine() }
+  }
+  // 품목 한 줄 빼기 (2026-12-03 교한 요청) — 내 요청 · 「요청 · 확인」 상태만
+  async function removeMineLine(r) {
+    if (!(await ask({ title: `${r.std_code || r.item_name || '이 품목'} 을(를) 요청에서 뺄까요?`, desc: '이 품목만 구매자재팀 목록에서 빠집니다 (같은 요청의 다른 품목은 그대로). 되돌릴 수 없으니 다시 필요하면 새로 요청하세요.',
+      items: [`${r.req_no} · ${r.item_name || ''} · ${n(r.qty)}${r.unit || ''}`], okText: '품목 빼기', cancelText: '그대로 두기', danger: true }))) return
+    try {
+      const { ok, fail } = await cancelRows([r])
+      if (ok) toastSuccess('품목을 요청에서 뺐습니다')
+      if (fail.length) toastError('빼지 못함 — ' + fail[0])
+    } catch (e) { toastError('빼기 실패: ' + e.message) }
+    finally { afterMine() }
+  }
+  // 수량 고치기 (2026-12-03 교한 요청) — 내 요청 · 아직 담당자가 확인 전(「요청」)인 줄만 (pm_request_edit)
+  async function editMineQty(r) {
+    const m = await ask({
+      title: `${r.std_code || r.item_name || '이 품목'} 수량 고치기`,
+      items: [`${r.req_no} · ${r.item_name || ''}`],
+      input: {
+        type: 'number', label: `요청 수량${r.unit ? ` (${r.unit})` : ''}`, value: String(r.qty ?? ''),
+        help: '담당자가 확인하기 전까지만 고칠 수 있습니다. 필요 없어졌으면 ✕ 로 빼세요',
+        validate: (v) => { const q = Number(v); return !v || !Number.isFinite(q) || q <= 0 ? '수량을 0보다 크게 넣어 주세요' : '' },
+      },
+      okText: '수량 고치기',
+    })
+    if (!m) return
+    const qty = Number(m.value)
+    if (qty === Number(r.qty)) return
+    try {
+      const { data, error } = await supabase.rpc('pm_request_edit', { p_id: r.id, p_qty: qty, p_need_date: null, p_purpose: null, p_reason: null, p_urgency: null })
+      if (error) throw error
+      if (data === 'ok') toastSuccess(`수량 ${n(r.qty)} → ${n(qty)}${r.unit || ''}`)
+      else toastError(data)
+    } catch (e) { toastError('수량 고치기 실패: ' + e.message) }
+    finally { afterMine() }
   }
 
   async function changeStatus(status, type) {
@@ -2544,9 +2593,10 @@ ${groups.map(sheet).join('\n')}
                               </div>
                             )
                           })()}
-                          {/* 처리자로 걸러도 취소는 원래 요청의 첫 줄 기준 (걸렀다고 다른 줄이 취소되지 않게) */}
-                          {(g.orig || h).is_mine && ['요청','확인'].includes((g.orig || h).status) && (
-                            <button onClick={e => { e.stopPropagation(); cancelMine((g.orig || h).id) }}
+                          {/* 요청 전체 취소 — 요청번호의 내 줄 중 「요청 · 확인」 상태인 것 모두 (처리자로 걸러 안 보이는 줄 포함) */}
+                          {list.some(r => r.req_no === h.req_no && cancellable(r)) && (
+                            <button data-req-cancel onClick={e => { e.stopPropagation(); cancelMine(h.req_no) }}
+                              title="이 요청을 통째로 취소 — 품목 하나만 빼려면 품목 줄의 「✕ 빼기」"
                               className="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500 whitespace-nowrap">
                               취소
                             </button>
@@ -2644,6 +2694,17 @@ ${groups.map(sheet).join('\n')}
                                 className="px-1.5 py-0.5 rounded border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-[10px] font-bold whitespace-nowrap">
                                 불출
                               </button>
+                            )}
+                            {/* 내 요청 — 수량 고치기(확인 전) · 품목 빼기 (2026-12-03 교한 요청) */}
+                            {r.is_mine && r.status === '요청' && (
+                              <button data-mine-edit onClick={e => { e.stopPropagation(); editMineQty(r) }}
+                                title="수량 고치기 — 담당자가 확인하기 전까지"
+                                className="px-1 py-0.5 rounded border border-slate-200 bg-white text-slate-500 hover:border-indigo-300 hover:text-indigo-600 text-[10px] font-bold whitespace-nowrap">✏ 수량</button>
+                            )}
+                            {cancellable(r) && (
+                              <button data-mine-remove onClick={e => { e.stopPropagation(); removeMineLine(r) }}
+                                title="이 품목만 요청에서 빼기"
+                                className="px-1 py-0.5 rounded border border-slate-200 bg-white text-slate-400 hover:border-rose-300 hover:text-rose-500 text-[10px] font-bold whitespace-nowrap">✕ 빼기</button>
                             )}
                           </span>
                         </div>

@@ -598,6 +598,7 @@ if (_qs.get('mr')) {
     { ...base, id: 101, req_no: 'MR-261024-01', status: '요청', item_id: 'p1', std_code: 'AX-5100052', item_name: 'SCREW PAN HD M4X8', maker: 'MISUMI', maker_code: 'SPHS-M4-8', qty: 20, need_date: '2026-10-25', requester: '천석훈' },
     { ...base, id: 102, req_no: 'MR-261024-01', status: '요청', item_id: 'p2', std_code: 'AX-6200111', item_name: 'CIRCUIT BREAKER 3P 20A', maker: 'LS산전', maker_code: 'BKN-3P-20A', qty: 2, need_date: '2026-10-25', requester: '천석훈' },
     { ...base, id: 103, req_no: 'MR-261026-02', status: '요청', urgency: '긴급', item_id: null, std_code: null, item_name: 'TERMINAL RING 5.5-4', maker: null, maker_code: null, qty: 100, need_date: '2026-11-03', requester: '이정민', check_dept: '구매자재팀' }]
+  if (_qs.get('mine')) S.DATA.mr_rows.forEach((r) => { if (r.id === 101 || r.id === 102) r.is_mine = true })   // 내 요청 (v4.287.0 시험)
   const mrSet = (ids, patch) => { let n = 0; S.DATA.mr_rows.forEach((r) => { if (ids.includes(r.id)) { Object.assign(r, patch); n++ } }); return n }
   Object.assign(S.RPCFN, {
     pm_request_list: () => S.DATA.mr_rows.map((r) => ({ ...r })),
@@ -611,7 +612,9 @@ if (_qs.get('mr')) {
     pm_request_update: (a) => [{ updated: mrSet(a.p_ids, a.p_status === '요청' ? { status: '요청', handler: null, handled_at: null } : { status: a.p_status, handle_memo: a.p_memo ?? null, handler: a.p_status === '요청' ? null : '김교한', notice_msg: a.p_status === '반려' ? '반려 — ' + (a.p_memo || '사유 없음') : null }), skipped: 0, skipped_note: null }],
     pm_request_undo: (a) => [{ done: mrSet(a.p_ids.filter((id) => S.DATA.mr_rows.find((r) => r.id === id)?.status === '반려'), { status: '요청', handler: null, handle_memo: null }), skipped: 0, note: null }],
     pm_request_notice_seen: (a) => { if (a.p_clear) mrSet(a.p_ids, { notice_msg: null, notice_at: null }); return null },
-    pm_request_cancel: () => 'ok',
+    pm_request_cancel: (a) => { S.DATA.mr_cancel = [...(S.DATA.mr_cancel || []), a.p_id]; mrSet([a.p_id], { status: '반려', handle_type: '취소', handle_memo: '요청자 취소' }); return 'ok' },
+    // 내 요청 수량 고치기 (v4.287.0 시험) — DB pm_request_edit 처럼 「요청」만
+    pm_request_edit: (a) => { const r = S.DATA.mr_rows.find((x) => x.id === a.p_id); if (!r) return '요청을 찾을 수 없습니다'; if (r.status !== '요청') return '이미 담당자가 확인한 요청은 수정할 수 없습니다'; r.qty = Number(a.p_qty); return 'ok' },
     pm_request_notice_count: () => 0,
     // 부분 불출 (v4.123.0 시험) — DB 함수와 같은 규칙
     ...(() => {
