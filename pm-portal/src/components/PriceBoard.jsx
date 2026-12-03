@@ -84,9 +84,27 @@ export default function PriceBoard({ rows, setRows, autoRun = false, pick = null
 
   const setQty = (key, q) => setRows((x) => x.map((y) => (y.key === key ? { ...y, qty: q === '' ? '' : Math.max(1, Number(q) || 1) } : y)))
   // 전달할 단가로 고를 수 있는 업체 · 처음 고를 값(가장 싼 곳, 없으면 총액이 싼 곳)
-  const optsOf = (r) => (isEa(r.unit) ? ALL.map((v) => ({ v, o: calc[r.key]?.cells[v.id]?.list?.find(usable) })).filter((x) => x.o) : [])
-  const firstOf = (r) => { const o = optsOf(r); const l = calc[r.key]?.low; return (l && o.find((x) => x.v.id === l.v)?.v.id) || [...o].sort((a, b) => a.o.krw * a.o.at.buy - b.o.krw * b.o.at.buy)[0]?.v.id || '' }
-  const picked = pick ? rows.map((r) => { const hit = chosen[r.key] && optsOf(r).find((x) => x.v.id === chosen[r.key]); return hit ? { row: r, vendor: hit.v, offer: hit.o, krw: won(hit.o.krw), rate, add } : null }).filter(Boolean) : []
+  //   ⚠(제조사 · 품번 표기 · 단가 기준 확인) 붙은 업체도 고를 수 있게 뒤쪽에 「⚠」 달아서 (2026-12-03 교한 — 재고 있는 곳이 빠지던 것)
+  //   처음 값: 가장 싼 곳 → 재고 되는 곳(경고 없는 곳 먼저) 중 총액 싼 곳 → 재고 안 되면 경고 없는 곳 → 나머지
+  const optsOf = (r) => {
+    if (!isEa(r.unit)) return []
+    const out = []
+    for (const v of ALL) {
+      const list = calc[r.key]?.cells[v.id]?.list || []
+      const o = list.find(usable)
+      if (o) out.push({ v, o, warn: '' })
+      else { const w = list.find((x) => x.krw != null && x.at); if (w) out.push({ v, o: w, warn: w.warn || '확인 필요' }) }
+    }
+    return [...out.filter((x) => !x.warn), ...out.filter((x) => x.warn)]
+  }
+  const firstOf = (r) => {
+    const o = optsOf(r), l = calc[r.key]?.low
+    const tot = (x) => x.o.krw * x.o.at.buy
+    const cheap = (xs) => [...xs].sort((a, b) => tot(a) - tot(b))[0]?.v.id
+    const clean = o.filter((x) => !x.warn), warned = o.filter((x) => x.warn)
+    return (l && clean.find((x) => x.v.id === l.v)?.v.id) || cheap(clean.filter((x) => x.o.enough)) || cheap(warned.filter((x) => x.o.enough)) || cheap(clean) || cheap(warned) || ''
+  }
+  const picked = pick ? rows.map((r) => { const hit = chosen[r.key] && optsOf(r).find((x) => x.v.id === chosen[r.key]); return hit ? { row: r, vendor: hit.v, offer: hit.o, krw: won(hit.o.krw), rate, add, warn: hit.warn || '' } : null }).filter(Boolean) : []
   const PickCell = ({ r }) => {
     const o = optsOf(r), on = !!chosen[r.key] && o.some((x) => x.v.id === chosen[r.key])
     if (!isEa(r.unit)) return <span className="text-[11px] text-amber-600" title={`품목 단위가 ${r.unit} 라 업체 단가(1개)를 그대로 넣을 수 없음`}>단위 {r.unit}</span>
@@ -95,7 +113,7 @@ export default function PriceBoard({ rows, setRows, autoRun = false, pick = null
       <div className="flex items-center gap-1">
         <input type="checkbox" checked={on} data-price-pick={r.code || r.mpn} onChange={(e) => setChosen((x) => { const y = { ...x }; if (e.target.checked) y[r.key] = firstOf(r); else delete y[r.key]; return y })} />
         <select value={on ? chosen[r.key] : firstOf(r)} onChange={(e) => setChosen((x) => ({ ...x, [r.key]: e.target.value }))} className="min-w-0 flex-1 px-1 py-0.5 text-[11px] border border-slate-200 rounded">
-          {o.map((x) => <option key={x.v.id} value={x.v.id}>{x.v.name} {krwTxt(won(x.o.krw))}{x.o.stock === 0 ? ' (재고 0)' : ''}</option>)}
+          {o.map((x) => <option key={x.v.id} value={x.v.id} title={x.warn || undefined}>{x.warn ? '⚠ ' : ''}{x.v.name} {krwTxt(won(x.o.krw))}{x.o.stock === 0 ? ' (재고 0)' : x.o.stock != null && !x.o.enough ? ' (재고 부족)' : ''}</option>)}
         </select>
       </div>
     )

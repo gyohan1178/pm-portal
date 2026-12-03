@@ -124,7 +124,7 @@ export default function QuotePriceReqs({ onPick }) {
   async function sendPrices(list) {
     const raw = (x) => `${x.vendor.name} ${rawTxt(x.offer.at.p, x.offer.cur)}${x.offer.cur === 'USD' ? ` × ${n(x.rate)}` : ''} + ${x.offer.cur === 'USD' ? x.add.usd : x.add.krw}%`
     const ok = await ask({ title: `${list.length}품목 단가를 영업 견적에 넣을까요?`, desc: '품목은 매입가와 견적 이력에, 부품표 부품은 그 견적에만 들어갑니다. 그 사이 매입가가 들어온 품목은 건너뜁니다.',
-      items: list.slice(0, 8).map((x) => `${x.row.code} · ${krwTxt(x.krw)} (${raw(x)}${x.offer.over ? ` · ${n(x.offer.at.buy)}개부터` : ''}${x.offer.stock === 0 ? ' · ⚠ 재고 0' : !x.offer.enough ? ' · 재고 부족' : ''}${x.offer.mfrOk == null ? ' · 제조사 확인 못 함' : ''})`), more: Math.max(0, list.length - 8), okText: '단가 넣기' })
+      items: list.slice(0, 8).map((x) => `${x.row.code} · ${krwTxt(x.krw)} (${raw(x)}${x.offer.over ? ` · ${n(x.offer.at.buy)}개부터` : ''}${x.offer.stock === 0 ? ' · ⚠ 재고 0' : !x.offer.enough ? ' · 재고 부족' : ''}${x.offer.mfrOk == null ? ' · 제조사 확인 못 함' : ''}${x.warn ? ` · ⚠ ${x.warn}` : ''})`), more: Math.max(0, list.length - 8), okText: '단가 넣기' })
     if (!ok) return
     setPriceBusy(true)
     const done = [], skip = [], fail = []
@@ -144,7 +144,7 @@ export default function QuotePriceReqs({ onPick }) {
             const titles = [...new Set(p.from.map((f) => f.rfq.title).filter(Boolean))].join(' / ')
             try {
               await saveQuotes([{ item_id: p.item.id, unit_price: x.krw, lead_time: lead || null, moq: null, updatePrice: false, ltWeeks: autoLtOf(lead) ?? null, ltOnlyEmpty: true }],
-                { vendorId: vid(x.vendor.id), quoteDate: todayISO(), validUntil: null, memo: `시세 ${raw(x)} · ${n(x.offer.at.buy)}개 기준 · 영업 견적 요청${titles ? ` — ${titles}` : ''}` })
+                { vendorId: vid(x.vendor.id), quoteDate: todayISO(), validUntil: null, memo: `시세 ${raw(x)} · ${n(x.offer.at.buy)}개 기준${x.warn ? ` · ⚠ ${x.warn}` : ''} · 영업 견적 요청${titles ? ` — ${titles}` : ''}` })
             } catch (e) { toastError(`${x.row.code} — 단가는 넣었는데 견적 이력은 못 남겼습니다 (${e?.message || e})`) }
           } else {
             // 지금 DB 에서 아직 단가가 없고 견적 불가도 아닌 견적 줄에만

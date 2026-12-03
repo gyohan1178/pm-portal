@@ -200,7 +200,7 @@ export default function PoCart({ open, onClose }) {
         const total = rows.reduce((a, x) => a + (Number(x.qty) || 0), 0)
         const buy = Math.max(Number(p.offer?.at?.buy) || 0, Number(p.row.qty) || 0, total)
         const extra = buy - total
-        const why = `${p.row.alt ? `대체 ${p.row.mpn}${p.row.mfr ? ` (${p.row.mfr})` : ''} · ` : ''}시세 ${p.vendor.name} ${md}${p.offer?.stock != null ? ` · 재고 ${Number(p.offer.stock).toLocaleString('ko-KR')}` : ''}${extra > 0 ? ` · ${buy.toLocaleString('ko-KR')}개로 (최소 · 구매 단위 · 싼 구간)` : ''}`
+        const why = `${p.row.alt ? `대체 ${p.row.mpn}${p.row.mfr ? ` (${p.row.mfr})` : ''} · ` : ''}시세 ${p.vendor.name} ${md}${p.offer?.stock != null ? ` · 재고 ${Number(p.offer.stock).toLocaleString('ko-KR')}` : ''}${extra > 0 ? ` · ${buy.toLocaleString('ko-KR')}개로 (최소 · 구매 단위 · 싼 구간)` : ''}${p.warn ? ` · ⚠ ${p.warn}` : ''}`
         // 총액 비교 — 지금(지금 단가 × 담은 수량) ↔ 바꾼 뒤(시세 단가 × 살 수량)
         const old0 = Number(rows[0].unit_price ?? rows[0].items?.purchase_price)
         if (old0 > 0) save += rows.reduce((a, x) => a + (Number(x.unit_price ?? x.items?.purchase_price) || 0) * (Number(x.qty) || 0), 0) - p.krw * buy
