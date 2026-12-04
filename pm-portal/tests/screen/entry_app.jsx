@@ -584,7 +584,18 @@ if (_qs.get('edpo') === '1') S.RPCFN.pm_ed_po_list = () => [
   { prod_id: 'pe1', po_no: '6001369289', part: 'NKB943,973', main_code: 'NKB943073', n_lines: 3, n_done: 3, due: '2026-11-10', due_last: '2026-11-12' },
   { prod_id: 'pe4', po_no: '6001369294', part: 'H2D-LH', main_code: 'IE0243171', n_lines: 10, n_done: 4, due: '2026-11-20', due_last: '2026-12-01' },
   { prod_id: 'pe5', po_no: '6001369295', part: 'MFM', main_code: 'NKB929035', n_lines: 2, n_done: 0, due: '2026-11-25', due_last: '2026-11-25' }]
-if (_qs.get('edsync') && _qs.get('edsync') !== 'nofn') S.RPCFN.pm_ed_order_groups = () => window.__edGroups.map((g) => ({ ...g }))
+// v4.300.0 품목군 색 띠 · 묶기 — ?prodmix=1 : AX 품번 3개 · VM 프로젝트 2개 · CSK 품번 2개 (12/4 실제 모양)
+if (_qs.get('prodmix')) S.DATA.production.push(
+  { id: 'px1', customer_code: 'AX', pn: 'AX-110158840', name: 'ASSY EFEM PD', hogi: '#31', status: 'PO접수', req_date: '2026-12-08', missing_parts: [] },
+  { id: 'px2', customer_code: 'AX', pn: 'AX-110228010', name: 'ASSY RCPT LEB #2', hogi: '#7', status: '제작중', req_date: '2026-12-02', missing_parts: [] },
+  { id: 'px3', customer_code: 'AX', pn: 'AX-110158840', name: 'ASSY EFEM PD', hogi: '#32', status: 'PO접수', req_date: '2026-12-20', missing_parts: [] },
+  { id: 'pv1', customer_code: 'VM', pn: 'Nardo', name: '3by2', hogi: 'EM3A69', status: 'PO접수', req_date: '2026-12-10', missing_parts: [] },
+  { id: 'pv2', customer_code: 'VM', pn: 'NK_IC', name: '3by1', hogi: 'EP3A18', status: 'PO접수', req_date: '2026-12-05', missing_parts: [] },
+  { id: 'pv3', customer_code: 'VM', pn: 'Nardo', name: '3by2', hogi: 'EM3A70', status: 'PO접수', req_date: '2026-12-12', missing_parts: [] },
+  { id: 'pc1', customer_code: 'CSK', pn: 'SCS0195S-0L1-ON084', name: 'SCSB116084AF', hogi: 'JS2611-01', status: 'PO접수', req_date: '2026-12-09', missing_parts: [] },
+  { id: 'pc2', customer_code: 'CSK', pn: 'SCS0195S-0L1-ON062', name: 'SCSB116062AC', hogi: 'JS2611-02', status: 'PO접수', req_date: '2026-12-03', missing_parts: [] },
+  { id: 'pc3', customer_code: 'CSK', pn: 'SCS0195S-0L1-ON084', name: 'SCSB116084AF', hogi: 'JS2611-03', status: 'PO접수', req_date: '2026-12-15', missing_parts: [] })
+if (_qs.get('edsync') && _qs.get('edsync') !== 'nofn') S.RPCFN.pm_ed_order_groups =() => window.__edGroups.map((g) => ({ ...g }))
 // v4.121.0 CSK ← 수주대장 — ?cskimp=1 (csk=1 과 같이) · ?cskimp=nofn 은 함수 없음(SQL 전)
 if (_qs.get('cskimp') && _qs.get('cskimp') !== 'nofn') S.RPCFN.pm_csk_order_units = () => [
   { mgmt: 'JS2610-46', po_no: '6001400001', planned: false, order_date: '2026-10-28', spec: 'SCS0195S-0L1-ON055', model: 'SCSB116055AC', pre_assy: 'ECK03433-50', qty: 1, due: '2026-11-10', plnd: 'PLX1', prod: '8700001' },

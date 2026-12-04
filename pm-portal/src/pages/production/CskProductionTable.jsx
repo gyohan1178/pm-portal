@@ -7,6 +7,8 @@ import { cskOrdered, optionLines } from '../../lib/cskSchedule'
 import QcCell from '../../components/QcCell'
 import { qcKey } from '../../lib/prodAuto'
 import { kst } from '../../lib/utils'
+import { prodGroupKey, isDataRow } from '../../lib/prodGroup'
+import KindHeadRow from './KindHeadRow'
 
 const dayMs = 86400000
 const dOf = (d) => { if (!d) return null; const x = new Date(String(d).slice(0, 10) + 'T00:00:00'); if (isNaN(x)) return null; return Math.round((x - new Date(new Date().toDateString())) / dayMs) }
@@ -50,10 +52,12 @@ function OptionModal({ row, onClose }) {
   )
 }
 
-export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpts, statusColor, qcLatest = new Map(), qcHist = new Map(), qcSetup = false, onQc }) {
+export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpts, statusColor, qcLatest = new Map(), qcHist = new Map(), qcSetup = false, onQc, kindColor = null }) {
   const truthy = (v) => v === true || (typeof v === 'string' && v.trim() !== '' && v !== 'false')
   const [opt, setOpt] = useState(null)
-  const ids = list.filter(r => !r._month).map(r => r.id)
+  const ids = list.filter(isDataRow).map(r => r.id)
+  // v4.300.0 — 품목군(품번) 색 띠 · 「🎨 품목군으로 묶기」 머리줄
+  const barOf = (r) => (kindColor ? kindColor(prodGroupKey(r, false)).bar : null)
   const th = 'px-1.5 py-1.5 font-bold'
   return (
     <>
@@ -81,7 +85,9 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
         <tbody>
           {list.length === 0 ? (
             <EmptyRow cols={CSK_COLSPAN + 1} title="등록된 호기가 없습니다 — 「📅 일정표 올리기」로 CSK 생산 일정표 엑셀을 올려 주세요" />
-          ) : list.map((r) => r._month ? (
+          ) : list.map((r) => r._grp ? (
+            <KindHeadRow key={'k' + r._grp} g={r} cols={CSK_COLSPAN + 1} color={kindColor ? kindColor(r._grp) : { bar: '#e2e8f0', chip: 'bg-slate-100 text-slate-500' }} dateLabel="납품 예정일" />
+          ) : r._month ? (
             <tr key={'m' + r._month} className="bg-indigo-50/60 border-b border-indigo-100">
               <td colSpan={CSK_COLSPAN + 1} className="px-3 py-1.5 text-[11px] font-bold text-indigo-600">
                 {r._month === '미정' ? '납품 예정일 미정' : `${r._month.slice(0, 4)}년 ${+r._month.slice(5, 7)}월`}
@@ -98,7 +104,7 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
                 onMouseDown={e => rowSel.start(r.id, e, sel.has(r.id))}
                 onMouseEnter={e => rowSel.over(r.id, e)}
                 className={`border-b border-slate-100 hover:bg-slate-50 text-center select-none ${sel.has(r.id) ? 'bg-indigo-50/50' : ''} ${r.status === '완료' ? 'text-slate-400' : ''}`}>
-                <td className="px-1 py-2"><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
+                <td className="px-1 py-2" data-kind-bar={barOf(r) || undefined} style={barOf(r) ? { boxShadow: `inset 3px 0 0 ${barOf(r)}` } : undefined}><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
                 <td data-no-select className="px-1.5 py-1.5 text-left font-mono font-bold text-indigo-600 cursor-pointer hover:underline" onClick={() => onEdit(r)}>
                   {r.hogi || '—'}
                   <div className="font-normal text-[10.5px] text-slate-400">{c.no || '—'} · {c.gubun || r.part || '—'}</div>

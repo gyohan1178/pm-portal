@@ -37,6 +37,8 @@ import QcCell from '../../components/QcCell'
 import { useMe, isPurchasing } from '../../hooks/useProfile'
 import { AUTO_CUST, vmBoxesNeeded, qcIndex, qcKey, stagesOf, applyAutoStatus, fetchProdQc } from '../../lib/prodAuto'
 import { kst } from '../../lib/utils'
+import { groupColorMap, groupByKind, loadKindView, saveKindView, prodGroupKey } from '../../lib/prodGroup'
+import KindHeadRow, { KindToggle } from './KindHeadRow'
 const HarnAssyTab = lazy(() => import('./HarnAssyTab'))   // 생산관리 AXCELIS › 🧵 HARN ASSY (v4.242.0)
 
 // 여러 줄 요약 글자 → 확인 창 목록 줄 (v4.104.0)
@@ -74,6 +76,9 @@ const PART_COLOR = {
   '단품':  'bg-slate-100 text-slate-600',
 }
 const partColor = (p) => PART_COLOR[String(p || '').trim()] || 'bg-slate-100 text-slate-600'
+// v4.300.0 — 위 예전 파트 이름의 색 띠 (메인 ASSY 대응표에 없는 이름일 때만 씀 · 칩 색은 위와 같게)
+const PART_BAR = { EUV: '#8b5cf6', H2D: '#3b82f6', MFM: '#14b8a6', BDM: '#f59e0b', GEN4: '#f43f5e', ASML: '#06b6d4', '단품': '#94a3b8' }
+const PART_LEGACY = Object.fromEntries(Object.entries(PART_COLOR).map(([k, chip]) => [k, { chip, bar: PART_BAR[k] || '#cbd5e1' }]))
 
 const dayMs = 86400000
 
@@ -926,6 +931,15 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
     }
     return out
   }, [rows, showDone, dq, mainTab, isED, isCSK, edF, edRules, mainVer, edSite, showNoMain, edNoMain])
+  // v4.300.0 — 품목군 (Edwards = 파트 · 그 밖 = 품번) 색 띠 · 「🎨 품목군으로 묶기」 (12/4 교한 · 모든 고객사 통일)
+  const [kindOn, setKindOnRaw] = useState(() => loadKindView(String(csCode || '').toUpperCase()))
+  useEffect(() => { setKindOnRaw(loadKindView(String(csCode || '').toUpperCase())) }, [csCode])
+  const setKindOn = useCallback((v) => { setKindOnRaw(v); saveKindView(String(csCode || '').toUpperCase(), v) }, [csCode])
+  const edOrder = useMemo(() => (edMain?.list || []).map(m => m.part || m.name), [edMain])
+  const grpColor = useMemo(() => groupColorMap(rows || [], isED, isED ? edOrder : [], isED ? PART_LEGACY : null), [rows, isED, edOrder])
+  const edPartColor = useCallback((p) => grpColor.of(p).chip, [grpColor])
+  const edKind = useMemo(() => ({ on: kindOn, set: setKindOn, color: grpColor.of, order: edOrder }), [kindOn, setKindOn, grpColor, edOrder])
+  const shown = useMemo(() => (kindOn && !isED ? groupByKind(filtered, { isED: false, dateOf: (x) => x.req_date }) : filtered), [kindOn, isED, filtered])
   // 거르기 · 탭 · 검색을 바꾸면 화면에서 안 보이게 된 줄은 선택에서 뺀다 (v4.253.4)
   //   예전엔 고른 줄이 그대로 남아, 「일괄 적용」이 안 보이는 호기까지 바꿨다.
   useEffect(() => {
@@ -1036,7 +1050,8 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
           </>
         )}
         {/* v4.121.0 — VM 「📥 노션 PROJECT 올리기」 · 모든 고객사 「📤 CSV 가져오기」 단추는 뺌 (기능 코드는 남겨 둠) */}
-        <span className="text-xs text-slate-400 font-semibold ml-auto">{filtered.filter(x => !x._month).length}건</span>
+        {!isED && view === 'list' && <span className="ml-auto"><KindToggle on={kindOn} setOn={setKindOn} size={grpColor.size} /></span>}
+        <span className={`text-xs text-slate-400 font-semibold ${!isED && view === 'list' ? '' : 'ml-auto'}`}>{filtered.filter(x => !x._month).length}건</span>
       </div>
 
       {isED && !isLoading && view === 'list' && (
@@ -1240,7 +1255,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
             <EdTable list={filtered} sel={sel} setSel={setSel} rowSel={rowSel} rules={edRules}
               onField={setField} onEdit={(r) => openEdit(r)} onMissing={(r) => setMissRow(r)}
               projects={edProj?.projects || []} need={edNeed.byKey} onNeed={(k) => { setNeedFocus(k); setView('need') }}
-              statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} partColor={partColor}
+              statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} partColor={edPartColor} kind={edKind}
               orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} mainOf={edMainOf} dlv={edDlv?.setup ? edDlv.map : null}
               onPos={(rs, title) => setPosFor({ rows: rs, title })}
               site={edSiteErr ? { setup: true, map: new Map() } : edSite || null} canProd={canProd} canSite={canSite} onSite={(pn, hogi) => setSiteFor({ pn, hogi })}
@@ -1249,7 +1264,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                 node: <button type="button" data-ed-clear onClick={() => { setEdF(s => ({ ...s, kinds: [], po: 'all', period: 'all', quick: null })); setSearch('') }} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50">조건 풀기</button>,
               } : null} />
           ) : isCSK ? (
-            <CskTable list={filtered} sel={sel} setSel={setSel} rowSel={rowSel}
+            <CskTable list={shown} sel={sel} setSel={setSel} rowSel={rowSel} kindColor={grpColor.of}
               onField={setField} onEdit={(r) => openEdit(r)}
               qcLatest={qcLatest} qcHist={qcHist} qcSetup={qcSetup} onQc={saveQc}
               statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} />
@@ -1305,7 +1320,9 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r, i) => r._month ? (
+              {shown.map((r, i) => r._grp ? (
+                <KindHeadRow key={'k' + r._grp} g={r} cols={isED ? 16 : vmCols ? 17 : isVM ? 11 : 13} color={grpColor.of(r._grp)} dateLabel="납품일" />
+              ) : r._month ? (
                 <tr key={'m' + i} className="bg-indigo-50/60">
                   <td colSpan={isED ? 16 : vmCols ? 17 : isVM ? 11 : 13} className="px-3 py-1.5 text-[11px] font-bold text-indigo-600">
                     {r._month === '미정' ? '납품일 미정' : `${r._month.slice(0, 4)}년 ${+r._month.slice(5, 7)}월`}
@@ -1316,7 +1333,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                   onMouseDown={e => rowSel.start(r.id, e, sel.has(r.id))}
                   onMouseEnter={e => rowSel.over(r.id, e)}
                   className={`border-b border-slate-100 hover:bg-slate-50 text-center select-none ${sel.has(r.id)?'bg-indigo-50/50':''} ${!(isMainRow(r.pn, csCode) && !isTpRow(r))?'opacity-90':''}`}>
-                  <td className="px-1 py-2">
+                  <td className="px-1 py-2" data-kind-bar={grpColor.of(prodGroupKey(r, isED)).bar} style={{ boxShadow: `inset 3px 0 0 ${grpColor.of(prodGroupKey(r, isED)).bar}` }}>
                     <input type="checkbox" checked={sel.has(r.id)} readOnly
                       className="pointer-events-none" />
                   </td>

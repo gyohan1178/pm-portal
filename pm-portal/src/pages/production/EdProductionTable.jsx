@@ -19,6 +19,8 @@ import { partnerInfo } from '../../lib/edPartner'
 import { siteText, recentDueChange, dueHistory, dueHistText } from '../../lib/edSiteWork'
 import { partGroupOf, inPeriod, siteOfRow, PERIOD_LABEL, periodText, viewText, sameView } from '../../lib/edView'
 import { kst } from '../../lib/utils'
+import { prodGroupKey, groupByKind, isDataRow } from '../../lib/prodGroup'
+import KindHeadRow from './KindHeadRow'
 
 const dayMs = 86400000
 export function dday(d) {
@@ -335,8 +337,12 @@ function MemoCell({ r, onField, ro = false }) {
 export const ED_COLS = 12   // v4.260.0 — 「구분」을 파트 옆으로 (노트북 1366 에 다 들어오게) · v4.296.0 🏗 현장작업 칸 (요청서 3번)
 //   v4.118.0 — 「🗂 호기로 묶기」: 프로젝트 #호기 한 줄 아래에 파트 줄 (접고 펼치기) · 「🧾 발주서」 칸 (수주대장 발주 · 줄 · 금액)
 const GROUP_KEY = 'pm.edGrouped.v1'
-export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null, dlv = null, site = null, canProd = true, canSite = false, onSite = () => {}, emptyAction = null, onPos = null }) {
-  const ids = list.filter(r => !r._month).map(r => r.id)
+export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null, dlv = null, site = null, canProd = true, canSite = false, onSite = () => {}, emptyAction = null, onPos = null, kind = null }) {
+  const ids = list.filter(isDataRow).map(r => r.id)
+  // v4.300.0 — 품목군(파트) 색 띠 · 「🎨 품목군으로 묶기」 (kind = { on, set, color, order })
+  const kindOn = !!kind?.on
+  const kindList = useMemo(() => (kindOn ? groupByKind(list, { isED: true, dateOf: edDateOf, order: kind?.order || [] }) : null), [kindOn, list, kind?.order])
+  const barOf = (r) => (kind?.color ? kind.color(prodGroupKey(r, true)).bar : null)
   const [grouped, setGroupedRaw] = useState(() => { try { return localStorage.getItem(GROUP_KEY) !== '0' } catch { return true } })
   const setGrouped = (v) => { setGroupedRaw(v); try { localStorage.setItem(GROUP_KEY, v ? '1' : '0') } catch { /* */ } }
   // 호기 묶음 — 목록 순서(정한 납기 순) 그대로, 처음 나온 자리에
@@ -390,7 +396,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
         onMouseEnter={e => rowSel.over(r.id, e)}
         data-ed-part={inGroup ? '1' : undefined}
         className={`border-b border-slate-100 hover:bg-slate-50 text-center select-none ${sel.has(r.id) ? 'bg-indigo-50/50' : 'bg-white'} ${r.status === '완료' ? 'text-slate-400' : ''}`}>
-        <td className="px-1 py-2"><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
+        <td className="px-1 py-2" data-kind-bar={barOf(r) || undefined} style={barOf(r) ? { boxShadow: `inset 3px 0 0 ${barOf(r)}` } : undefined}><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
         <td data-no-select className={`py-2 text-left ${canProd ? 'cursor-pointer' : ''} whitespace-normal ${inGroup ? 'pl-7 pr-2' : 'px-2'}`} onClick={() => { if (canProd) onEdit(r) }}
           title={`${r.pn} ${r.hogi || ''} · ${r.part || '파트 없음'}${canProd ? ' — 누르면 편집' : ''}`}>
           {pi && !r.part ? <PartnerChip p={pi} /> : r.part ? <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${partColor(r.part)}`}>{r.part}</span> : <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-400">미분류</span>}
@@ -442,12 +448,17 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
     <>
     <div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-slate-100 bg-white" data-ed-groupbar>
       <span className="inline-flex bg-slate-100 rounded-lg p-0.5">
-        {[[true, '🗂 호기로 묶기'], [false, '파트별 펼침']].map(([v, l]) => (
-          <button key={l} type="button" onClick={() => setGrouped(v)} data-ed-grouped={v ? '1' : '0'}
-            className={`px-2.5 py-1 text-[11px] font-semibold rounded-md ${grouped === v ? 'bg-slate-800 text-white' : 'text-slate-500'}`}>{l}</button>
-        ))}
+        {[['hogi', '🗂 호기로 묶기'], ['flat', '파트별 펼침'], ...(kind ? [['kind', '🎨 품목군으로 묶기']] : [])].map(([v, l]) => {
+          const cur = kindOn ? 'kind' : grouped ? 'hogi' : 'flat'
+          return (
+            <button key={v} type="button" data-ed-grouped={v === 'hogi' ? '1' : v === 'flat' ? '0' : undefined} data-kind-view={v === 'kind' ? '1' : undefined}
+              onClick={() => { if (v === 'kind') { kind.set(true); return } kind?.set(false); setGrouped(v === 'hogi') }}
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded-md ${cur === v ? 'bg-slate-800 text-white' : 'text-slate-500'}`}>{l}</button>
+          )
+        })}
       </span>
-      {grouped && <>
+      {kindOn && <span className="text-[11px] text-slate-400">같은 파트(메인 ASSY)끼리 — 왼쪽 색 띠 = 파트 · 묶음 안은 납기 순</span>}
+      {grouped && !kindOn && <>
         <button type="button" onClick={() => setAll(true)} data-ed-openall className="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50">모두 펼치기</button>
         <button type="button" onClick={() => setAll(false)} data-ed-closeall className="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50">모두 접기</button>
         <span className="text-[11px] text-slate-400">호기 {groups.length} · 파트 {ids.length} — 보라 줄을 누르면 파트가 접히고 펼쳐집니다 {mainOf ? '(처음엔 모두 접힘 · 이름 = 메인 ASSY)' : '(납기 14일 안 호기는 펼쳐 둠)'} · 파트를 누르면 편집</span>
@@ -474,7 +485,9 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
         </tr>
       </thead>
       <tbody>
-        {grouped
+        {kindOn
+          ? kindList.map((r) => (r._grp ? <KindHeadRow key={'k' + r._grp} g={r} cols={ED_COLS} color={kind.color(r._grp)} /> : partRow(r)))
+          : grouped
           ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} mains={mainOf ? mainOf(g.pn, g.hogi) : null} dlv={dlv} site={site} canSite={canSite} onSite={onSite} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} onPos={onPos} />,
               ...(isOpen(g) ? g.rows.map((r) => partRow(r, true)) : [])])
           : list.map((r, i) => (r._month ? monthRow(r, i) : partRow(r)))}
