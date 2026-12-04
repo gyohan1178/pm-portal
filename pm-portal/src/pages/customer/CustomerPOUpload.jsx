@@ -83,13 +83,14 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
   const [shipped, setShipped] = useState([])   // AG열 「발송 완료」 줄 (v4.257.0)
   const [shipBad, setShipBad] = useState(false)
   const [rcvDone, setRcvDone] = useState(null)   // Received 납품 완료 수량 (3rd party 납품용)
+  const [ordTp, setOrdTp] = useState(null)       // 3rd party 시트 줄 — 수주대장 「기타 · 업체」 새 PO 용 (v4.302.0)
 
   function parseFile(file) {
     const reader = new FileReader()
     reader.onload = e => {
       const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true })
       // 수주대장용 — 같은 파일을 수주대장 규칙(Current Data + 올해 Received)으로 한 번 더 읽는다
-      try { const ax = parseAxPoWorkbook(XLSX, wb); setOrdRows(ax.rows); setRcvDone(ax.rcvDone); setOrdReadErr('') } catch (er) { setOrdRows(null); setRcvDone(null); setOrdReadErr(er.message || String(er)) }
+      try { const ax = parseAxPoWorkbook(XLSX, wb); setOrdRows(ax.rows); setRcvDone(ax.rcvDone); setOrdTp(ax.tp); setOrdReadErr('') } catch (er) { setOrdRows(null); setRcvDone(null); setOrdTp(null); setOrdReadErr(er.message || String(er)) }
       // AXCELIS 양식이면 'Current Data' 시트 우선, 없으면 첫 시트
       const sheetName = wb.SheetNames.find(n => /current\s*data/i.test(n)) || wb.SheetNames[0]
       const ws = wb.Sheets[sheetName]
@@ -312,7 +313,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
       // 수주대장도 같이 — 무엇이 바뀌는지 미리 (실패해도 고객사 PO 쪽은 그대로 진행)
       let ordPv = null, ordErr = ordReadErr || ''
       if (ordRows?.length) {
-        try { ordPv = await axSyncPreview(ordRows, rcvDone) } catch (er) { ordErr = er.message || String(er) }
+        try { ordPv = await axSyncPreview(ordRows, rcvDone, ordTp) } catch (er) { ordErr = er.message || String(er) }
       }
 
       // AG열 「발송 완료」 → 배송중 (못 읽어도 나머지는 그대로 진행)
@@ -568,7 +569,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
           op = { ...op, upd, hist }
         }
       }
-      if (op && (op.newPos.length || op.upd.length || op.add.length)) {
+      if (op && (op.newPos.length || op.upd.length || op.add.length || op.tpNew?.length || op.tpAdd?.length)) {
         try { ord = await axSyncRun(op, me?.name || null) }
         catch (e) { warns.push('수주대장 반영 실패: ' + (e?.message || e) + ' — 수주대장 「AX PO 엑셀 반영」으로 다시 올려 주세요') }
       } else if (diff.ordErr) warns.push('수주대장은 반영 못 함: ' + diff.ordErr)
@@ -609,7 +610,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
       const ts = r.tpSync
       const tpMsg = ts && (ts.created || ts.updated || ts.unlinked)
         ? ` · 3rd party 생산관리(신규 ${ts.created}, 갱신 ${ts.updated}${ts.unlinked ? `, 연결 해제 ${ts.unlinked}` : ''})` : ''
-      const ordMsg = r.ord ? ` · 수주대장(새 PO ${r.ord.created} · 바뀐 품목 ${r.ord.changed}${r.ord.resets ? ` · 재회신 ${r.ord.resets}` : ''}${r.ord.orderDate ? ` · 발주일 채움 ${r.ord.orderDate}` : ''})` : ''
+      const ordMsg = r.ord ? ` · 수주대장(새 PO ${r.ord.created} · 바뀐 품목 ${r.ord.changed}${r.ord.tpCreated || r.ord.tpAdded ? ` · 3rd party 새 PO ${r.ord.tpCreated} · 줄 추가 ${r.ord.tpAdded}` : ''}${r.ord.resets ? ` · 재회신 ${r.ord.resets}` : ''}${r.ord.orderDate ? ` · 발주일 채움 ${r.ord.orderDate}` : ''})` : ''
       const shipMsg = `${r.ledCancel ? ` · 수주대장 취소 ${r.ledCancel}줄` : ''}${r.tpDlv ? ` · 3rd party 납품 ${r.tpDlv}줄` : ''}${r.shipN ? ` · 🚚 배송중 ${r.shipN}줄` : ''}`
       setResult(`적용 완료 —${shipMsg ? shipMsg.slice(2) + ' ·' : ''} 변경 ${r.changed}건, 신규 ${r.inserted}건${r.created ? `, 자동등록 ${r.created}건` : ''}${r.done ? `, 납품완료 ${r.done}건` : ''}${r.canceled ? `, 취소 ${r.canceled}건` : ''}${r.priceFilled ? `, 완료건 단가채움 ${r.priceFilled}건` : ''}${syncMsg}${doneMsg}${tpMsg}${ordMsg}`)
       setRows([]); setDiff(null); setDisCheck({}); setTp({ rows: [], skipped: [] }); setShipped([])
@@ -685,7 +686,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
               {/* 수주대장도 같이 (v4.101.0) */}
               {(() => {
                 const op = diff.ordPv, sm = op?.summary
-                const none = op && !sm.newPos && !sm.changedPos && !sm.orderDate
+                const none = op && !sm.newPos && !sm.changedPos && !sm.orderDate && !sm.tpNew && !sm.tpAdd
                 return (
                   <div data-cpo-ord className={`rounded-xl border px-4 py-3 text-xs ${op ? 'border-violet-200 bg-violet-50/60 text-slate-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
                     <b className="text-violet-700">📨 수주대장도 같이 맞춥니다</b>
@@ -695,11 +696,14 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
                           {sm.newPos > 0 && <div>· 새 PO <b>{sm.newPos}</b>건 · {sm.newLines}품목</div>}
                           {sm.changedPos > 0 && <div>· 바뀐 PO <b>{sm.changedPos}</b>건 — 납기 {sm.due} · 수량 {sm.qty} · SREV {sm.rev}{sm.brev ? ` · BREV ${sm.brev}` : ''} · 단가 {sm.price} · 납품 {sm.delivered} · 취소 {sm.cancelled}{sm.added ? ` · 품목 추가 ${sm.added}` : ''}</div>}
                           {sm.orderDate > 0 && <div>· 발주일이 빈 PO <b>{sm.orderDate}</b>건 — 엑셀 「Date Placed」 로 채움</div>}
+                          {(sm.tpNew > 0 || sm.tpAdd > 0) && <div className="text-fuchsia-700" data-tp-new>· 3rd party 시트 → 「기타」 업체 — 새 PO <b>{sm.tpNew}</b>건 · {sm.tpNewLines}품목{sm.tpAdd ? ` · 있는 PO 에 줄 추가 ${sm.tpAdd}` : ''} ({op.tpNew.slice(0, 4).map(p => `${p.name} ${p.po_no}`).join(', ')}{op.tpNew.length > 4 ? ' …' : ''})</div>}
                           {sm.resets > 0 && <div className="text-red-600">· 납기가 당겨지거나 수량이 늘어 <b>구매자재 재회신 필요</b> {sm.resets}건</div>}
                         </div>}
                     {op && sm.missing > 0 && <div className="mt-1 text-amber-700">· 엑셀 어디에도 없는 수주대장 진행 중 줄 {sm.missing} — 바꾸지 않음</div>}
                     {op && sm.tpDelivered > 0 && <div className="mt-1 text-fuchsia-700" data-tp-dlv>· 3rd party 납품 완료 <b>{sm.tpDelivered}</b>줄 — 수주대장 「기타」 업체도 납품 처리 ({op.tpPos.slice(0, 4).join(', ')}{op.tpPos.length > 4 ? ' …' : ''})</div>}
                     {op && sm.skippedTp > 0 && <div className="mt-1 text-slate-500" data-skip-tp>· 3rd party PO {sm.skippedTp}건 — 수주대장 「기타」 업체로 따로 관리 (납품만 맞춤)</div>}
+                    {op && sm.tpAmbig > 0 && <div className="mt-1 text-amber-700" data-tp-ambig>· 3rd party PO {sm.tpAmbig}건 — 같은 PO 번호가 다른 업체 이름으로도 있어 건드리지 않음 (수주대장에서 직접 확인)</div>}
+                    {op && sm.tpDup > 0 && <div className="mt-1 text-amber-700" data-tp-dup>· 3rd party 줄 {sm.tpDup}개 — 같은 PO 안에서 라인 · 분할 번호가 겹쳐(빈 칸) 앞 줄만 씀</div>}
                   </div>
                 )
               })()}
@@ -878,7 +882,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
                 </div>
               )}
 
-              <button onClick={() => applyMut.mutate()} disabled={applyMut.isPending || (diff.news.length === 0 && diff.changes.length === 0 && (diff.disappeared?.length || 0) === 0 && (diff.priceBackfill?.length || 0) === 0 && (diff.planUpd?.length || 0) === 0 && !(diff.ship?.todo.length) && !(diff.ordPv && (diff.ordPv.newPos.length || diff.ordPv.upd.length || diff.ordPv.add.length)))}
+              <button onClick={() => applyMut.mutate()} disabled={applyMut.isPending || (diff.news.length === 0 && diff.changes.length === 0 && (diff.disappeared?.length || 0) === 0 && (diff.priceBackfill?.length || 0) === 0 && (diff.planUpd?.length || 0) === 0 && !(diff.ship?.todo.length) && !(diff.ordPv && (diff.ordPv.newPos.length || diff.ordPv.upd.length || diff.ordPv.add.length || diff.ordPv.tpNew?.length || diff.ordPv.tpAdd?.length)))}
                 className="w-full py-2.5 text-sm font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 inline-flex items-center justify-center gap-2">
                 {applyMut.isPending ? <><Spin />적용 중... 창을 닫지 마세요</> : `적용 (신규 ${diff.news.length} · 변경 ${diff.changes.length})`}
               </button>

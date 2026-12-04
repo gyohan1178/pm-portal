@@ -5,8 +5,11 @@
 //     · Received 시트     = 납품 줄 (「현황」 칸: 납품 완료 · 발송 완료 → 납품 / 발주 취소 → 취소 / 그 밖 → 진행 중)
 //   같은 PO · 라인 · 분할이 두 시트에 다 있으면 Current Data 가 우선 (아직 진행 중인 줄)
 //   Received 는 몇 년치가 쌓여 있어 올해 납기 이후만 쓴다 (매출 집계와 같은 기준)
+//   「3rd party」 시트(동원파츠 · 동신 …)도 읽어 tp 로 돌려준다 — 수주대장 「기타 · 업체」 PO 로 들인다 (v4.302.0)
 //   열 이름 찾기 · 날짜 읽기 · 구분(16=하네스 · 11=전장 · 그 밖=구매품)은 「고객사 PO」 업로드와 같은 규칙
 // Received 「현황」 판정 — 고객사 PO 업로드(CustomerPOUpload.rcvStateOf)와 같은 규칙
+import { parseThirdPartySheet } from './thirdParty'
+
 const rcvStateOf = (v) => {
   const t = String(v ?? '').trim().replace(/\s/g, '')
   if (/취소|cancel/i.test(t)) return 'cancel'
@@ -108,5 +111,13 @@ export function parseAxPoWorkbook(XLSX, wb, from = `${new Date().getFullYear()}-
     st.rcv++; if (state === 'done') st.rcvDone++; else if (state === 'cancel') st.rcvCancel++; else st.rcvOther++
     rcv.push(row)
   }
-  return { rows: [...cur, ...rcv], rcvDone, stats: st, sheets: { cur: curName, rcv: rcvName || null } }
+  // 3rd party 시트 — 칸 위치가 어긋나 있어 고객사 PO 업로드와 같은 읽기(parseThirdPartySheet)를 쓴다
+  const tpName = wb.SheetNames.find((x) => /3rd\s*party/i.test(x))
+  let tp = []
+  if (tpName) {
+    const t = parseThirdPartySheet(XLSX, wb.Sheets[tpName], dnorm)
+    if (!t.badLayout) tp = t.rows
+  }
+  st.tpSheet = !!tpName; st.tp = tp.length
+  return { rows: [...cur, ...rcv], rcvDone, tp, stats: st, sheets: { cur: curName, rcv: rcvName || null, tp: tpName || null } }
 }

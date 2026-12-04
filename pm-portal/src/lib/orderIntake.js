@@ -490,7 +490,8 @@ async function axRowsOfFile(fileRows) {
 
 // fileRows: parseAxPoWorkbook(...).rows
 // rcvDone: parseAxPoWorkbook(...).rcvDone — Received 납품 완료 수량 (없으면 3rd party 납품은 맞추지 않음)
-export async function axSyncPreview(fileRows, rcvDone = null) {
+// tpRows: parseAxPoWorkbook(...).tp — 「3rd party」 시트 줄 (없으면 3rd party 새 PO 는 들이지 않음, v4.302.0)
+export async function axSyncPreview(fileRows, rcvDone = null, tpRows = null) {
   if (!fileRows?.length) throw new Error('PO 엑셀에서 읽은 줄이 없습니다')
   const rows = await axRowsOfFile(fileRows)
   const brevReady = await brevColReady()   // BREV 칸(SQL 전이면 없음) — 없으면 BREV 는 건너뛴다
@@ -500,7 +501,7 @@ export async function axSyncPreview(fileRows, rcvDone = null) {
   const skipNos = new Set()
   let etcHeads = []
   try {
-    const etc = await fetchAll(() => supabase.from('pm_order').select('id,po_no,cancelled,planned').eq('customer_code', 'ETC').order('id'))
+    const etc = await fetchAll(() => supabase.from('pm_order').select('id,po_no,customer_name,cancelled,planned').eq('customer_code', 'ETC').order('id'))
     etcHeads = etc
     etc.forEach((o) => skipNos.add(o.po_no))
     const tp = await fetchAll(() => supabase.from('purchase_orders').select('id,po_number').eq('order_type', 'customer_po').not('third_party', 'is', null).order('id'))
@@ -595,6 +596,59 @@ export async function axSyncPreview(fileRows, rcvDone = null) {
       }
     }
   }
+  // 3rd party 시트 → 수주대장 「기타 · 업체」 PO (v4.302.0 — 2026-12-04 교한)
+  //   예전엔 사람이 수주 입력으로만 넣어서 새 PO(특히 내년 납기)가 수주대장에 안 생겼다 — 가져올 때 같이 들인다
+  //   · 수주대장에 없는 PO : 진행 중 줄이 하나라도 있을 때만 새로 등록 (다 끝난 옛 PO 는 들이지 않는다)
+  //   · 이미 「기타」로 있는 PO : 없는 진행 중 줄만 더한다 — 있는 줄의 납기 · 수량 · 단가는 건드리지 않는다
+  //   · AXCELIS 로 있는 PO · 같은 번호의 「기타」가 둘 이상인데 업체 이름으로 못 가르는 PO 는 건드리지 않는다
+  const tpNew = [], tpAdd = []; let tpAmbig = 0, tpDup = 0
+  if (tpRows?.length) {
+    const nm = (v) => String(v || '').replace(/\(주\)|주식회사|\s/g, '').toLowerCase()
+    const tl = await axRowsOfFile(tpRows.map((r) => ({
+      pn: r.pn, po_number: r.po_number, order_line: r.order_line, del_line: r.del_line, desc: r.name, item_rev: r.item_rev,
+      qty: r.qty, unit_price: r.unit_price || null, promise_date: r.promise_date, src: 'tp',
+      status: r.state === 'done' ? '완료' : r.state === 'cancel' ? '취소' : '진행중',
+    })))
+    const groups = new Map()
+    tl.forEach((l, i) => {
+      const name = String(tpRows[i].third_party || '').trim()
+      const g = `${nm(name)}|${l.po_number}`
+      if (!groups.has(g)) groups.set(g, { name, po_no: l.po_number, lines: [] })
+      const ls = groups.get(g).lines
+      if (ls.some((x) => keyOfPo(x) === keyOfPo(l))) { tpDup++; return }   // 라인 · 분할이 빈 줄이 같은 PO 에 둘 — 앞 줄만
+      ls.push(l)
+    })
+    const etcLive = etcHeads.filter((o) => !o.cancelled && !o.planned)
+    const namesOfNo = new Map()   // 같은 PO 번호가 시트에서 업체 둘 이상으로 나오면 어느 쪽인지 모른다 → 건드리지 않음
+    for (const g of groups.values()) namesOfNo.set(g.po_no, (namesOfNo.get(g.po_no) || 0) + 1)
+    const hit = []   // [그룹, 기존 「기타」 PO]
+    for (const g of groups.values()) {
+      // AXCELIS 로 이미 있거나 · 이번 엑셀 Current Data / Received 에도 있는 PO 는 AXCELIS 쪽이 맡는다 (같은 PO 가 두 번 생기지 않게)
+      if (headByNo.has(g.po_no) || byPo.has(g.po_no)) continue
+      if (namesOfNo.get(g.po_no) > 1) { tpAmbig++; continue }
+      const all = etcHeads.filter((o) => o.po_no === g.po_no)
+      const same = etcLive.filter((o) => o.po_no === g.po_no)
+      const byName = same.filter((o) => nm(o.customer_name) === nm(g.name))
+      if (byName.length === 1) { hit.push([g, byName[0]]); continue }
+      if (all.length) { if (byName.length > 1 || same.length) tpAmbig++; continue }   // 다른 업체 이름 · 여럿 · 취소 · 예정으로 있는 PO — 다시 만들지도 붙이지도 않는다
+      // 새 PO — 진행 중 줄만 넣는다 (발송 완료 · 납품 완료 줄은 지난 일이라 넣지 않는다 — 앞당긴 납품일 · 판매입력 완료가 잘못 찍히지 않게)
+      const open = g.lines.filter((l) => l.status === '진행중')
+      if (open.length) tpNew.push({ ...g, lines: open })
+    }
+    for (let i = 0; i < hit.length; i += 200) {
+      const part = hit.slice(i, i + 200)
+      const ls = await fetchAll(() => supabase.from('pm_order_line').select('id,order_id,line_no,del_line').in('order_id', part.map(([, h]) => h.id)).order('id'))
+      for (const [g, h] of part) {
+        const have = new Set(ls.filter((m) => m.order_id === h.id).map((m) => `${m.line_no}/${m.del_line}`))
+        for (const r of g.lines) {
+          if (r.status !== '진행중' || have.has(keyOfPo(r))) continue
+          tpAdd.push({ order_id: h.id, po_no: g.po_no, r })
+          hist.push({ po_no: g.po_no, order_id: h.id, line_key: keyOfPo(r), field: 'line_add', before_val: null, after_val: `${r.items?.std_code || r.raw_pn || ''} ×${r.qty_ordered} (3rd party ${g.name})` })
+        }
+      }
+    }
+    tpNew.sort((a, b) => a.po_no.localeCompare(b.po_no))
+  }
   // PO 엑셀 어디에도(진행 중 · 올해 Received) 없는 수주대장 진행 중 줄 — 바꾸지 않고 알려만 준다
   const fileKeys = new Set(rows.map((r) => `${r.po_number}|${keyOfPo(r)}`))
   const noByHead = new Map(heads.map((h) => [h.id, h.po_no]))
@@ -602,7 +656,7 @@ export async function axSyncPreview(fileRows, rcvDone = null) {
     .map((l) => ({ po_no: noByHead.get(l.order_id), key: `${l.line_no}/${l.del_line}`, due: l.due_date }))
   const cnt = (f) => hist.filter((x) => x.field === f).length
   return {
-    newPos, upd, add, headFill, hist, missing, brevReady, tpPos: [...tpPos],
+    newPos, upd, add, headFill, hist, missing, brevReady, tpPos: [...tpPos], tpNew, tpAdd,
     summary: {
       newPos: newPos.length, newLines: newPos.reduce((a, p) => a + p.lines.length, 0),
       newLive: newPos.filter((p) => p.live).length, newDone: newPos.filter((p) => !p.live).length,
@@ -611,6 +665,7 @@ export async function axSyncPreview(fileRows, rcvDone = null) {
       changedPos: new Set([...upd, ...add].map((u) => u.order_id)).size, orderDate: headFill.length,
       due: cnt('due_date'), qty: cnt('qty'), rev: cnt('rev'), brev: cnt('brev'), price: cnt('unit_price'),
       delivered: cnt('delivered'), cancelled: cnt('line_del'), added: add.length, resets, skippedTp, tpDelivered,
+      tpNew: tpNew.length, tpNewLines: tpNew.reduce((a, p) => a + p.lines.length, 0), tpAdd: tpAdd.length, tpAmbig, tpDup,
     },
   }
 }
@@ -651,6 +706,24 @@ export async function axSyncRun(pv, meName) {
     if (e2) { await supabase.from('pm_order').delete().eq('id', o.id); throw e2 }
     created++
   }
+  // 1-2) 3rd party 새 PO → 「기타 · 업체」 (v4.302.0)
+  let tpCreated = 0
+  for (const p of pv.tpNew || []) {
+    const { data: o, error } = await supabase.from('pm_order').insert({
+      customer_code: 'ETC', customer_name: p.name, po_no: p.po_no, order_date: null, currency: 'KRW', ccn: null,
+      source: 'po_file', migrated: false, registered_name: meName || null,
+    }).select('id').single()
+    if (error) { if (error.code === '23505' || /duplicate/i.test(error.message || '')) continue; throw error }
+    const rows = [...new Map(p.lines.map((l) => [keyOfPo(l), importRow(o.id, l, pv.brevReady)])).values()]
+      .map((r) => (r.delivered_qty > 0 ? { ...r, sales_done_at: now } : r))
+    const { error: e2 } = await supabase.from('pm_order_line').insert(rows)
+    if (e2) { await supabase.from('pm_order').delete().eq('id', o.id); throw e2 }
+    tpCreated++
+  }
+  if (pv.tpAdd?.length) {
+    const { error } = await supabase.from('pm_order_line').insert(pv.tpAdd.map((a) => importRow(a.order_id, a.r, pv.brevReady)))
+    if (error) throw error
+  }
   // 2) 기존 PO 고치기 — 빈 발주일 먼저 (v4.215.0)
   await pool(pv.headFill || [], (f) => supabase.from('pm_order').update({ order_date: f.order_date }).eq('id', f.id).is('order_date', null))
   await pool(pv.upd, (u) => supabase.from('pm_order_line').update({ ...u.patch, updated_at: now }).eq('id', u.id))   // 20줄씩 동시에 (v4.90.6)
@@ -663,10 +736,10 @@ export async function axSyncRun(pv, meName) {
     const { error } = await supabase.from('pm_order_change').insert(all.slice(i, i + 500))
     if (error) throw error
   }
-  const touched = [...new Set([...pv.upd, ...pv.add, ...(pv.headFill || []).map((f) => ({ order_id: f.id }))].map((u) => u.order_id))]
+  const touched = [...new Set([...pv.upd, ...pv.add, ...(pv.tpAdd || []), ...(pv.headFill || []).map((f) => ({ order_id: f.id }))].map((u) => u.order_id))]
   if (touched.length) await supabase.from('pm_order').update({ updated_at: now }).in('id', touched)
-  logActivity('upload', 'pm_order', pv.fileName || null, `AX PO 엑셀 반영 — 새 PO ${created}건 · 바뀐 품목 ${pv.upd.length + pv.add.length}${pv.summary.resets ? ` · 재회신 ${pv.summary.resets}` : ''}${pv.headFill?.length ? ` · 발주일 채움 ${pv.headFill.length}` : ''}`, null, 'AXCELIS')
-  return { created, changed: pv.upd.length + pv.add.length, logs: all.length, resets: pv.summary.resets, orderDate: pv.headFill?.length || 0 }
+  logActivity('upload', 'pm_order', pv.fileName || null, `AX PO 엑셀 반영 — 새 PO ${created}건 · 바뀐 품목 ${pv.upd.length + pv.add.length}${tpCreated || pv.tpAdd?.length ? ` · 3rd party 새 PO ${tpCreated} · 줄 추가 ${pv.tpAdd?.length || 0}` : ''}${pv.summary.resets ? ` · 재회신 ${pv.summary.resets}` : ''}${pv.headFill?.length ? ` · 발주일 채움 ${pv.headFill.length}` : ''}`, null, 'AXCELIS')
+  return { created, changed: pv.upd.length + pv.add.length, logs: all.length, resets: pv.summary.resets, orderDate: pv.headFill?.length || 0, tpCreated, tpAdded: pv.tpAdd?.length || 0 }
 }
 
 // PO 엑셀 업로드에서 사람이 「취소」로 고른 줄 → 수주대장 줄도 취소 (v4.260.0)

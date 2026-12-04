@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.301.0'
+export const APP_VERSION = 'v4.302.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,15 @@ export const APP_VERSION = 'v4.301.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.302.0',
+    date: '2026-12-04',
+    changes: [
+      '수주대장 · 고객사 PO 의 AXCELIS PO 엑셀 반영 — 「3rd party」 시트(동원파츠 · 동신 …)도 읽어, 수주대장에 없는 PO 를 「기타 · 업체 이름」으로 새로 등록 (진행 중 줄이 있는 PO 만 · 내년 납기 포함)',
+      '이미 「기타」로 있는 3rd party PO 는 빠진 진행 중 줄만 더함 — 있는 줄의 납기 · 수량 · 단가는 그대로',
+      '반영 미리보기에 「3rd party 시트 → 기타 업체 — 새 PO n건」 표시',
+    ],
+  },
   {
     version: 'v4.301.0',
     date: '2026-12-04',

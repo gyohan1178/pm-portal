@@ -960,14 +960,14 @@ export default function OrderIntake() {
       const buf = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsArrayBuffer(file) })
       const wb = XLSX.read(buf, { type: 'array', cellDates: true })
       const parsed = parseAxPoWorkbook(XLSX, wb)
-      const pv = await axSyncPreview(parsed.rows)
+      const pv = await axSyncPreview(parsed.rows, parsed.rcvDone, parsed.tp)
       setAxPrev({ ...pv, fileName: file.name, stats: parsed.stats })
     } catch (e) { toastError('PO 엑셀 읽기 실패: ' + e.message) }
     setAxBusy(false)
   }
   async function axRun() {
     setAxBusy(true)
-    try { const r = await axSyncRun(axPrev, meName); toastSuccess(`PO 엑셀 반영 — 새 PO ${r.created}건 · 바뀐 품목 ${r.changed}${r.resets ? ` · 재회신 ${r.resets}` : ''}${r.orderDate ? ` · 발주일 채움 ${r.orderDate}` : ''}`); setAxPrev(null); refresh() } catch (e) { toastError('반영 실패: ' + e.message) }
+    try { const r = await axSyncRun(axPrev, meName); toastSuccess(`PO 엑셀 반영 — 새 PO ${r.created}건 · 바뀐 품목 ${r.changed}${r.tpCreated || r.tpAdded ? ` · 3rd party 새 PO ${r.tpCreated} · 줄 추가 ${r.tpAdded}` : ''}${r.resets ? ` · 재회신 ${r.resets}` : ''}${r.orderDate ? ` · 발주일 채움 ${r.orderDate}` : ''}`); setAxPrev(null); refresh() } catch (e) { toastError('반영 실패: ' + e.message) }
     setAxBusy(false)
   }
 
@@ -1269,7 +1269,7 @@ export default function OrderIntake() {
 
       {axPrev && (() => {
         const s = axPrev.summary
-        const nothing = !s.newPos && !s.changedPos && !s.orderDate
+        const nothing = !s.newPos && !s.changedPos && !s.orderDate && !s.tpNew && !s.tpAdd
         return (
           <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 text-sm" data-ax-preview>
             <b>AXCELIS PO 엑셀 → 수주대장 반영</b> <span className="text-xs font-mono text-slate-500">{axPrev.fileName}</span>
@@ -1283,6 +1283,11 @@ export default function OrderIntake() {
                 {s.changedPos > 0 && <div>· 바뀐 PO <b>{s.changedPos}</b>건 — 납기 {s.due} · 수량 {s.qty} · SREV {s.rev}{s.brev ? ` · BREV ${s.brev}` : ''} · 단가 {s.price} · 납품 완료 {s.delivered} · 취소 {s.cancelled} · 품목 추가 {s.added}</div>}
                 {s.fromRcv > 0 && <div>· 그중 Received 시트에서 온 줄 {s.fromRcv} — Current Data 에 없는 지난 납품 · 취소분</div>}
                 {s.orderDate > 0 && <div data-ax-orderdate>· 발주일이 빈 PO <b>{s.orderDate}</b>건 — 엑셀 「Date Placed」 로 채움</div>}
+                {(s.tpNew > 0 || s.tpAdd > 0) && (
+                  <div className="text-fuchsia-700" data-tp-new>· 3rd party 시트 → 「기타」 업체 — 새 PO <b>{s.tpNew}</b>건 · {s.tpNewLines}품목{s.tpAdd ? ` · 있는 PO 에 줄 추가 ${s.tpAdd}` : ''}
+                    <div className="font-mono text-[11px] text-slate-600">{axPrev.tpNew.slice(0, 12).map((p) => `${p.name} ${p.po_no} (${p.lines.length}줄 · 납기 ${p.lines.map((l) => l.promise_date).filter(Boolean).sort()[0] || '—'}~)`).join(' · ')}{axPrev.tpNew.length > 12 ? ' …' : ''}</div>
+                  </div>
+                )}
                 {s.resets > 0 && <div className="text-red-600">· 납기가 당겨지거나 수량이 늘어 <b>재회신 필요</b> {s.resets}건</div>}
                 {axPrev.hist.length > 0 && (
                   <div className="mt-2 max-h-40 overflow-y-auto bg-white rounded-lg border border-violet-100 p-2 font-mono text-[11px]">
@@ -1295,6 +1300,8 @@ export default function OrderIntake() {
               </div>
             )}
             {s.skippedTp > 0 && <div className="mt-2 text-xs text-slate-500" data-skip-tp>· 3rd party PO {s.skippedTp}건 — 수주대장 「기타」 업체로 따로 관리해 건너뜀</div>}
+            {s.tpAmbig > 0 && <div className="mt-1 text-xs text-amber-700" data-tp-ambig>· 3rd party PO {s.tpAmbig}건 — 같은 PO 번호가 다른 업체 이름으로도 있어 건드리지 않음 (수주대장에서 직접 확인)</div>}
+            {s.tpDup > 0 && <div className="mt-1 text-xs text-amber-700" data-tp-dup>· 3rd party 줄 {s.tpDup}개 — 같은 PO 안에서 라인 · 분할 번호가 겹쳐(빈 칸) 앞 줄만 씀</div>}
             {s.missing > 0 && (
               <details className="mt-2 text-xs text-amber-700" data-ax-missing>
                 <summary className="cursor-pointer">⚠ 엑셀 어디에도 없는 수주대장 진행 중 줄 {s.missing} — 바꾸지 않음 (줄 번호가 바뀌었거나 Received 반영 전일 수 있음)</summary>
