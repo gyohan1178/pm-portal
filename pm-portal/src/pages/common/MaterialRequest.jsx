@@ -32,6 +32,7 @@ import { useRemember } from '../../hooks/useRemember'
 import { useNarrow } from '../../hooks/useNarrow'
 import { fetchMrCheck, judgeMr, mrCheckText, MR_RECENT_DAYS, MR_BOM_X } from '../../lib/mrCheck'
 import { fetchMfrLists, altOf } from '../../lib/altMfr'
+import { shrinkPhoto, uploadPhotos, openAsRequest, isNoSql, MAX_PHOTOS } from '../../lib/defect'
 
 // 🧾 품목 표 (v4.235.0) — 진행 중 요청 줄을 한 표로. 같은 품번 묶기 · 정렬 · 중복 요청 거르기
 //   묶어도 처리(불출 · 라벨 · 반려)는 요청 줄마다 — 묶음을 체크하면 그 안 요청 줄이 전부 체크된다 (요청자가 다르면 라벨도 따로)
@@ -283,6 +284,17 @@ export { cutLabel }
 //   제조팀이 "무엇을 만들기 위해 무엇이 얼마나 언제까지 왜 필요한지" 를 등록하면
 //   관제탑 알림으로 구매자재팀에 전달된다.
 //   재고·발주 정보는 화면에 표시하지 않는다 (팀 내부 정보).
+// 교환 접수 배지 (v4.298.0) — 번호가 EX- 로 시작하면. 유형 · 사진 수는 pm_defect_list 에서
+function ExBadge({ d }) {
+  const t = d?.ex_type
+  return (
+    <span data-ex-badge={t || '교환'} title={d ? `${t} 교환 접수 · 사진 ${(d.ex_photos || []).length}장` : '교환 접수'}
+      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${t === '파손' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'}`}>
+      {t === '파손' ? '💥 파손 교환' : t === '불량' ? '🔁 불량 교환' : '🔁 교환'}{d && (d.ex_photos || []).length ? ` 📷${(d.ex_photos || []).length}` : ''}
+    </span>
+  )
+}
+
 export default function MaterialRequest() {
   const qc = useQueryClient()
   const canEdit = useCanEdit()        // 처리(불출·발주·반려)
@@ -340,8 +352,32 @@ export default function MaterialRequest() {
     unit_no: '', need_date: '',
     requester_name: '', check_dept: '', customer_code: '',
     req_kind: '',        // 하네스팀일 때만 — 제작 | 절단
+    ex_type: '',         // 사용목적 구분 — '' 일반 · 불량 · 파손 (v4.298.0 교환 접수)
   })
   const [rows, setRows] = useState([emptyRow()])
+  // 교환 접수 사진 — 고를 때 바로 줄여 둔다 { blob, url, size, name } (v4.298.0)
+  const [exPhotos, setExPhotos] = useState([])
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const isEx = !!head.ex_type
+  async function addPhotos(files) {
+    const fs = [...(files || [])].slice(0, MAX_PHOTOS - exPhotos.length)
+    if (!fs.length) { if (files?.length) toastError(`사진은 ${MAX_PHOTOS}장까지입니다`); return }
+    setPhotoBusy(true)
+    try {
+      const out = []
+      for (const f of fs) out.push(await shrinkPhoto(f))
+      setExPhotos(v => [...v, ...out].slice(0, MAX_PHOTOS))
+    } catch (e) { toastError(e.message) }
+    finally { setPhotoBusy(false) }
+  }
+  const dropPhoto = (i) => setExPhotos(v => { const x = v[i]; if (x?.url) URL.revokeObjectURL(x.url); return v.filter((_, k) => k !== i) })
+  // 교환 접수 목록 — 목록 배지(불량 · 파손 · 사진 수) · A/S 요청서 (SQL 반영 전이면 빈 것)
+  const { data: defectRows = [] } = useQuery({
+    queryKey: ['defectList'],
+    queryFn: async () => { const { data, error } = await supabase.rpc('pm_defect_list', { p_days: 365 }); if (error) { if (isNoSql(error)) return []; throw error } return data || [] },
+    staleTime: 60 * 1000,
+  })
+  const defectOf = useMemo(() => new Map(defectRows.map(r => [r.id, r])), [defectRows])
   // ASSY 로 요청 — 그 BOM 부품을 제작구분별로 한꺼번에 가져온다
   const [assyOpen, setAssyOpen] = useState(false)
   const [pasteOpen, setPasteOpen] = useState(false)   // 엑셀 붙여넣기 — 하위 품목 한 번에 (v4.262.0)
@@ -675,10 +711,12 @@ export default function MaterialRequest() {
     if (!head.requester_name.trim()) e.requester = '요청자 이름을 넣어 주세요'
     if (!head.check_dept) e.dept = '어느 부서가 확인할지 골라 주세요'
     else if (head.check_dept === '하네스팀' && !head.req_kind) e.kind = '제작 · 절단 · 자재 중 하나를 골라 주세요'
-    if (!head.purpose.trim()) e.purpose = '무엇에 쓰는지 적어 주세요 — 처리 순서를 정할 때 봅니다'
+    if (!head.purpose.trim()) e.purpose = isEx ? '언제 · 어디서 · 어떤 증상인지 적어 주세요 — 업체 A/S 요청서에 그대로 들어갑니다' : '무엇에 쓰는지 적어 주세요 — 처리 순서를 정할 때 봅니다'
+    if (isEx && !exPhotos.length) e.photos = '불량·파손 부위 사진을 첨부해 주세요'
     if (!valid.length) e.items = rows.some(r => r.std_code || r.item_name) ? '수량을 넣어 주세요' : '품목을 찾아 고르고 수량을 넣어 주세요 (못 찾으면 품명만 적어도 됩니다)'
     else if (rows.filter(r => r.std_code || r.item_name).length > valid.length) e.items = `수량이 없는 품목이 ${rows.filter(r => r.std_code || r.item_name).length - valid.length}개 있습니다 — 수량을 넣거나 줄을 빼 주세요`
     else if (isCut && valid.some(r => !(Number(r.cut_mm) > 0))) e.cut = '절단은 품목마다 총 절단길이(mm)를 적어 주세요'
+    else if (isEx && valid.length > 1) e.items = `교환 접수는 품목 한 줄씩입니다 — 지금 ${valid.length}줄. 나머지는 따로 접수해 주세요`
     return e
   }
   const ferr = tried ? formErrs() : {}
@@ -713,11 +751,22 @@ export default function MaterialRequest() {
         maker: r.maker, maker_code: r.maker_code,
         qty: Number(r.qty), unit: r.unit, reason: r.reason,
       }))
-      const { data, error } = await supabase.rpc('pm_request_create', { p_rows: payload })
-      if (error) throw error
-      toastSuccess(`${n(data)}건 요청 등록 — 구매자재팀에 전달됩니다`)
+      if (isEx) {
+        // 교환 접수 — 사진 먼저 올리고, 번호(EX-…)는 서버가 매긴다. 사진 없거나 2줄 이상이면 서버도 거절
+        let paths
+        try { paths = await uploadPhotos(exPhotos) } catch (e) { throw new Error(isNoSql(e) ? '교환 접수는 아직 준비 중입니다 (SQL 반영 전) — 일반 자재요청으로 등록하거나 구매자재팀에 알려 주세요' : `사진 올리기 실패 — ${e.message}`) }
+        const { data: no, error } = await supabase.rpc('pm_request_create_ex', { p_row: payload[0], p_type: head.ex_type, p_photos: paths })
+        if (error) throw (isNoSql(error) ? new Error('교환 접수는 아직 준비 중입니다 (SQL 반영 전)') : error)
+        toastSuccess(`${head.ex_type} 교환 접수 ${no} — 구매자재팀에 전달됩니다`)
+        qc.invalidateQueries({ queryKey: ['defectList'] })
+      } else {
+        const { data, error } = await supabase.rpc('pm_request_create', { p_rows: payload })
+        if (error) throw error
+        toastSuccess(`${n(data)}건 요청 등록 — 구매자재팀에 전달됩니다`)
+      }
       setRows([emptyRow()]); setAssy(null)
-      setHead({ urgency: '보통', purpose: '', product_code: '', product_name: '', unit_no: '', need_date: '', requester_name: '', check_dept: '', customer_code: '' })
+      exPhotos.forEach(p => p.url && URL.revokeObjectURL(p.url)); setExPhotos([])   // 일반으로 바꿔 등록해도 사진은 비운다
+      setHead({ urgency: '보통', purpose: '', product_code: '', product_name: '', unit_no: '', need_date: '', requester_name: '', check_dept: '', customer_code: '', req_kind: '', ex_type: '' })
       setTried(false)
       setTab('list')
       qc.invalidateQueries({ queryKey: ['materialRequests'] })
@@ -1144,6 +1193,20 @@ ${groups.map(sheet).join('\n')}
     }
   }
 
+  // 불량 A/S 요청서 (v4.298.0) — 고른 줄 중 교환 접수(EX-…)만, 한 건에 한 장
+  async function printAs() {
+    const ex = checked.filter(r => String(r.req_no || '').startsWith('EX-'))
+    const have = ex.map(r => defectOf.get(r.id)).filter(Boolean)
+    try {
+      await openAsRequest(have.length === ex.length ? have : async () => {
+        const { data, error } = await supabase.rpc('pm_defect_list', { p_days: 3650 })
+        if (error) throw (isNoSql(error) ? new Error('교환 접수 SQL 반영 전입니다') : error)
+        const m = new Map((data || []).map(r => [r.id, r]))
+        return ex.map(r => m.get(r.id)).filter(Boolean)
+      }, me?.name || '')
+    } catch (e) { toastError('A/S 요청서 실패: ' + e.message) }
+  }
+
   // 라벨 출력 (v4.81.0) — 고른 요청의 품목을 ZM400 라벨로. NO = 요청서(🖨 출력) 번호
   const [labelBusy, setLabelBusy] = useState(false)
   async function printReqLabels() {
@@ -1532,6 +1595,29 @@ ${groups.map(sheet).join('\n')}
             </p>
           </div>
 
+          {/* 사용목적 구분 (v4.298.0 · 남기문 대리 건의) — 불량 · 파손 교환은 사진 필수 · 번호 EX-… · 품목 한 줄 */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2" data-mr-extype>
+            <p className="text-xs font-bold text-slate-500">사용목적 구분</p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[['', '일반 자재요청'], ['불량', '🔁 불량 교환'], ['파손', '💥 파손 교환']].map(([k, t]) => (
+                <button key={k || 'gen'} type="button" data-mr-extype-btn={k || '일반'} aria-pressed={head.ex_type === k}
+                  onClick={() => setHead(h => ({ ...h, ex_type: k }))}
+                  className={`min-h-[40px] px-2 py-2 text-xs sm:text-sm font-bold rounded-lg border ${
+                    head.ex_type === k
+                      ? (k ? 'border-rose-600 bg-rose-600 text-white' : 'border-indigo-500 bg-indigo-600 text-white')
+                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            {isEx && (
+              <p className="text-[11px] text-rose-700 leading-relaxed">
+                교환 접수는 <b>{head.ex_type} 부위 사진 1장 이상</b>이 있어야 등록되고, 번호는 <b className="font-mono">EX-날짜-순번</b>으로 따로 매겨집니다.
+                품목은 한 줄씩 — 구매자재팀이 이 내용 그대로 업체에 A/S 요청서를 보냅니다.
+              </p>
+            )}
+          </div>
+
           <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
             <p className="text-xs font-bold text-slate-500">① 누가 · 어느 부서</p>
             <div className="grid sm:grid-cols-3 gap-3">
@@ -1604,9 +1690,9 @@ ${groups.map(sheet).join('\n')}
             <p className="text-xs font-bold text-slate-500">② 무엇을 만들기 위해</p>
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">사용 목적 · 작업 내용 *</label>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">{isEx ? '접수 내용 — 언제 · 어디서 · 어떤 증상 *' : '사용 목적 · 작업 내용 *'}</label>
                 <input value={head.purpose} onChange={e => setHead(h => ({ ...h, purpose: e.target.value }))}
-                  placeholder="예: LEB PD 조립 중 케이블 파손 교체" data-mr-purpose
+                  placeholder={isEx ? '예: 조립 전 검수에서 캡 측면 균열 발견' : '예: LEB PD 조립 중 케이블 파손 교체'} data-mr-purpose
                   className={'w-full px-3 py-2 text-sm border border-slate-200 rounded-lg' + errCls('purpose')} />
                 <FErr k="purpose" />
               </div>
@@ -1644,6 +1730,29 @@ ${groups.map(sheet).join('\n')}
                 </div>
               </div>
             </div>
+            {isEx && (
+              <div data-mr-photos className={`rounded-lg border-2 border-dashed p-3 ${ferr.photos ? 'border-rose-400 bg-rose-50/40' : 'border-rose-200 bg-rose-50/20'}`}>
+                <p className="text-[11px] font-bold text-rose-700 mb-2">{head.ex_type} 부위 사진 * <span className="font-normal text-slate-500">1장 이상 · 최대 {MAX_PHOTOS}장 · 자동으로 줄여서 올립니다</span></p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {exPhotos.map((p, i) => (
+                    <div key={p.url} className="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100" data-mr-photo>
+                      <img src={p.url} alt={`사진 ${i + 1}`} className="w-full h-full object-cover" />
+                      <button type="button" onClick={() => dropPhoto(i)} aria-label="이 사진 빼기"
+                        className="absolute top-0.5 right-0.5 w-6 h-6 rounded-full bg-black/60 text-white text-xs leading-6 text-center">✕</button>
+                      <span className="absolute bottom-0 inset-x-0 bg-black/45 text-white text-[9px] text-center">{(p.size / 1024).toFixed(0)}KB</span>
+                    </div>
+                  ))}
+                  {exPhotos.length < MAX_PHOTOS && (
+                    <label className={`w-20 h-20 rounded-lg border-2 border-dashed border-slate-300 bg-white grid place-items-center text-center text-[11px] text-slate-500 cursor-pointer hover:border-rose-400 ${photoBusy ? 'opacity-50 pointer-events-none' : ''}`}>
+                      <span>{photoBusy ? <Spin /> : <>📷<br />찍기 · 고르기</>}</span>
+                      <input type="file" accept="image/*" multiple className="hidden" data-mr-photo-input
+                        onChange={e => { addPhotos(e.target.files); e.target.value = '' }} />
+                    </label>
+                  )}
+                </div>
+                <FErr k="photos" />
+              </div>
+            )}
           </div>
 
           {/* 품목 */}
@@ -1808,7 +1917,7 @@ ${groups.map(sheet).join('\n')}
 
           <button onClick={submit} disabled={busy} data-mr-submit
             className="w-full py-3 text-sm font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-            {busy ? <span className="inline-flex items-center gap-2"><Spin />등록 중…</span> : '요청 등록'}
+            {busy ? <span className="inline-flex items-center gap-2"><Spin />등록 중…</span> : isEx ? `${head.ex_type} 교환 접수` : '요청 등록'}
           </button>
           <p className="text-[11px] text-slate-400 text-center">
             등록하면 구매자재팀 관제탑에 알림으로 표시됩니다.
@@ -2167,6 +2276,13 @@ ${groups.map(sheet).join('\n')}
                   className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-teal-200 text-teal-600 bg-white hover:bg-teal-50 disabled:opacity-40">
                   {labelBusy ? '…' : '🏷 라벨'}
                 </button>
+                {checked.some(r => String(r.req_no || '').startsWith('EX-')) && (
+                  <button data-req-as onClick={printAs}
+                    title="고른 교환 접수(EX-…)를 업체용 불량 A/S 요청서로 — 사진 · 품목 · 제조사품번 · 접수 내용"
+                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100">
+                    🖨 A/S 요청서
+                  </button>
+                )}
                 {canEdit && (<>
                 <button onClick={openReady}
                   title="현장이 언제 준비되는지 알 수 있게 날짜를 회신합니다"
@@ -2457,6 +2573,7 @@ ${groups.map(sheet).join('\n')}
 
                           <div className={`text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap ${narrow ? '' : 'ml-auto justify-end'}`}>
                             <span className="font-mono">{h.req_no}</span>
+                            {String(h.req_no || '').startsWith('EX-') && <ExBadge d={defectOf.get(h.id)} />}
                             {(g.items.length > 1 || g.total) && (
                               <span data-req-cnt title={g.total ? '나머지 줄은 다른 담당자에게 있습니다 — 「전체」에서 모두 보입니다' : undefined} className="px-1.5 py-0.5 rounded bg-indigo-100 text-[10px] font-bold text-indigo-700">
                                 {g.total ? `${n(g.total)}품목 중 ${n(g.items.length)}` : `${n(g.items.length)}품목`}

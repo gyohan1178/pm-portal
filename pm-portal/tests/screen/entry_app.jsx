@@ -640,6 +640,9 @@ if (_qs.get('mr')) {
     { ...base, id: 101, req_no: 'MR-261024-01', status: '요청', item_id: 'p1', std_code: 'AX-5100052', item_name: 'SCREW PAN HD M4X8', maker: 'MISUMI', maker_code: 'SPHS-M4-8', qty: 20, need_date: '2026-10-25', requester: '천석훈' },
     { ...base, id: 102, req_no: 'MR-261024-01', status: '요청', item_id: 'p2', std_code: 'AX-6200111', item_name: 'CIRCUIT BREAKER 3P 20A', maker: 'LS산전', maker_code: 'BKN-3P-20A', qty: 2, need_date: '2026-10-25', requester: '천석훈' },
     { ...base, id: 103, req_no: 'MR-261026-02', status: '요청', urgency: '긴급', item_id: null, std_code: null, item_name: 'TERMINAL RING 5.5-4', maker: null, maker_code: null, qty: 100, need_date: '2026-11-03', requester: '이정민', check_dept: '구매자재팀' }]
+  if (_qs.get('ex')) S.DATA.mr_rows.push(   // 교환 접수 두 건 (v4.298.0 시험) — 하나는 대체품 1개 먼저 불출
+    { ...base, id: 201, req_no: 'EX-261204-01', status: '확인', item_id: 'p1', std_code: 'AX-510002332', item_name: 'USB Type B 커넥터 캡', maker: 'L-COM', maker_code: 'CAPUSB-B', qty: 1, issued_qty: 1, purpose: '조립 전 검수에서 캡 측면 균열 발견', requester: '홍길동', ex_type: '불량', ex_photos: ['2026-12/a.jpg', '2026-12/b.jpg'], created_at: '2026-12-04T01:00:00Z' },
+    { ...base, id: 202, req_no: 'EX-261203-01', status: '요청', item_id: 'p2', std_code: 'AX-6200111', item_name: 'CIRCUIT BREAKER 3P 20A', maker: 'LS산전', maker_code: 'BKN-3P-20A', qty: 2, purpose: '운반 중 레버 파손', requester: '이정민', ex_type: '파손', ex_photos: ['2026-12/c.jpg'], created_at: '2026-12-03T01:00:00Z' })
   if (_qs.get('mine')) S.DATA.mr_rows.forEach((r) => { if (r.id === 101 || r.id === 102) r.is_mine = true })   // 내 요청 (v4.287.0 시험)
   const mrSet = (ids, patch) => { let n = 0; S.DATA.mr_rows.forEach((r) => { if (ids.includes(r.id)) { Object.assign(r, patch); n++ } }); return n }
   Object.assign(S.RPCFN, {
@@ -658,6 +661,18 @@ if (_qs.get('mr')) {
     // 내 요청 수량 고치기 (v4.287.0 시험) — DB pm_request_edit 처럼 「요청」만
     pm_request_edit: (a) => { const r = S.DATA.mr_rows.find((x) => x.id === a.p_id); if (!r) return '요청을 찾을 수 없습니다'; if (r.status !== '요청') return '이미 담당자가 확인한 요청은 수정할 수 없습니다'; r.qty = Number(a.p_qty); return 'ok' },
     pm_request_notice_count: () => 0,
+    // 교환 접수 (v4.298.0 시험) — DB pm_request_create_ex · pm_defect_list · pm_defect_save 와 같은 규칙
+    pm_request_create: (a) => { const rows = a.p_rows || []; const no = 'MR-261204-0' + (S.DATA.mr_rows.filter((r) => /^MR-261204/.test(r.req_no)).length + 1); rows.forEach((x, i) => S.DATA.mr_rows.push({ ...base, ...x, id: 900 + S.DATA.mr_rows.length + i, req_no: no, status: '요청', requester: x.requester_name })); return rows.length },
+    pm_request_create_ex: (a) => {
+      if (!['불량', '파손'].includes(a.p_type)) throw new Error('교환 유형은 불량 · 파손 중 하나입니다')
+      if (!(a.p_photos || []).length) throw new Error('불량·파손 부위 사진을 첨부해 주세요')
+      if (!a.p_photos.every((p) => (S.FILES || {})['pm-defect-photos/' + p] != null)) throw new Error('사진 올리기가 끝나지 않았습니다')
+      const nn = S.DATA.mr_rows.filter((r) => /^EX-261204-/.test(r.req_no)).length + 1, no = 'EX-261204-' + String(nn).padStart(2, '0')
+      S.DATA.mr_rows.push({ ...base, ...a.p_row, id: 950 + nn, req_no: no, status: '요청', requester: a.p_row.requester_name, ex_type: a.p_type, ex_photos: a.p_photos, created_at: new Date().toISOString() })
+      return no
+    },
+    pm_defect_list: () => S.DATA.mr_rows.filter((r) => r.ex_type).map((r) => ({ ...r, created_at: r.created_at || '2026-12-04T01:00:00Z', issued_qty: r.issued_qty || 0, ex_done_qty: r.ex_done_qty || 0, vendor_id: r.ex_vendor_id || 'v1', vendor_name: r.ex_vendor_id === 'v2' ? '로이코' : '파워일렉', vendor_is_set: !!r.ex_vendor_id })),
+    pm_defect_save: (a) => { const r = S.DATA.mr_rows.find((x) => x.id === a.p_id); if (a.p_done_qty > r.qty) throw new Error('처리 수량은 0 ~ ' + r.qty + ' 사이입니다'); Object.assign(r, { ex_vendor_id: a.p_vendor_id, ex_result: a.p_result, ex_done_qty: a.p_done_qty, ex_done_date: a.p_done_date, ex_memo: a.p_memo }); return null },
     // 부분 불출 (v4.123.0 시험) — DB 함수와 같은 규칙
     ...(() => {
       const stock = { p1: 15, p2: 10 }; S.DATA.mr_stock = stock; S.DATA.mr_moves = []

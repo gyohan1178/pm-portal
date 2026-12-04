@@ -65,6 +65,7 @@ const LotManage = lazy(() => import('./pages/common/LotManage'))
 const UnifiedUpload = lazy(() => import('./pages/UnifiedUpload'))
 const ScheduleChanges = lazy(() => import('./pages/customer/ScheduleChanges'))
 const MaterialRequest = lazy(() => import('./pages/common/MaterialRequest'))
+const DefectStatus = lazy(() => import('./pages/common/DefectStatus'))   // 불량접수현황 (v4.298.0)
 const DocRequest = lazy(() => import('./pages/common/DocRequest'))
 const CellAudit = lazy(() => import('./pages/common/CellAudit'))
 const PurchaseDashboard = lazy(() => import('./pages/PurchaseDashboard'))
@@ -259,6 +260,7 @@ export default function App() {
         <Route path="upload" element={<UnifiedUpload />} />
         <Route path="schedule-changes" element={<ScheduleChanges />} />
         <Route path="material-request" element={<MaterialRequest />} />
+        <Route path="defects" element={<DefectStatus />} />
         <Route path="doc-request" element={<DocRequest />} />
         <Route path="rack/:code" element={<RackLayout />} />
         <Route path="cell/:loc" element={<CellAudit />} />

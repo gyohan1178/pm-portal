@@ -66,6 +66,7 @@ const MENU_META = {
   '/finder': ['🔎','통합 검색'],          // 예전 즐겨찾기 — 통합 검색으로 이어진다
   '/outbound-history': ['📋','출고 현황'],
   '/material-request': ['🙋','자재 요청'],
+  '/defects': ['🔁','불량접수현황'],
   '/doc-request': ['📎','자료 요청'],
   '/missing': ['🧩','결품 현황'],
   '/schedule-changes': ['📅','납품 일정 변경'],
@@ -526,6 +527,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           <MenuItem to="/outbound"  icon="📤" onNavigate={onNavigate}>ASSY 출고</MenuItem>
           <MenuItem to="/issue"     icon="🧺" onNavigate={onNavigate}>다품목 출고</MenuItem>
           <MenuItem to="/outbound-history" icon="📋" onNavigate={onNavigate}>출고 현황</MenuItem>
+          <MenuItem to="/defects" icon="🔁" onNavigate={onNavigate}>불량접수현황</MenuItem>
           <MenuItem to="/production/harness-release" icon="🧵" onNavigate={onNavigate}>하네스 출도·불출</MenuItem>
           <MenuItem to="/rack-layout" icon="🗺" onNavigate={onNavigate}>창고 배치도</MenuItem>
         </CollapseSection>

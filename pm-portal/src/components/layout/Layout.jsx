@@ -64,6 +64,7 @@ const PAGE_LABELS = {
 // 위 표에 없는 화면 — 경로 전체로 찾는다 (v4.67.0: 머리글에 'material-request' 처럼 주소가 그대로 나오던 것)
 const PATH_LABELS = {
   'outbound-history': ['자재', '출고 현황'],
+  'defects': ['자재', '불량접수현황'],
   'rack-layout':      ['자재', '창고 배치도'],
   'production/harness-release': ['자재', '하네스 출도·불출'],
   'payment-plan':     ['구매', '결제 계획'],
