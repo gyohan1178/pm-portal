@@ -5,6 +5,8 @@
 //   어느 호기에 어느 메인 ASSY 가 걸렸나 = 수주대장 줄 중 대응표 품번인 줄의 메모 「PROJECT 이름 #호기」
 //     (발주서 PDF · 엑셀 이관 줄 모두 이 모양 — lib/poPdf.js). 취소 줄은 뺀다. 납품 끝난 줄도 이름은 그대로 쓴다.
 //   이 파일은 읽기만 한다 (저장은 saveMainAssy — pm_settings 한 줄).
+//   v4.297.0 (12/4 회신) — 「파트」 칸: 생산관리 줄의 파트 = 그 PO 에 든 메인 ASSY 의 파트(기본 = 이름).
+//     메인 ASSY 가 없는 발주(단품 ASSY · 하네스 단독 PO)는 생산관리에 줄을 만들지 않는다 (Edwards메인ASSY기준_반영_261204.sql)
 import { fetchAll } from './paginate'
 import { projOf } from './edMonthly'
 import { normProj } from './edForecast'
@@ -29,7 +31,9 @@ export function cleanMainList(list) {
   for (const x of Array.isArray(list) ? list : []) {
     const code = mainCode(x?.code), name = s(x?.name)
     if (!code || !name || seen.has(code)) continue
-    seen.add(code); out.push({ code, name })
+    // 파트 (v4.297.0 · 12/4 회신) — 생산관리 줄의 파트 = 메인 ASSY. 비우면 이름과 같게 (DB 함수 pm_ed_order_lines 도 같은 규칙)
+    const part = s(x?.part)
+    seen.add(code); out.push(part && part !== name ? { code, name, part } : { code, name })   // 파트는 이름과 다를 때만 저장 (이름을 바꾸면 파트도 따라감)
   }
   return out
 }

@@ -9,7 +9,10 @@ const URL = (q) => `http://localhost:${PORT}/app.html?pt=1&edsync=1&edmain=1&edd
   const b = await chromium.launch(); const errs = []
   const open = async (q, w = 1366, h = 768) => {
     const p = await b.newPage({ viewport: { width: w, height: h } }); p.on('pageerror', e => errs.push(e.message.slice(0, 150)))
-    await p.goto(URL(q)); await p.waitForTimeout(2500); return p
+    await p.goto(URL(q)); await p.waitForTimeout(2500)
+    // v4.297.0 — 메인 ASSY 발주에 안 걸린 줄(가짜 데이터의 Nova PPM · BLENDER BOX)은 숨겨지므로 이 시험에선 펼쳐 둔다
+    if (await p.locator('[data-ed-nomain-toggle]').count()) { await p.locator('[data-ed-nomain-toggle]').click(); await p.waitForTimeout(300) }
+    return p
   }
   const writes = (p, re) => p.evaluate((s) => (window.__S.WRITES || []).filter(w => new RegExp(s).test(JSON.stringify(w))).length, re)
 
@@ -35,7 +38,7 @@ const URL = (q) => `http://localhost:${PORT}/app.html?pt=1&edsync=1&edmain=1&edd
   await p.locator('[data-ed-seg="period:all"]').click(); await p.waitForTimeout(300)
   const firstChip = await p.locator('[data-ed-chip]').nth(1).getAttribute('data-ed-chip')
   await p.locator('[data-ed-chip]').nth(1).click(); await p.waitForTimeout(400)
-  const mem = await p.evaluate(() => localStorage.getItem('pm.edFilter.v1'))
+  const mem = await p.evaluate(() => localStorage.getItem('pm.edFilter.v2'))
   ok(mem && mem.includes(firstChip), '고른 칩을 기억함', mem)
   // 출력
   await p.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1 } })
@@ -47,7 +50,7 @@ const URL = (q) => `http://localhost:${PORT}/app.html?pt=1&edsync=1&edmain=1&edd
 
   // 2) 기본 보기 — 기억한 칩이 없으면 ⭐ 기본(MFM만)이 걸림
   p = await open('edsite=def')
-  ok(await p.evaluate(() => (localStorage.getItem('pm.edFilter.v1') || '').includes('MFM')), '처음 들어오면 ⭐ 기본 보기(MFM만)가 걸림')
+  ok(await p.evaluate(() => (localStorage.getItem('pm.edFilter.v2') || '').includes('MFM')), '처음 들어오면 ⭐ 기본 보기(MFM만)가 걸림')
   await p.close()
 
   // 3) 영업 — 현장작업일만

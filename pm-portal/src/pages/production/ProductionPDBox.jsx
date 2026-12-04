@@ -14,13 +14,13 @@ import { supabase } from '../../lib/supabase'
 import { exportPDBoxCSV, parsePDBoxCSV, SCHED_FIELDS } from '../../lib/pdboxCSV'
 import { parseEdMonthly } from '../../lib/edMonthly'
 import { DEFAULT_RULES, mergeRules, loadRules, parseEdForecastDetail, planFcApply, applyFcPlan, planSummary, normProj } from '../../lib/edForecast'
-import { EdTable, EdSummary, EdFilters, MissingModal, RulesModal, MainAssyModal, SiteWorkModal, ViewsModal, edPass, edDateOf } from './EdProductionTable'
+import { EdTable, EdSummary, EdFilters, MissingModal, RulesModal, MainAssyModal, SiteWorkModal, ViewsModal, EdPoModal, edPass, edDateOf } from './EdProductionTable'
 import { EdPrinter, edPrintRows } from './EdPrint'
 import { fetchSiteWork, saveSiteWork, siteKey, canEdProd, canEdSite, edRoleText, dueHistory, dueHistText } from '../../lib/edSiteWork'
 import { chipsOf, loadFilterMem, saveFilterMem, loadViews, saveViews, periodText } from '../../lib/edView'
 import { loadMainAssy, saveMainAssy, fetchMainAssyLines, mainAssyIndex, mainAssyUse, MAIN_ASSY_SEED } from '../../lib/edMainAssy'
 import EdNeedMatch, { fetchEdProjects, useEdNeed } from './EdNeedMatch'
-import { fetchEdOrderGroups, orderIndex, planEdImport, planEdText, applyEdImport, applyEdDue, fetchEdDelivery, markEdDone, dlvState } from '../../lib/edOrderSync'
+import { fetchEdOrderGroups, orderIndex, orderOf, planEdImport, planEdText, applyEdImport, applyEdDue, fetchEdDelivery, fetchEdPoList, markEdDone, dlvState } from '../../lib/edOrderSync'
 import { fetchEdPartnerLines, planEdPartner, planEdPartnerText, applyEdPartner } from '../../lib/edPartner'
 import { fetchCskOrderUnits, planCskImport, planCskText, applyCskImport } from '../../lib/cskOrderSync'
 import { ruleKindOf, KINDS } from '../../lib/edForecast'
@@ -421,6 +421,11 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
   const edOrderIdx = useMemo(() => orderIndex(edOrd?.groups), [edOrd])
   // 수주대장 납품 상태 (v4.295.0 · 요청서 2번) — 줄마다 납품 끝 / 걸린 줄. SQL 전이면 setup:false (표시 없음)
   const { data: edDlv } = useQuery({ queryKey: ['edDelivery'], queryFn: () => fetchEdDelivery(supabase), enabled: isED, staleTime: 120000 })
+  // 줄마다 걸린 PO 목록 (v4.297.0 · 후속 요청 2-3) — 「발주 n건」을 누를 때만 받는다. SQL 전이면 setup:false
+  const [posFor, setPosFor] = useState(null)         // { title, rows }
+  const { data: edPoList, error: edPoListErr } = useQuery({ queryKey: ['edPoList'], queryFn: () => fetchEdPoList(supabase), enabled: isED && !!posFor, staleTime: 120000 })
+  // 메인 ASSY 없는 줄 숨김 (v4.297.0 · 12/4 회신) — 진행 중인데 메인 ASSY 발주에 안 걸린 줄(협력사 줄 빼고)은 목록에서 뺀다
+  const [showNoMain, setShowNoMain] = useState(false)
   // 메인 ASSY 대응표 (v4.294.0 · 요청서 1번) — pm_settings ed_main_assy + 대응표 품번인 수주대장 줄의 「PROJECT 이름 #호기」
   const [showMain, setShowMain] = useState(false)
   const canMain = isPurchasing(me) || me?.role === 'admin'
@@ -431,7 +436,11 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
   const edMainOf = useMemo(() => (edMain?.list?.length && edMainLines ? mainAssyIndex(edMain.list, edMainLines) : null), [edMain, edMainLines])
   const edMainMut = useMutation({
     mutationFn: (list) => saveMainAssy(supabase, list, me?.name),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['edMainAssy'] }); setShowMain(false); toastSuccess('메인 ASSY 대응표를 저장했습니다') },
+    onSuccess: () => {
+      // 파트 = 메인 ASSY (v4.297.0) — 묶음 · 납품 · PO 목록도 대응표를 따라가므로 같이 새로 받음
+      for (const k of ['edMainAssy', 'edOrderGroups', 'edDelivery', 'edPoList']) qc.invalidateQueries({ queryKey: [k] })
+      setShowMain(false); toastSuccess('메인 ASSY 대응표를 저장했습니다')
+    },
     onError: (e) => toastError('메인 ASSY 대응표 저장 오류: ' + e.message),
   })
   // ── 현장작업일 · 현장용 보기 · 권한 (v4.296.0 · 요청서 3 · 5 · 6번) ──
@@ -477,7 +486,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       toastSuccess(`수주대장에서 생산관리 ${n + p.created}줄을 만들었습니다${p.created ? ` (협력사 ${p.created}줄)` : ''}${d ? ` · 납기 ${d}줄 맞춤` : ''}${p.updated ? ` · 협력사 ${p.updated}줄 고침` : ''}${k?.done ? ` · 납품 완료 ${k.done}줄` : ''}${k?.reopened ? ` · 완료 취소 ${k.reopened}줄` : ''}`)
       qc.invalidateQueries({ queryKey: ['production'] })
       qc.invalidateQueries({ queryKey: ['edOrderGroups'] })
-      qc.invalidateQueries({ queryKey: ['edDelivery'] })
+      qc.invalidateQueries({ queryKey: ['edDelivery'] }); qc.invalidateQueries({ queryKey: ['edPoList'] })
     },
     onError: (e) => toastError('수주대장 불러오기 오류: ' + e.message),
   })
@@ -871,12 +880,23 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       (b.main - a.main) || String(a.next || '9999').localeCompare(String(b.next || '9999')))
   }, [rows, mainVer])
 
+  // 메인 ASSY 없는 진행 중 줄 (v4.297.0) — 묶음(진행 중 발주) · 납품(지난 발주)에 다 안 걸린 줄. 둘 다 받았을 때만 가른다 (SQL 전 · 오류면 안 숨김)
+  const edNoMain = useMemo(() => {
+    const s = new Set()
+    if (!isED || !edOrd?.setup || !edDlv?.setup) return s
+    for (const x of rows || []) {
+      if (x.status === '완료' || (Array.isArray(x.changes) && x.changes.some(c => c && c.pkey))) continue
+      if (!orderOf(edOrderIdx, x) && !edDlv.map.has(String(x.id))) s.add(x.id)
+    }
+    return s
+  }, [isED, rows, edOrd, edDlv, edOrderIdx])
   const filtered = useMemo(() => {
     let r = rows.filter(x => showDone || x.status !== '완료')
     // 3rd party(동신 · 동원파츠 …) 줄은 품번과 상관없이 Sub Assy
     r = r.filter(x => (isMainRow(x.pn, csCode) && !isTpRow(x)) === (mainTab === 'main'))
     // Edwards 는 정한 납기(없으면 납품요청일) 순으로 묶는다
     if (isED) r = r.filter(x => edPass(x, edF, edRules, edSite?.map))
+    if (isED && !showNoMain && edNoMain.size) r = r.filter(x => !edNoMain.has(x.id))
     const dOf = (x) => (isED ? edDateOf(x) : x.req_date)
     if (dq.trim()) {
       const s = dq.toLowerCase()
@@ -905,7 +925,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       out.push(x)
     }
     return out
-  }, [rows, showDone, dq, mainTab, isED, isCSK, edF, edRules, mainVer, edSite])
+  }, [rows, showDone, dq, mainTab, isED, isCSK, edF, edRules, mainVer, edSite, showNoMain, edNoMain])
   // 거르기 · 탭 · 검색을 바꾸면 화면에서 안 보이게 된 줄은 선택에서 뺀다 (v4.253.4)
   //   예전엔 고른 줄이 그대로 남아, 「일괄 적용」이 안 보이는 호기까지 바꿨다.
   useEffect(() => {
@@ -1021,8 +1041,14 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
 
       {isED && !isLoading && view === 'list' && (
         <>
-          <EdSummary rows={rows} rules={edRules} quick={edF.quick} setQuick={(q) => setEdF(s => ({ ...s, quick: q }))} />
-          <EdFilters f={edF} setF={setEdF} chips={chipsOf((rows || []).filter(x => showDone || x.status !== '완료'))}
+          <EdSummary rows={showNoMain || !edNoMain.size ? rows : rows.filter(x => !edNoMain.has(x.id))} rules={edRules} quick={edF.quick} setQuick={(q) => setEdF(s => ({ ...s, quick: q }))} />
+          {edNoMain.size > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500" data-ed-nomain>
+              <span>메인 ASSY 발주에 안 걸린 진행 중 줄 <b className="text-slate-700">{edNoMain.size}</b>개 {showNoMain ? '보는 중' : '숨김'} — 메인 ASSY PO 가 들어오면 그 파트 줄이 새로 생깁니다</span>
+              <button type="button" onClick={() => setShowNoMain(v => !v)} data-ed-nomain-toggle className="px-2 py-0.5 rounded border border-slate-200 bg-white font-semibold text-slate-600 hover:bg-slate-50">{showNoMain ? '숨기기' : '보기'}</button>
+            </div>
+          )}
+          <EdFilters f={edF} setF={setEdF} chips={chipsOf((rows || []).filter(x => (showDone || x.status !== '완료') && (showNoMain || !edNoMain.has(x.id))), (edMain?.list || []).map(m => m.part || m.name))}
             views={edViewsErr ? null : edViews || null} viewsErr={!!edViewsErr} canView={canProd} roleText={edRoleText(me)}
             onSaveView={() => setViewsEdit({ add: { kinds: [...(edF.kinds || [])], po: edF.po || 'all' } })} onManageViews={() => setViewsEdit({ add: null })}
             onPrint={() => {
@@ -1216,6 +1242,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               projects={edProj?.projects || []} need={edNeed.byKey} onNeed={(k) => { setNeedFocus(k); setView('need') }}
               statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} partColor={partColor}
               orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} mainOf={edMainOf} dlv={edDlv?.setup ? edDlv.map : null}
+              onPos={(rs, title) => setPosFor({ rows: rs, title })}
               site={edSiteErr ? { setup: true, map: new Map() } : edSite || null} canProd={canProd} canSite={canSite} onSite={(pn, hogi) => setSiteFor({ pn, hogi })}
               emptyAction={(edF.kinds?.length || edF.po !== 'all' || edF.period !== 'all' || edF.quick || dq.trim()) ? {
                 desc: [edF.kinds?.length ? `파트 ${edF.kinds.join(' · ')}` : '', edF.po !== 'all' ? (edF.po === 'no' ? '발주서 미접수' : '발주서 접수') : '', periodText(edF.period), edF.quick ? '요약 칸 거르기' : '', dq.trim() ? `검색 「${dq.trim()}」` : ''].filter(Boolean).join(' · '),
@@ -1619,6 +1646,10 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       )}
       {viewsEdit && edViews && (
         <ViewsModal views={edViews} add={viewsEdit.add} saving={viewsMut.isPending} onClose={() => setViewsEdit(null)} onSave={(v) => viewsMut.mutate(v)} />
+      )}
+      {posFor && (
+        <EdPoModal title={posFor.title} rows={posFor.rows} poList={edPoList?.setup ? edPoList.map : null} orderIdx={edOrderIdx} mains={edMain?.list || null}
+          state={edPoListErr ? 'err' : !edPoList ? 'loading' : edPoList.setup ? 'ok' : 'nosql'} err={edPoListErr?.message} onClose={() => setPosFor(null)} />
       )}
       {showMain && edMain && (
         <MainAssyModal list={edMain?.list || []} saved={!!edMain?.saved} seed={MAIN_ASSY_SEED} use={mainAssyUse(edMainLines)}

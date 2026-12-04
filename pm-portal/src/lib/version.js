@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.296.0'
+export const APP_VERSION = 'v4.297.0'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,17 @@ export const APP_VERSION = 'v4.296.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.297.0',
+    date: '2026-12-04',
+    changes: [
+      'Edwards 생산관리 — 파트 = 메인 ASSY (NKB943,973 · NKB953 · H2D-HPD · H2D-LH · BDM · BLENDER BOX · MFM · HVM · SIC). 메인 ASSY 가 든 발주만 생산관리에 걸리고, 메인 ASSY 가 없는 발주(단품 ASSY · 하네스 단독 PO)는 줄을 만들지 않음. 품번 이력으로 하던 「파트 추정」은 없앰 (SQL Edwards메인ASSY기준_반영_261204.sql)',
+      '이미 있던 줄 정리 — 파트를 메인 ASSY 이름으로 바꾸고(이력 남김), 메인 ASSY 없이 생긴 줄(Dummy TW #6 · #7 · #8 EUV · Tesla 7S #2 EUV · Nova #14 H2D · Hynix #36 · SS H2D #21)은 지움 (복사본 · 복구 기록 남김)',
+      '「발주 n건 ▾」 · 「○○○ 외 n」을 누르면 걸린 PO 목록 — PO 번호 · 품목(납품 끝/전체) · 메인 ASSY · 판정 근거 · 납기',
+      '메인 ASSY 발주에 안 걸린 진행 중 줄은 목록에서 숨김 (위에 「n개 숨김 · 보기」). ⚙ 메인 ASSY 대응표에 「파트」 칸 (비우면 이름과 같게) · 파트 칩도 메인 ASSY 이름으로 (대응표 순서)',
+      '12/4 아침 자동 완료가 빠졌던 10줄(납품 n/n)을 완료로 바꿈 — 내일부터 07:00 자동에 포함',
+    ],
+  },
   {
     version: 'v4.296.0',
     date: '2026-12-04',

@@ -579,6 +579,11 @@ if (_qs.get('edsite')) {
   else D.pm_ed_site_work = [{ hkey: 'gen2plushynix|29', pn: 'Gen2 Plus Hynix', hogi: '#29', start_date: dd(8), end_date: dd(10), hist: [{ from_s: null, from_e: null, to_s: dd(7), to_e: dd(9), at: new Date(Date.now() - 2 * 86400e3).toISOString(), by: '영업담당' }, { from_s: dd(7), from_e: dd(9), to_s: dd(8), to_e: dd(10), at: new Date().toISOString(), by: '영업담당' }], updated_by: '영업담당', updated_at: new Date().toISOString() }]
   D.pm_settings = [...(D.pm_settings || []), { key: 'ed_site_views', value: { list: [{ name: '제조 EUV', kinds: ['EUV'], po: 'all' }, { name: 'MFM만', kinds: ['MFM'], po: 'all' }], def: _qs.get('edsite') === 'def' ? 'MFM만' : null } }]
 }
+// v4.297.0 Edwards 걸린 PO 목록 — ?edpo=1 (edsync=1 · eddlv=1 과 같이) · ?edpo=nosql 은 함수 없음(SQL 전)
+if (_qs.get('edpo') === '1') S.RPCFN.pm_ed_po_list = () => [
+  { prod_id: 'pe1', po_no: '6001369289', part: 'NKB943,973', main_code: 'NKB943073', n_lines: 3, n_done: 3, due: '2026-11-10', due_last: '2026-11-12' },
+  { prod_id: 'pe4', po_no: '6001369294', part: 'H2D-LH', main_code: 'IE0243171', n_lines: 10, n_done: 4, due: '2026-11-20', due_last: '2026-12-01' },
+  { prod_id: 'pe5', po_no: '6001369295', part: 'MFM', main_code: 'NKB929035', n_lines: 2, n_done: 0, due: '2026-11-25', due_last: '2026-11-25' }]
 if (_qs.get('edsync') && _qs.get('edsync') !== 'nofn') S.RPCFN.pm_ed_order_groups = () => window.__edGroups.map((g) => ({ ...g }))
 // v4.121.0 CSK ← 수주대장 — ?cskimp=1 (csk=1 과 같이) · ?cskimp=nofn 은 함수 없음(SQL 전)
 if (_qs.get('cskimp') && _qs.get('cskimp') !== 'nofn') S.RPCFN.pm_csk_order_units = () => [

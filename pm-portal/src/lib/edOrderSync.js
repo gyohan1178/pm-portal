@@ -1,4 +1,5 @@
 // Edwards 생산관리 ← 수주대장 (v4.118.0)
+//   v4.297.0 (12/4 회신) — 묶음 파트 = 그 PO 에 든 메인 ASSY (⚙ 대응표). 메인 ASSY 없는 발주는 묶음에 안 들어옴 · 「파트 추정」 없음
 //   수주대장의 진행 중 Edwards 발주를 「프로젝트 · 호기 · 파트」로 묶은 것(pm_ed_order_groups)을 받아
 //   · 생산관리에 없는 묶음 → 새 줄 (「📥 수주대장에서 불러오기」 — 미리 보고 실행)
 //   · 있는 줄 → 발주서 · 품목 줄 · 금액 표시
@@ -125,7 +126,7 @@ export async function applyEdImport(supabase, plan, by) {
 // 미리 보기 글 (확인 창)
 export function planEdText(plan) {
   const lines = plan.ins.map((g) =>
-    `＋ ${g.proj} ${g.hogiNums.length ? '#' + g.hogiNums.join(',') : '(호기 없음)'} · ${g.part}${g.sub ? ` (${g.sub})` : ''} — 발주서 ${g.pos.join(', ')} · 납기 ${String(g.due || '').slice(5)}${g.guessed ? ` · 파트 추정` : ''}`)
+    `＋ ${g.proj} ${g.hogiNums.length ? '#' + g.hogiNums.join(',') : '(호기 없음)'} · ${g.part}${g.sub ? ` (${g.sub})` : ''} — 발주서 ${g.pos.join(', ')} · 납기 ${String(g.due || '').slice(5)}`)
   for (const u of plan.due || []) lines.push(`✎ ${u.r.pn} ${u.r.hogi || ''} · ${u.r.part || '미분류'} — ${u.from !== u.to ? `납기 ${u.from ? u.from.slice(5) : '없음'} → ${u.to.slice(5)}` : `PO 납기 ${u.to.slice(5)} 로 보기`}${u.po ? ' · 발주서 접수' : ''}`)
   if (plan.exist.length) lines.push(`이미 있음 ${plan.exist.length}줄 — 상태 · 불출 · 비고는 그대로 (납기만 수주대장에 맞춤)`)
   if (plan.skip?.lines) lines.push(`단품 발주 ${plan.skip.lines}줄 — 만들지 않음`)
@@ -141,6 +142,23 @@ export async function fetchEdDelivery(supabase) {
   const { data, error } = await supabase.rpc('pm_ed_prod_delivery')
   if (error) { if (noFn(error)) return { setup: false, map: new Map() }; throw error }
   return { setup: true, map: new Map((data || []).map((d) => [String(d.prod_id), d])) }
+}
+// 줄마다 걸린 PO 목록 (v4.297.0 · 12/4 후속 요청 2-3 「발주 n건」 펼침) — pm_ed_po_list (Edwards메인ASSY기준_반영_261204.sql)
+//   prod_id → [{ po, part, code, n, done, due, dueLast }] · 함수가 없으면(SQL 전) setup:false
+export async function fetchEdPoList(supabase) {
+  const { data, error } = await supabase.rpc('pm_ed_po_list')
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883' || /pm_ed_po_list/.test(error.message || '')) return { setup: false, map: new Map() }
+    throw error
+  }
+  const map = new Map()
+  for (const d of data || []) {
+    const k = String(d.prod_id)
+    if (!map.has(k)) map.set(k, [])
+    map.get(k).push({ po: d.po_no, part: d.part, code: d.main_code, n: d.n_lines || 0, done: d.n_done || 0, due: d.due, dueLast: d.due_last })
+  }
+  for (const l of map.values()) l.sort((a, b) => String(a.po).localeCompare(String(b.po)))
+  return { setup: true, map }
 }
 // 납품 상태 한 줄 — done: 다 납품 · part: 일부 · none: 아직 · null: 걸린 줄 없음
 export function dlvState(d) {

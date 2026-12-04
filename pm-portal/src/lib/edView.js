@@ -1,29 +1,25 @@
 // Edwards 생산관리 — 프로젝트 칩 · 기간 · 「현장용 보기」 · A4 출력 묶음 (v4.296.0 · 황주현 12/3 요청서 4번 · 5번)
 //
-//   칩 = 파트 구분 여러 개 고르기 (EUV · H2D · MFM · BDM · SIC …) — 아무것도 안 고르면 전체
+//   칩 = 파트(메인 ASSY) 여러 개 고르기 (NKB943,973 · H2D-HPD · H2D-LH · SIC …) — 아무것도 안 고르면 전체
 //   기간 = 이번 주 · 다음 주 (월~일) — 납기가 그 주이거나 현장작업일이 그 주에 걸친 호기
 //   현장용 보기 = 칩 · 발주서 조건 묶음에 이름을 붙여 pm_settings 「ed_site_views」에 저장 (모두 같이 씀 · 기본 보기 하나)
 //     고치기는 구매자재 · 관리자 (요청서 6번). 내가 마지막에 고른 칩은 이 브라우저에 기억 (기간 · 요약 칸은 기억 안 함)
-import { kindOf } from './edForecast'
 import { siteKey } from './edSiteWork'
 
 export const VIEWS_KEY = 'ed_site_views'
-export const FILTER_MEM = 'pm.edFilter.v1'
+export const FILTER_MEM = 'pm.edFilter.v2'   // v2 (v4.297.0) — 칩이 메인 ASSY 이름으로 바뀌어 예전(EUV · H2D) 기억은 버림
 
 // ── 칩 ──
-const KNOWN = ['EUV', 'H2D', 'MFM', 'BDM', 'SIC', 'ASML', 'GEN4']
+//   v4.297.0 (12/4 회신) — 칩 = 파트 = 메인 ASSY 이름 그대로 (EUV · H2D 같은 묶음은 쓰지 않음). 순서 = ⚙ 대응표 순서 → 그 밖(가나다)
 export function partGroupOf(r) {
-  const k = kindOf(r)
-  if (k === 'EUV') return 'EUV'
-  if (k && k.startsWith('H2D')) return 'H2D'
-  const p = String(r?.part || '').trim().toUpperCase()
-  return KNOWN.includes(p) ? p : '기타'
+  return String(r?.part || '').trim() || '미분류'
 }
-// 지금 줄에 있는 칩 (정해 둔 순서 → 기타)
-export function chipsOf(rows) {
+// 지금 줄에 있는 칩 — order: 대응표 파트 이름 순서 (없으면 가나다)
+export function chipsOf(rows, order = []) {
   const n = new Map()
   for (const r of rows || []) { const g = partGroupOf(r); n.set(g, (n.get(g) || 0) + 1) }
-  return [...KNOWN, '기타'].filter((k) => n.has(k)).map((k) => ({ key: k, n: n.get(k) }))
+  const rank = (k) => { const i = order.indexOf(k); return i < 0 ? order.length : i }
+  return [...n.keys()].sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b)).map((k) => ({ key: k, n: n.get(k) }))
 }
 
 // ── 기간 (월~일 · 이 PC 날짜 기준) ──

@@ -23,6 +23,9 @@ export const KINDS = ['EUV', 'H2D-LH', 'H2D-HPD']
 //   (2026-10-01) 구분1 이 EUV · H2D 인 줄만 세 갈래로 본다 — ASML · GEN4 를 EUV 로 세던 것을 고침
 export function kindOf(r) {
   const p1 = String(r?.part || '').trim().toUpperCase()
+  // v4.297.0 — 파트가 메인 ASSY 이름이 됨: H2D-HPD · H2D-LH 는 그대로, NKB 캐비닛(NKB943,973 · NKB953 …)은 불출 기준 · 포캐스트를 EUV 와 같게
+  if (p1 === 'H2D-HPD' || p1 === 'H2D-LH') return p1
+  if (/^NKB9[4-8]3(?!\d)/.test(p1)) return 'EUV'
   const all = [r?.part, r?.part2, r?.part3].map(v => String(v || '').toUpperCase()).join(' ')
   if (p1 === 'H2D' || (p1 === 'EUV' && all.includes('H2D'))) return all.includes('HP') ? 'H2D-HPD' : 'H2D-LH'
   if (p1 === 'EUV') return 'EUV'

@@ -335,7 +335,7 @@ function MemoCell({ r, onField, ro = false }) {
 export const ED_COLS = 12   // v4.260.0 — 「구분」을 파트 옆으로 (노트북 1366 에 다 들어오게) · v4.296.0 🏗 현장작업 칸 (요청서 3번)
 //   v4.118.0 — 「🗂 호기로 묶기」: 프로젝트 #호기 한 줄 아래에 파트 줄 (접고 펼치기) · 「🧾 발주서」 칸 (수주대장 발주 · 줄 · 금액)
 const GROUP_KEY = 'pm.edGrouped.v1'
-export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null, dlv = null, site = null, canProd = true, canSite = false, onSite = () => {}, emptyAction = null }) {
+export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null, dlv = null, site = null, canProd = true, canSite = false, onSite = () => {}, emptyAction = null, onPos = null }) {
   const ids = list.filter(r => !r._month).map(r => r.id)
   const [grouped, setGroupedRaw] = useState(() => { try { return localStorage.getItem(GROUP_KEY) !== '0' } catch { return true } })
   const setGrouped = (v) => { setGroupedRaw(v); try { localStorage.setItem(GROUP_KEY, v ? '1' : '0') } catch { /* */ } }
@@ -405,10 +405,13 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
         ) : !orderSetup || !o ? (
           <td className="px-2 py-2 text-left text-[10px] text-slate-300" title={orderSetup ? '수주대장에 진행 중인 발주가 없습니다' : 'Edwards생산_수주불러오기_반영_261029.sql 실행 전'}>{orderSetup ? '발주 없음' : '—'}</td>
         ) : (<>
-          <td className="px-2 py-2 text-left whitespace-nowrap" data-ed-order={pos.join(',')}
-            title={`발주서 ${pos.join(', ')}\n납기 ${o.due || '-'}${o.due_last && o.due_last !== o.due ? ` ~ ${o.due_last}` : ''}${o.guessed ? '\n파트 추정 (메모에 파트가 없어 품번 이력으로 정함)' : ''}`}>
-            <span className="font-mono text-[11px] text-indigo-600">{pos[0]}</span>{pos.length > 1 && <span className="text-[10px] text-slate-400"> 외 {pos.length - 1}</span>}
-            {o.guessed ? <span className="block text-[9px] text-amber-600 font-bold">ⓘ 파트 추정</span> : null}
+          <td data-no-select className="px-2 py-2 text-left whitespace-nowrap" data-ed-order={pos.join(',')}
+            title={`발주서 ${pos.join(', ')}\n납기 ${o.due || '-'}${o.due_last && o.due_last !== o.due ? ` ~ ${o.due_last}` : ''}${onPos ? '\n누르면 PO 목록' : ''}`}>
+            <button type="button" disabled={!onPos} data-ed-pos-open onMouseDown={e => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); onPos?.([r], `${r.pn} ${r.hogi || ''} · ${r.part || '미분류'}`) }}
+              className={`text-left ${onPos ? 'hover:underline cursor-pointer' : ''}`}>
+              <span className="font-mono text-[11px] text-indigo-600">{pos[0]}</span>{pos.length > 1 && <span className="text-[10px] text-slate-400"> 외 {pos.length - 1}</span>}
+            </button>
           </td>
         </>)}
         <DueCell r={r} />
@@ -472,7 +475,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
       </thead>
       <tbody>
         {grouped
-          ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} mains={mainOf ? mainOf(g.pn, g.hogi) : null} dlv={dlv} site={site} canSite={canSite} onSite={onSite} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} />,
+          ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} mains={mainOf ? mainOf(g.pn, g.hogi) : null} dlv={dlv} site={site} canSite={canSite} onSite={onSite} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} onPos={onPos} />,
               ...(isOpen(g) ? g.rows.map((r) => partRow(r, true)) : [])])
           : list.map((r, i) => (r._month ? monthRow(r, i) : partRow(r)))}
         {!ids.length && <EmptyRow cols={ED_COLS} title={emptyAction ? '이 조건의 줄이 없습니다' : '보여줄 줄이 없습니다'} desc={emptyAction?.desc} action={emptyAction?.node} />}
@@ -483,7 +486,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
 }
 
 // 🗂 호기 줄 — 파트 칩 · 발주 합계 · 가장 빠른 납기 · 가장 늦은 파트 상태 · 진행 칸 수 (목업 모양)
-function GroupRow({ g, mains, dlv, site, canSite, onSite, open, onToggle, sel, setSel, statusOpts, statusColor, partColor, orderIdx, orderSetup }) {
+function GroupRow({ g, mains, dlv, site, canSite, onSite, open, onToggle, sel, setSel, statusOpts, statusColor, partColor, orderIdx, orderSetup, onPos = null }) {
   const rows = g.rows
   const ords = [...new Set(rows.map(r => orderOf(orderIdx, r)).filter(Boolean))]
   const pis = rows.map(r => partnerInfo(r)).filter(Boolean)
@@ -518,7 +521,11 @@ function GroupRow({ g, mains, dlv, site, canSite, onSite, open, onToggle, sel, s
         <div className="mt-0.5 pl-3 flex flex-wrap gap-y-0.5">{rows.map((r, i) => { const p = !r.part && partnerInfo(r); return p ? <span key={i} className="mr-1"><PartnerChip p={p} /></span> : <span key={i} className={`mr-1 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-bold ${r.part ? partColor(r.part) : 'bg-slate-100 text-slate-400'}`}>{r.part || '미분류'}</span> })}</div>
       </td>
       <td className="px-2 py-2.5 text-left" title={oPos.length ? `발주서 ${oPos.join(', ')}` : '수주대장에 진행 중인 발주가 없습니다'}>
-        {(orderSetup || pis.length) && oPos.length ? <span className="text-[11px] font-bold text-slate-700">발주 {oPos.length}건</span> : <span className="text-[10px] text-slate-300">{orderSetup ? '발주 없음' : '—'}</span>}
+        {(orderSetup || pis.length) && oPos.length
+          ? (onPos
+            ? <button type="button" data-ed-pos-open onClick={(e) => { e.stopPropagation(); onPos(rows, `${g.pn} ${g.hogi || '-'}`) }} className="text-[11px] font-bold text-indigo-600 hover:underline">발주 {oPos.length}건 ▾</button>
+            : <span className="text-[11px] font-bold text-slate-700">발주 {oPos.length}건</span>)
+          : <span className="text-[10px] text-slate-300">{orderSetup ? '발주 없음' : '—'}</span>}
       </td>
       <td className="px-2 py-2.5 border-l border-violet-100 whitespace-nowrap" title="가장 빠른 파트 납기">
         {g.first ? <span className={n != null && n < 0 ? 'text-red-600 font-bold' : n != null && n <= 7 ? 'text-orange-600 font-bold' : 'text-slate-700'}>{md(g.first)}{n != null && n >= 0 && <span className="ml-1 text-[10px] font-bold">{n === 0 ? 'D-Day' : `D-${n}`}</span>}</span> : <span className="text-slate-300">—</span>}
@@ -683,6 +690,65 @@ export function RulesModal({ rules, onClose, onSave, saving, defaults, extraKind
 // ── ⚙ 메인 ASSY 대응표 창 (v4.294.0 · 요청서 1번) ─────────────────────────
 //   호기에 묶인 발주 중 이 품번이 있으면 그 이름으로 호기 한 줄을 보여 준다. 순서 = 여러 개 걸렸을 때 앞에 오는 것.
 //   canEdit=false 면 보기만 (구매자재 · 관리자만 고침 — 요청서 6번)
+// ── 🧾 PO 목록 창 (v4.297.0 · 12/4 후속 요청 2-3) ──────────────────────
+//   「발주 n건」 · 「○○○ 외 n」을 누르면 — 파트마다 걸린 PO: PO번호 · 품목 수(납품 끝/전체) · 메인 ASSY · 판정 근거 · 납기
+//   걸린 PO = 그 PO 에 메인 ASSY 품번이 들어 있는 것만 (메인 ASSY 없는 발주는 생산관리에 안 걸림)
+//   rows = 파트 줄들 · poList = pm_ed_po_list (prod_id → 목록) · 없으면(SQL 전) 진행 중 발주번호만
+export function EdPoModal({ title, rows = [], poList = null, orderIdx = null, mains = null, state = 'ok', err = '', onClose }) {
+  const nameOf = (code) => (mains || []).find((m) => m.code === code)?.name || null
+  const parts = rows.map((r) => {
+    const list = poList?.get(String(r.id))
+    const open = orderOf(orderIdx, r)?.pos || []
+    return { r, list: list || null, open }
+  })
+  const total = new Set(parts.flatMap((p) => (p.list ? p.list.map((x) => x.po) : p.open))).size
+  return (
+    <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()} data-ed-pos-modal>
+        <div className="px-5 py-3 border-b border-slate-100 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-800">🧾 걸린 발주 — {title}</h3>
+            <p className="text-[11px] text-slate-400">메인 ASSY 품번이 든 수주대장 발주만 생산관리에 걸립니다 (납품 끝난 PO 포함 · 취소 뺌). 단품 ASSY · 하네스 단독 PO 는 자재요청 → 제조지시로 따로 처리합니다.</p>
+          </div>
+          <button onClick={onClose} aria-label="닫기" className="text-slate-400 hover:text-slate-600">✕</button>
+        </div>
+        <div className="p-4 overflow-y-auto">
+          {state === 'loading' && <p className="mb-2 text-[11px] text-slate-500 inline-flex items-center gap-1.5"><Spin />PO 목록 불러오는 중… (그동안 진행 중 발주번호만)</p>}
+          {state === 'err' && <p className="mb-2 text-[11px] font-bold text-red-600">PO 목록을 읽지 못했습니다 — {err} (진행 중 발주번호만 보입니다 · 닫고 다시 눌러 보세요)</p>}
+          {state === 'nosql' && <p className="mb-2 text-[11px] font-bold text-amber-600">Edwards메인ASSY기준_반영_261204.sql 실행 전 — 진행 중 발주번호만 보입니다</p>}
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 text-slate-500"><tr>
+              <th className="px-2 py-1.5 text-left">파트</th><th className="px-2 py-1.5 text-left">PO 번호</th>
+              <th className="px-2 py-1.5 text-right" title="납품 끝 / 품목 줄 수">품목</th><th className="px-2 py-1.5 text-left">메인 ASSY</th>
+              <th className="px-2 py-1.5 text-left">판정 근거</th><th className="px-2 py-1.5 text-left">납기</th>
+            </tr></thead>
+            <tbody>
+              {parts.flatMap(({ r, list, open }) => {
+                const items = list || open.map((po) => ({ po }))
+                if (!items.length) return [<tr key={r.id} className="border-t border-slate-100"><td className="px-2 py-1.5 font-bold">{r.part || '미분류'}</td><td colSpan={5} className="px-2 py-1.5 text-slate-400">걸린 발주 없음</td></tr>]
+                return items.map((x, i) => (
+                  <tr key={r.id + x.po} className="border-t border-slate-100" data-ed-pos-row>
+                    <td className="px-2 py-1.5 font-bold text-slate-700">{i === 0 ? (r.part || '미분류') : ''}</td>
+                    <td className="px-2 py-1.5 font-mono text-indigo-600">{x.po}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{x.n != null ? <span className={x.done >= x.n ? 'text-emerald-600 font-bold' : 'text-slate-600'}>{x.done}/{x.n}</span> : '—'}</td>
+                    <td className="px-2 py-1.5">{x.code ? <><b>{nameOf(x.code) || x.part}</b> <span className="font-mono text-[10.5px] text-slate-400">{x.code}</span></> : '—'}</td>
+                    <td className="px-2 py-1.5 text-slate-500">{x.code ? `메인 ASSY 품번 ${x.code} 이 든 PO` : '—'}</td>
+                    <td className="px-2 py-1.5 whitespace-nowrap text-slate-600">{x.due ? `${String(x.due).slice(5)}${x.dueLast && x.dueLast !== x.due ? ` ~ ${String(x.dueLast).slice(5)}` : ''}` : '—'}</td>
+                  </tr>
+                ))
+              })}
+            </tbody>
+          </table>
+          <p className="mt-2 text-[11px] text-slate-400">PO {total}건 · 품목 = 납품 끝난 줄 / 그 PO 의 품목 줄</p>
+        </div>
+        <div className="px-5 py-3 border-t border-slate-100 flex justify-end">
+          <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg border border-slate-200 text-slate-500">닫기</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function MainAssyModal({ list, saved, seed = [], use = {}, canEdit, saving, onClose, onSave }) {
   const [rows, setRows] = useState(() => (saved ? list : seed).map(x => ({ ...x })))
   const set = (i, p) => setRows(l => l.map((x, k) => (k === i ? { ...x, ...p } : x)))
@@ -703,7 +769,8 @@ export function MainAssyModal({ list, saved, seed = [], use = {}, canEdit, savin
         <div className="p-4 overflow-y-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-50 text-slate-500"><tr>
-              <th className="px-2 py-1.5 text-left w-[34%]">메인 ASSY 품번</th><th className="px-2 py-1.5 text-left w-[34%]">표시 이름</th>
+              <th className="px-2 py-1.5 text-left w-[26%]">메인 ASSY 품번</th><th className="px-2 py-1.5 text-left w-[24%]">표시 이름</th>
+              <th className="px-2 py-1.5 text-left w-[22%]" title="생산관리 줄의 파트 — 비우면 표시 이름과 같게">파트</th>
               <th className="px-2 py-1.5" title="수주대장에서 이 품번이 걸린 호기 수 (취소 줄 뺌)">지금 쓰는 호기</th><th className="px-2 py-1.5 w-20" />
             </tr></thead>
             <tbody>
@@ -712,6 +779,8 @@ export function MainAssyModal({ list, saved, seed = [], use = {}, canEdit, savin
                   <td className="px-2 py-1"><input value={r.code || ''} disabled={!canEdit} onChange={e => set(i, { code: e.target.value })} placeholder="예: NKB943073"
                     className={`w-full px-2 py-1 font-mono border rounded ${dup.has(codeOf(r.code)) ? 'border-red-400' : 'border-slate-200'}`} /></td>
                   <td className="px-2 py-1"><input value={r.name || ''} disabled={!canEdit} onChange={e => set(i, { name: e.target.value })} placeholder="예: NKB943,973"
+                    className="w-full px-2 py-1 border border-slate-200 rounded" /></td>
+                  <td className="px-2 py-1"><input value={r.part || ''} disabled={!canEdit} onChange={e => set(i, { part: e.target.value })} placeholder={r.name || '이름과 같게'} data-main-part
                     className="w-full px-2 py-1 border border-slate-200 rounded" /></td>
                   <td className="px-2 py-1 text-center text-slate-600">{saved ? (use[codeOf(r.code)] || 0) : <span className="text-slate-300" title="저장한 뒤에 셉니다">—</span>}</td>
                   <td className="px-2 py-1 text-right whitespace-nowrap">{canEdit && <>
@@ -724,9 +793,10 @@ export function MainAssyModal({ list, saved, seed = [], use = {}, canEdit, savin
             </tbody>
           </table>
           {dup.size > 0 && <p className="mt-1 text-[11px] text-red-600">같은 품번이 두 번 있습니다 — 위의 것만 씁니다</p>}
-          {canEdit && <button type="button" onClick={() => setRows(l => [...l, { code: '', name: '' }])}
+          {canEdit && <button type="button" onClick={() => setRows(l => [...l, { code: '', name: '', part: '' }])}
             className="mt-2 px-2.5 py-1 text-[11px] font-bold rounded border border-dashed border-slate-300 text-slate-500 hover:bg-slate-50">＋ 줄 추가</button>}
           <p className="mt-2 text-[11px] text-slate-400">품번은 「ED-」를 붙여도 · 빼도 됩니다. 호기는 수주대장 줄 메모의 「PROJECT 이름 #호기」로 찾습니다.</p>
+          <p className="mt-1 text-[11px] text-slate-400">파트 — 이 메인 ASSY 가 든 발주는 생산관리에서 이 파트 줄로 잡힙니다. 메인 ASSY 가 없는 발주(단품 ASSY · 하네스 단독 PO)는 생산관리에 줄을 만들지 않습니다. 이미 있는 줄의 파트는 따라 바뀌지 않으니, 파트를 바꿀 때는 미리 알려 주세요.</p>
         </div>
         <div className="px-5 py-3 border-t border-slate-100 flex justify-end gap-2">
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg border border-slate-200 text-slate-500">{canEdit ? '취소' : '닫기'}</button>
