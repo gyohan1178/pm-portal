@@ -767,6 +767,17 @@ if (window.__explFn) S.RPCFN.pm_explode_assy = window.__explFn
 // v4.186.2 — ?prodall=1 : 호기 연결 한 번에 주는 함수가 있는 상태
 if (_qs.get('prodall')) S.RPCFN.pm_line_prod_all = () => ({ prod: (S.DATA.pm_line_prod_v || []).map((r) => ({ ...r })), iss: (S.DATA.pm_line_issue_v || []).map((r) => ({ id: r.id, issued: r.issued, src: r.src })) })
 if (_fc) { const _base = S.RPCFN.pm_flow_counts(); S.RPCFN.pm_flow_counts = () => ({ ..._base, ...JSON.parse(_fc) }) }
+// v4.301.0 주간업무보고 출력 — ?wkprint=1 : 지연 60건 (여러 쪽) + 매입 대시보드 자료
+if (_qs.get('wkprint')) {
+  const CS = ['AXCELIS', 'Edwards', 'CSK', 'VM'], VD = ['로이코', '컴윈스', '파워일렉', '대성정밀']
+  const delay = Array.from({ length: 60 }, (_, i) => ({ id: 'wkd' + i, customer: CS[i % 4], pn: 'PN-' + String(1000 + i), vendor: VD[i % 4], name: '지연 품목 ' + (i + 1) + (i % 5 === 0 ? ' — 이름이 긴 품목 줄바꿈 확인용 WIRE HARNESS ASSEMBLY' : ''), qty: i + 1, target_date: '2026-10-' + String(1 + (i % 28)).padStart(2, '0'), ...(i % 3 === 0 ? { vendor_date: '2026-10-15', vendor_reason: '운송 지연' } : {}) }))
+  const base = S.RPCFN.get_weekly_portal_all
+  S.RPCFN.get_weekly_portal_all = (a) => ({ ...base(a), delay })
+  const yr = new Date().getFullYear(), CSN = ['에드워드', 'VM', 'CSK', '엑셀리스', '하네스', '기타']
+  S.RPCFN.pm_ecount_monthly = () => { const o = []; for (let m = 1; m <= 11; m++) CSN.forEach((c, k) => o.push({ year: yr, month: m, customer: c, supply_amt: (k + 1) * 30000000 + m * 5000000 })); return o }
+  S.RPCFN.pm_pending_purchase_monthly = () => [10, 11, 12].flatMap((m) => CSN.slice(0, 4).map((c) => ({ year: yr, month: m, customer: c, pending_amt: 40000000 })))
+  S.RPCFN.pm_vendor_purchase_yearly = () => Array.from({ length: 20 }, (_, i) => { const r = { vendor: '협력사' + (i + 1), total_amt: (20 - i) * 120000000, customers: [{ cs: CSN[i % 4], amt: (20 - i) * 120000000 }], is_etc: i === 19 }; for (let m = 1; m <= 12; m++) r['m' + m] = m <= 11 ? (20 - i) * 10000000 : 0; return r })
+}
 const r = new URLSearchParams(location.search).get('r') || '/'
 const __qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }); window.__qc = __qc; window.__S = S; window.__same = { ...__sameItem, ...__cellAux, ...__stockLookup }
 createRoot(document.getElementById('root')).render(<QueryClientProvider client={__qc}><MemoryRouter initialEntries={[r]}><App /><Toaster /></MemoryRouter></QueryClientProvider>)

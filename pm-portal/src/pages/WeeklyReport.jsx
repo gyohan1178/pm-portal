@@ -347,9 +347,20 @@ export default function WeeklyReport() {
     queryFn:()=>fetchWeeklyCycle(week.from, week.to, ymdKST(new Date()), fetchCycleBase).catch(swallow('주간업무보고 · 순환 실사 현황 읽기')),
   })
 
+  // 인쇄 규칙은 body.printing-weekly 일 때만 먹는다 (전역 규칙 금지 — 다른 화면 인쇄가 깨진다).
+  //   「🖨️ 출력」뿐 아니라 Ctrl+P 로 인쇄해도 같은 모양이 되게 beforeprint 에서도 붙인다.
+  useEffect(() => {
+    const on = () => document.body.classList.add('printing-weekly')
+    const off = () => document.body.classList.remove('printing-weekly')
+    window.addEventListener('beforeprint', on)
+    window.addEventListener('afterprint', off)
+    return () => { window.removeEventListener('beforeprint', on); window.removeEventListener('afterprint', off); off() }
+  }, [])
+
   function handlePrint() {
     const orig = document.title
     document.title = `구매자재팀_주간업무보고_${week.from}`
+    document.body.classList.add('printing-weekly')
     window.print()
     setTimeout(()=>{ document.title = orig },1000)
   }
@@ -434,28 +445,44 @@ export default function WeeklyReport() {
     <>
       {confirmEl}
       <style>{`
+        /* 출력 (v4.301.0) — 여러 쪽으로 이어서 다 나오게.
+           ★ 잘리던 원인: 앱 틀(data-app-shell)이 화면 높이(h-screen) · overflow-hidden 그대로라
+             인쇄해도 첫 화면 높이까지만 찍혔다. 인쇄할 때 틀 · main 의 높이 · 스크롤을 푼다. */
         @media print {
           @page { size: A4 portrait; margin: 8mm; }
-          html, body { height:auto !important; overflow:visible !important; }
-          body { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-          /* PC 화면 비율 유지 — 살짝만 축소 (폰트 강제축소 제거) */
-          .print-zoom { zoom:0.9; }
-          .no-print { display:none !important; }
-          aside, header, nav { display:none !important; }
-          /* ★ 핵심: 앱 레이아웃(flex h-screen overflow-hidden)을 인쇄 시 해제
-             — flex/overflow 컨테이너 안에선 page-break가 무시되어 대시보드가 이어붙던 원인 */
-          .app-shell { display:block !important; height:auto !important; overflow:visible !important; }
-          main { display:block !important; padding:0 !important; overflow:visible !important; height:auto !important; flex:none !important; }
-          main { padding:0 !important; overflow:visible !important; }
-          .max-w-5xl { max-width:100% !important; }
-          .overflow-x-auto { overflow:visible !important; }
-          table { width:100% !important; table-layout:fixed !important; }
-          th, td { white-space:normal !important; word-break:break-word !important; overflow:visible !important; }
-          tr { page-break-inside:avoid !important; }
-          .rounded-xl, .rounded-2xl { page-break-inside:avoid !important; }
-          .print-show { display:block !important; }
-          .no-print-dashboard { display:none !important; }
-          .print-page-break { page-break-before:always !important; break-before:page !important; }
+          html:has(body.printing-weekly), body.printing-weekly { height:auto !important; overflow:visible !important; }
+          body.printing-weekly { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+          body.printing-weekly [data-app-shell] { display:block !important; height:auto !important; overflow:visible !important; }
+          body.printing-weekly main.pm-main { display:block !important; padding:0 !important; overflow:visible !important; height:auto !important; flex:none !important; }
+          body.printing-weekly aside, body.printing-weekly header, body.printing-weekly nav { display:none !important; }
+          body.printing-weekly .no-print { display:none !important; }
+          /* PC 화면 비율 유지 — 살짝만 축소 */
+          body.printing-weekly .print-zoom { zoom:0.9; }
+          body.printing-weekly .max-w-5xl { max-width:100% !important; }
+          body.printing-weekly main .overflow-x-auto, body.printing-weekly main .overflow-hidden, body.printing-weekly main .overflow-auto { overflow:visible !important; }
+          body.printing-weekly main .sticky { position:static !important; }
+          body.printing-weekly main [class*="max-h-"] { max-height:none !important; }
+          body.printing-weekly table { width:100% !important; }
+          body.printing-weekly .print-zoom table { table-layout:fixed !important; }
+          body.printing-weekly th, body.printing-weekly td { white-space:normal !important; word-break:break-word !important; overflow:visible !important; }
+          /* 표가 쪽을 넘으면 머리줄을 다음 쪽에도 · 줄 중간에서 자르지 않음 */
+          body.printing-weekly thead { display:table-header-group; }
+          body.printing-weekly tr { break-inside:avoid; page-break-inside:avoid; }
+          /* 지표 칸 · 대시보드 카드(격자 안 작은 칸)만 통째로. 표 · 일정 · 특이사항 같은 큰 상자는 쪽을 넘어가게 둔다
+             (통째로 두면 다음 쪽으로 밀려 앞 쪽이 비어 버린다 — 매입 대시보드 자체 인쇄 규칙의 avoid 도 여기서 푼다) */
+          body.printing-weekly .rounded-xl, body.printing-weekly .rounded-2xl { break-inside:auto !important; page-break-inside:auto !important; }
+          body.printing-weekly .grid > .rounded-xl, body.printing-weekly .grid > .rounded-2xl { break-inside:avoid !important; page-break-inside:avoid !important; }
+          body.printing-weekly .print-show { display:block !important; }
+          body.printing-weekly .no-print-dashboard { display:none !important; }
+          body.printing-weekly .print-page-break { break-before:page !important; page-break-before:always !important; }
+          /* 고객사 · 묶음 제목이 쪽 끝에 혼자 남지 않게 — 아래 표와 같이 넘어간다 */
+          body.printing-weekly .print-keep-next { break-after:avoid; page-break-after:avoid; }
+          /* 매입 대시보드 그래프 — 화면 폭으로 그려진 그림을 쪽 폭에 맞춰 줄인다 (높이 고정이면 아래 표와 겹친다) */
+          body.printing-weekly .print-root .recharts-responsive-container { height:auto !important; }
+          body.printing-weekly .print-root .recharts-responsive-container > div { width:100% !important; }
+          body.printing-weekly .print-root .recharts-wrapper { width:100% !important; height:auto !important; }
+          body.printing-weekly .print-root .recharts-surface { width:100% !important; height:auto !important; display:block; }
+          body.printing-weekly .print-root .recharts-tooltip-wrapper { display:none !important; }
         }
       `}</style>
       <div className="space-y-4 max-w-5xl mx-auto print-zoom">
@@ -811,13 +838,13 @@ export default function WeeklyReport() {
                 const byCS = byCustomer(grows)
                 return grows.length > 0 && (
                 <div key={grp} data-wk-delay-group={grp}>
-                  <div className={`px-4 py-2 border-b border-slate-200 flex items-center gap-2 ${gc}`}>
+                  <div className={`print-keep-next px-4 py-2 border-b border-slate-200 flex items-center gap-2 ${gc}`}>
                     <span className="text-xs font-extrabold">{gt} {grows.length}건</span>
                     <span className="text-[11px] opacity-80">{gs}</span>
                   </div>
               {CUSTOMERS.map(cs=>(byCS[cs]?.length>0&&(
                 <div key={cs}>
-                  <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                  <div className="print-keep-next px-4 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
                     <div>
                       <span className="text-xs font-bold text-slate-600">{cs}</span>
                       <span className="ml-2 text-xs text-red-500 font-semibold">{byCS[cs].length}건</span>

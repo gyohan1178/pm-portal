@@ -240,6 +240,7 @@ export default function PurchaseDashboard({ embed = false }) {
               ))}
             </div>
           </div>
+          {/* height 는 숫자로 둔다 — 주간업무보고 「대시보드 포함」 출력이 이 높이로 그림 비율을 잡는다 ("100%" 로 바꾸면 인쇄에서 표와 겹침) */}
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={d.months} margin={{top:4,right:10,left:10,bottom:0}}>
               <XAxis dataKey="label" tick={{fontSize:10}}/>

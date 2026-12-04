@@ -157,7 +157,7 @@ export default function Layout({ profile }) {
   // 화면마다 따로 처리하면 빠뜨리기 쉬워 여기서 한 번에 막는다.
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white">
+    <div data-app-shell className="flex h-screen overflow-hidden bg-white">
       {/* 모바일 오버레이 */}
       {sidebarOpen && (
         <div className={`fixed inset-0 z-40 bg-black/50 ${collapsed ? '' : 'lg:hidden'}`}
@@ -174,7 +174,7 @@ export default function Layout({ profile }) {
           collapsed={collapsed} onCollapse={() => toggleCollapsed(!collapsed)} />
       </div>
 
-      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+      <div data-app-shell className="flex-1 flex flex-col overflow-hidden min-w-0">
         {/* 헤더 */}
         <header data-app-header className="border-b border-transparent sm:border-slate-200 px-4 flex items-center gap-3 flex-shrink-0 bg-[#5f52e9] sm:bg-white" style={{height:'52px'}}>
           {/* 햄버거 버튼 - 모바일만 */}
