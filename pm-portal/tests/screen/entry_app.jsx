@@ -567,6 +567,18 @@ if (_qs.get('eddlv')) {
   S.RPCFN.pm_ed_mark_done = (a) => { window.__edDlvCalls.push(['mark', a]); let n = 0; for (const r of S.DATA.production) if (r.id === 'pe1' && r.status !== '완료') { r.status = '완료'; r.changes = [...(r.changes || []), { type: '완료', auto: 'ed_dlv', from: 'PO접수', src: '수주대장' }]; n++ } return { done: n, reopened: 0 } }
   S.RPCFN.pm_prod_sync_ed = () => { window.__edDlvCalls.push(['sync']); return { created: 0, exist: 5, skipped: 1, due_updated: 1 } }
 }
+// v4.296.0 Edwards 현장작업일 · 변경됨 · 현장용 보기 · 권한 — ?edsite=1 (edsync=1 과 같이) · ?edsite=nosql (표 없음 · SQL 전)
+//   ?asdept=영업 · 제조 · 품질 — 그 부서 편집 계정으로 (관리자 아님)
+if (_qs.get('asdept')) Object.assign(ME, { role: 'editor', dept: _qs.get('asdept'), name: _qs.get('asdept') + '담당', is_lead: false })
+if (_qs.get('edsite')) {
+  const D = S.DATA
+  const dd = (n) => { const t = new Date(); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
+  const e2 = D.production.find((x) => x.id === 'pe2'); if (e2) { e2.req_date = dd(1); e2.po_received = true; e2.changes = [{ type: '납기변경', from: dd(-3), to: dd(1), src: '수주대장', at: new Date(Date.now() - 3600e3).toISOString(), by: '자동(아침)' }] }
+  const e3 = D.production.find((x) => x.id === 'pe3'); if (e3) { e3.req_date = dd(40); e3.changes = [{ type: '납기변경', from: dd(30), to: dd(40), src: '수주대장', at: new Date(Date.now() - 6 * 86400e3).toISOString() }] }
+  if (_qs.get('edsite') === 'nosql') S.MISSING = [...(S.MISSING || []), 'pm_ed_site_work']
+  else D.pm_ed_site_work = [{ hkey: 'gen2plushynix|29', pn: 'Gen2 Plus Hynix', hogi: '#29', start_date: dd(8), end_date: dd(10), hist: [{ from_s: null, from_e: null, to_s: dd(7), to_e: dd(9), at: new Date(Date.now() - 2 * 86400e3).toISOString(), by: '영업담당' }, { from_s: dd(7), from_e: dd(9), to_s: dd(8), to_e: dd(10), at: new Date().toISOString(), by: '영업담당' }], updated_by: '영업담당', updated_at: new Date().toISOString() }]
+  D.pm_settings = [...(D.pm_settings || []), { key: 'ed_site_views', value: { list: [{ name: '제조 EUV', kinds: ['EUV'], po: 'all' }, { name: 'MFM만', kinds: ['MFM'], po: 'all' }], def: _qs.get('edsite') === 'def' ? 'MFM만' : null } }]
+}
 if (_qs.get('edsync') && _qs.get('edsync') !== 'nofn') S.RPCFN.pm_ed_order_groups = () => window.__edGroups.map((g) => ({ ...g }))
 // v4.121.0 CSK ← 수주대장 — ?cskimp=1 (csk=1 과 같이) · ?cskimp=nofn 은 함수 없음(SQL 전)
 if (_qs.get('cskimp') && _qs.get('cskimp') !== 'nofn') S.RPCFN.pm_csk_order_units = () => [

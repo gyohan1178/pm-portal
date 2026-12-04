@@ -14,7 +14,10 @@ import { supabase } from '../../lib/supabase'
 import { exportPDBoxCSV, parsePDBoxCSV, SCHED_FIELDS } from '../../lib/pdboxCSV'
 import { parseEdMonthly } from '../../lib/edMonthly'
 import { DEFAULT_RULES, mergeRules, loadRules, parseEdForecastDetail, planFcApply, applyFcPlan, planSummary, normProj } from '../../lib/edForecast'
-import { EdTable, EdSummary, EdFilters, MissingModal, RulesModal, MainAssyModal, edPass, edDateOf } from './EdProductionTable'
+import { EdTable, EdSummary, EdFilters, MissingModal, RulesModal, MainAssyModal, SiteWorkModal, ViewsModal, edPass, edDateOf } from './EdProductionTable'
+import { EdPrinter, edPrintRows } from './EdPrint'
+import { fetchSiteWork, saveSiteWork, siteKey, canEdProd, canEdSite, edRoleText, dueHistory, dueHistText } from '../../lib/edSiteWork'
+import { chipsOf, loadFilterMem, saveFilterMem, loadViews, saveViews, periodText } from '../../lib/edView'
 import { loadMainAssy, saveMainAssy, fetchMainAssyLines, mainAssyIndex, mainAssyUse, MAIN_ASSY_SEED } from '../../lib/edMainAssy'
 import EdNeedMatch, { fetchEdProjects, useEdNeed } from './EdNeedMatch'
 import { fetchEdOrderGroups, orderIndex, planEdImport, planEdText, applyEdImport, applyEdDue, fetchEdDelivery, markEdDone, dlvState } from '../../lib/edOrderSync'
@@ -230,6 +233,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
     onError: (e) => toastError('구분 저장 실패: ' + e.message),
   })
   async function toggleMain(m) {
+    if (isED && !(isPurchasing(me) || me?.role === 'admin')) { toastError('Edwards 생산관리는 구매자재 · 관리자만 고칠 수 있습니다 (조회 · 출력만)'); return }
     if (mainMissing) { toastError('먼저 SQL(생산관리_주요품번_설정_261019.sql)을 실행해 주세요'); return }
     const toMain = !m.main
     if (!(await ask(toMain
@@ -395,7 +399,13 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
   // ── Edwards: 포캐스트 반영 · 불출 기준 · 미불출 ─────────────────────
   //   작업자가 따로 쓰던 「Forecast 자재 준비 현황」을 옮긴 것 (lib/edForecast.js)
   const edFcRef = useRef(null)
-  const [edF, setEdF] = useState({ kind: 'all', po: 'all', quick: null })
+  // v4.296.0 (요청서 5번) — 파트 칩 여러 개 · 기간. 칩 · 발주서는 이 브라우저에 기억 (기간 · 요약 칸은 기억 안 함)
+  const edMem = useRef(undefined)
+  if (edMem.current === undefined) edMem.current = loadFilterMem()   // 처음 한 번만 읽음
+  const edTouched = useRef(false)
+  const [edF, setEdFRaw] = useState(() => ({ kinds: edMem.current?.kinds || [], po: edMem.current?.po || 'all', period: 'all', quick: null }))
+  const setEdF = useCallback((fn) => { edTouched.current = true; setEdFRaw(fn) }, [])
+  useEffect(() => { if (isED && edTouched.current) saveFilterMem(edF) }, [isED, edF.kinds, edF.po])   // eslint-disable-line react-hooks/exhaustive-deps
   const [showRules, setShowRules] = useState(false)
   const [missRow, setMissRow] = useState(null)
   const [bulkMiss, setBulkMiss] = useState(false)   // 미불출 일괄 입력 · 해제 창 (v4.137.0)
@@ -424,6 +434,34 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['edMainAssy'] }); setShowMain(false); toastSuccess('메인 ASSY 대응표를 저장했습니다') },
     onError: (e) => toastError('메인 ASSY 대응표 저장 오류: ' + e.message),
   })
+  // ── 현장작업일 · 현장용 보기 · 권한 (v4.296.0 · 요청서 3 · 5 · 6번) ──
+  //   권한: 납기 = 아무도 · 영업 = 현장작업일만 · 구매자재 · 관리자 = 납기 외 전부 · 그 밖(제조 · 품질 …) = 조회 · 출력만
+  const canProd = !isED || canEdProd(me)
+  const canSite = isED && canEdSite(me)
+  const edRo = () => { if (isED && !canProd) { toastError('Edwards 생산관리는 구매자재 · 관리자만 고칠 수 있습니다 (조회 · 출력만)'); return true } return false }
+  const { data: edSite, error: edSiteErr } = useQuery({ queryKey: ['edSite'], queryFn: () => fetchSiteWork(supabase), enabled: isED, staleTime: 120000 })
+  const [siteFor, setSiteFor] = useState(null)       // { pn, hogi }
+  const siteMut = useMutation({
+    mutationFn: (v) => saveSiteWork(supabase, { pn: siteFor.pn, hogi: siteFor.hogi, ...v }),
+    onSuccess: (v) => { qc.invalidateQueries({ queryKey: ['edSite'] }); setSiteFor(null); toastSuccess(v.start || v.end ? '현장작업일을 저장했습니다' : '현장작업일을 비웠습니다') },
+    onError: (e) => toastError('현장작업일 저장 오류: ' + e.message),
+  })
+  const { data: edViews, error: edViewsErr } = useQuery({ queryKey: ['edViews'], queryFn: () => loadViews(supabase), enabled: isED, staleTime: 300000 })
+  // 처음 열 때 ⭐ 기본 보기 — 이 브라우저에 고른 칩이 없을 때만 (한 번)
+  const edDefDone = useRef(false)
+  useEffect(() => {
+    if (!isED || edDefDone.current || !edViews) return
+    edDefDone.current = true
+    const v = edViews.def && edViews.list.find(x => x.name === edViews.def)
+    if (v && !edMem.current && !edTouched.current) setEdFRaw(s => ({ ...s, kinds: [...v.kinds], po: v.po }))
+  }, [isED, edViews])
+  const [viewsEdit, setViewsEdit] = useState(null)   // { add } — add = 지금 조건 (새로 저장) 또는 null (정리)
+  const viewsMut = useMutation({
+    mutationFn: (v) => saveViews(supabase, v, me?.name),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['edViews'] }); setViewsEdit(null); toastSuccess('현장용 보기를 저장했습니다') },
+    onError: (e) => toastError('현장용 보기 저장 오류: ' + e.message),
+  })
+  const [edPrint, setEdPrint] = useState(null)       // { rows, cond }
   const edImportMut = useMutation({
     // 협력사(남일 · 두웰 …) 발주도 같이 맞춘다 (v4.134.0)
     mutationFn: async ({ plan, pplan }) => {
@@ -621,7 +659,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       fcMut.mutate(plan)
     } catch (err) { toastError('포캐스트 파일을 읽지 못했습니다: ' + err.message) }
   }
-  const setField = (id, field, value) => toggleMut.mutate({ id, field, value })
+  const setField = (id, field, value) => { if (edRo()) return; toggleMut.mutate({ id, field, value }) }
 
   // 선택 항목 일괄 날짜수정
   const bulkMut = useMutation({
@@ -665,7 +703,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
   // 편집 창을 연 시점의 줄 — 저장할 때 바뀐 칸만 고르려고 둔다 (2026-10-08)
   //   예전에는 줄 전체를 저장해서, 창을 연 사이 출고가 기록한 미불출 · PO 연동의 납기변경 이력 · 상태가 되돌아갔다.
   const editOrig = useRef(null)
-  const openEdit = (r) => { editOrig.current = r ? { ...r } : null; setEdit(r ? { ...r } : null) }
+  const openEdit = (r) => { if (edRo()) return; editOrig.current = r ? { ...r } : null; setEdit(r ? { ...r } : null) }
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
   // 저장 (신규/편집) — 완료상태는 건드리지 않음
   const saveMut = useMutation({
@@ -838,7 +876,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
     // 3rd party(동신 · 동원파츠 …) 줄은 품번과 상관없이 Sub Assy
     r = r.filter(x => (isMainRow(x.pn, csCode) && !isTpRow(x)) === (mainTab === 'main'))
     // Edwards 는 정한 납기(없으면 납품요청일) 순으로 묶는다
-    if (isED) r = r.filter(x => edPass(x, edF, edRules))
+    if (isED) r = r.filter(x => edPass(x, edF, edRules, edSite?.map))
     const dOf = (x) => (isED ? edDateOf(x) : x.req_date)
     if (dq.trim()) {
       const s = dq.toLowerCase()
@@ -867,7 +905,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       out.push(x)
     }
     return out
-  }, [rows, showDone, dq, mainTab, isED, isCSK, edF, edRules, mainVer])
+  }, [rows, showDone, dq, mainTab, isED, isCSK, edF, edRules, mainVer, edSite])
   // 거르기 · 탭 · 검색을 바꾸면 화면에서 안 보이게 된 줄은 선택에서 뺀다 (v4.253.4)
   //   예전엔 고른 줄이 그대로 남아, 「일괄 적용」이 안 보이는 호기까지 바꿨다.
   useEffect(() => {
@@ -924,7 +962,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
         <label className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold">
           <input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} /> 완료 포함
         </label>
-        <button onClick={() => openEdit(null) || setEdit({ ...EMPTY, ...(isED ? { po_received: false } : {}) })} className="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">+ 호기 추가</button>
+        {canProd && <button onClick={() => openEdit(null) || setEdit({ ...EMPTY, ...(isED ? { po_received: false } : {}) })} className="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">+ 호기 추가</button>}
         {mainTabs}
         {mainTab === 'main' && (
         <div className="flex gap-1 p-0.5 bg-slate-100 rounded-lg">
@@ -952,6 +990,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
         {isED && (
           <>
             {/* v4.118.1 — Edwards 는 수주대장에서 불러온다. 「📤 PO 업로드(월간 실적)」 · 「📅 포캐스트 반영」 단추는 뺌 (기능 코드는 남겨 둠) */}
+            {canProd && <>
             <button onClick={onEdImport} disabled={edImportMut.isPending} data-ed-import
               title="수주대장의 진행 중 Edwards 발주(PROJECT 이름 #호기)로 생산관리 줄을 만듭니다 — 미리 보고 실행, 이미 있는 줄은 그대로"
               className="px-3 py-1.5 text-xs font-bold rounded-lg border border-violet-300 text-violet-700 bg-violet-50 hover:bg-violet-100 disabled:opacity-40">
@@ -960,6 +999,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
             <button onClick={() => setShowRules(true)}
               title="불출 예정일 = 납기 − N일 (EUV 35일 · H2D 20일) · 품질 검수 = 납기 − 4일"
               className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50">⚙ 불출·검수 기준</button>
+            </>}
             <button onClick={() => setShowMain(true)} data-ed-main-btn disabled={!edMain}
               title={edMainErr ? `메인 ASSY 대응표를 읽지 못했습니다 — ${edMainErr.message}` : '호기 한 줄을 메인 ASSY 이름으로 보여 주는 대응표 (구매자재가 고침)'}
               className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-50">⚙ 메인 ASSY{edMainErr ? <span className="ml-1 text-red-600 font-bold">· 읽기 실패</span> : edMainLinesErr ? <span className="ml-1 text-red-600 font-bold" title={`수주대장 줄 읽기 실패 — ${edMainLinesErr.message}`}>· 수주 읽기 실패</span> : edMain && !edMain.saved && canMain ? <span className="ml-1 text-amber-600 font-bold">· 설정 전</span> : null}</button>
@@ -982,7 +1022,17 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       {isED && !isLoading && view === 'list' && (
         <>
           <EdSummary rows={rows} rules={edRules} quick={edF.quick} setQuick={(q) => setEdF(s => ({ ...s, quick: q }))} />
-          <EdFilters f={edF} setF={setEdF} />
+          <EdFilters f={edF} setF={setEdF} chips={chipsOf((rows || []).filter(x => showDone || x.status !== '완료'))}
+            views={edViewsErr ? null : edViews || null} viewsErr={!!edViewsErr} canView={canProd} roleText={edRoleText(me)}
+            onSaveView={() => setViewsEdit({ add: { kinds: [...(edF.kinds || [])], po: edF.po || 'all' } })} onManageViews={() => setViewsEdit({ add: null })}
+            onPrint={() => {
+              const list = filtered.filter(x => !x._month)
+              if (!list.length) { toastError('출력할 호기가 없습니다 — 조건을 풀어 보세요'); return }
+              const cond = [edF.kinds?.length ? `파트 ${edF.kinds.join(' · ')}` : '', edF.po === 'no' ? '발주서 미접수' : edF.po === 'yes' ? '발주서 접수' : '', periodText(edF.period),
+                edF.quick ? '요약 칸 거름' : '', dq.trim() ? `검색 「${dq.trim()}」` : '', showDone ? '완료 포함' : '', mainTab === 'sub' ? 'Sub Assy · 협력사' : ''].filter(Boolean).join(' · ')
+              setEdPrint({ n: Date.now(), rows: edPrintRows(list, { dateOf: edDateOf, mainOf: edMainOf, siteMap: edSite?.map, rules: edRules }), cond })
+            }} />
+          {edSiteErr && <p className="mb-2 text-[11px] font-bold text-red-600">현장작업일을 읽지 못했습니다 — {edSiteErr.message}</p>}
         </>
       )}
       {confirmEl}
@@ -992,7 +1042,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
         : <><p className="sm:hidden text-[11px] text-slate-400 mb-1.5">← 좌우로 밀어서 상태·공정 전체 보기</p>
           {/* 고른 호기 일괄 작업 — 표 위 (표 안에 두면 스크롤할 때 머리글을 가린다, v4.64.0) */}
           {/* v4.151.0 — 일괄 작업 줄은 목록에서 늘 보인다 (안 고르면 흐리게). 예전엔 고를 때 생겨 표가 아래로 밀렸다 */}
-          {view === 'list' && (() => { const has = sel.size > 0; return (
+          {view === 'list' && canProd && (() => { const has = sel.size > 0; return (
             <div className={`flex items-center gap-2 flex-wrap px-3 py-2 mb-2 rounded-xl border ${has ? 'border-indigo-200 bg-indigo-50/60' : 'border-slate-200 bg-slate-50/60'}`} data-pd-bulkbar>
               <span className="text-xs whitespace-nowrap" style={{ width: 76 }} data-pd-selcount>{has ? <b className="text-indigo-700">✓ {sel.size}건 선택</b> : <span className="text-slate-400">호기를 체크</span>}</span>
               <fieldset disabled={!has} className="contents [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed [&_select:disabled]:opacity-40 [&_input:disabled]:opacity-40">
@@ -1068,7 +1118,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
             <EdNeedMatch rows={rows} rules={edRules} onOpenRules={() => setShowRules(true)} focus={needFocus} onClearFocus={() => setNeedFocus(null)} />
           ) : view === 'kanban' ? (
             <KanbanBoard statusOpts={statusOpts} rows={filtered.filter(x => !x._month)} mdMap={mdMap}
-              onStatus={(id, status) => toggleMut.mutate({ id, field: 'status', value: status })}
+              onStatus={(id, status) => setField(id, 'status', status)}
               onOpen={(r) => openEdit(r)} showDone={showDone} />
           ) : view === 'load' ? (
             <div className="p-4">
@@ -1165,7 +1215,12 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
               onField={setField} onEdit={(r) => openEdit(r)} onMissing={(r) => setMissRow(r)}
               projects={edProj?.projects || []} need={edNeed.byKey} onNeed={(k) => { setNeedFocus(k); setView('need') }}
               statusOpts={STATUS_OPTS} statusColor={STATUS_COLOR} partColor={partColor}
-              orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} mainOf={edMainOf} dlv={edDlv?.setup ? edDlv.map : null} />
+              orderIdx={edOrderIdx} orderSetup={!!edOrd?.setup} mainOf={edMainOf} dlv={edDlv?.setup ? edDlv.map : null}
+              site={edSiteErr ? { setup: true, map: new Map() } : edSite || null} canProd={canProd} canSite={canSite} onSite={(pn, hogi) => setSiteFor({ pn, hogi })}
+              emptyAction={(edF.kinds?.length || edF.po !== 'all' || edF.period !== 'all' || edF.quick || dq.trim()) ? {
+                desc: [edF.kinds?.length ? `파트 ${edF.kinds.join(' · ')}` : '', edF.po !== 'all' ? (edF.po === 'no' ? '발주서 미접수' : '발주서 접수') : '', periodText(edF.period), edF.quick ? '요약 칸 거르기' : '', dq.trim() ? `검색 「${dq.trim()}」` : ''].filter(Boolean).join(' · '),
+                node: <button type="button" data-ed-clear onClick={() => { setEdF(s => ({ ...s, kinds: [], po: 'all', period: 'all', quick: null })); setSearch('') }} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50">조건 풀기</button>,
+              } : null} />
           ) : isCSK ? (
             <CskTable list={filtered} sel={sel} setSel={setSel} rowSel={rowSel}
               onField={setField} onEdit={(r) => openEdit(r)}
@@ -1432,7 +1487,14 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                 <Field label="📅 납기 (수주대장 PO 납기 · 고칠 수 없음)">
                   <p className="inp bg-slate-50 text-slate-600" data-ed-due-ro>{edit.req_date ? String(edit.req_date).slice(0, 10) : '—'}{edit.due_fix ? <span className="ml-2 text-[11px] text-slate-400">예전 확정 납기 {String(edit.due_fix).slice(0, 10)}</span> : null}</p>
                 </Field>
-              ) : <Field label="납품요청일"><input type="date" value={edit.req_date || ''} onChange={e => setEdit(s => ({ ...s, req_date: e.target.value }))} className="inp" /></Field>}
+              ) : null}
+              {isED ? (dueHistory(edit).length > 0 ? (
+                // v4.296.0 (요청서 3번) — 수주대장 납기 변경 이력 (이전값 → 새값 · 일시)
+                <div className="-mt-1 rounded-lg bg-amber-50/60 px-3 py-2" data-ed-due-hist>
+                  <p className="text-[11px] font-bold text-amber-700 mb-0.5">납기 변경 이력 {dueHistory(edit).length}건</p>
+                  <pre className="text-[11px] text-slate-600 whitespace-pre-wrap font-sans">{dueHistText([...dueHistory(edit)].reverse())}</pre>
+                </div>
+              ) : null) : <Field label="납품요청일"><input type="date" value={edit.req_date || ''} onChange={e => setEdit(s => ({ ...s, req_date: e.target.value }))} className="inp" /></Field>}
               <div className="rounded-lg bg-amber-50 p-3 space-y-2">
                 <p className="text-xs font-bold text-amber-600">⚙ 가공물</p>
                 <div className="grid grid-cols-2 gap-3">
@@ -1549,6 +1611,14 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       {missRow && (
         <MissingModal row={missRow} saving={toggleMut.isPending} onClose={() => setMissRow(null)}
           onSave={(list) => toggleMut.mutate({ id: missRow.id, field: 'missing_parts', value: list }, { onSuccess: () => setMissRow(null) })} />
+      )}
+      {edPrint && <EdPrinter key={edPrint.n} rows={edPrint.rows} cond={edPrint.cond} onDone={() => setEdPrint(null)} />}
+      {siteFor && (
+        <SiteWorkModal pn={siteFor.pn} hogi={siteFor.hogi} w={edSite?.map?.get(siteKey(siteFor.pn, siteFor.hogi))} saving={siteMut.isPending}
+          onClose={() => setSiteFor(null)} onSave={(v) => siteMut.mutate(v)} />
+      )}
+      {viewsEdit && edViews && (
+        <ViewsModal views={edViews} add={viewsEdit.add} saving={viewsMut.isPending} onClose={() => setViewsEdit(null)} onSave={(v) => viewsMut.mutate(v)} />
       )}
       {showMain && edMain && (
         <MainAssyModal list={edMain?.list || []} saved={!!edMain?.saved} seed={MAIN_ASSY_SEED} use={mainAssyUse(edMainLines)}
