@@ -1,5 +1,5 @@
 import { KpiCard, KpiRow } from '../../components/ui/Kpi'
-import { useState, useRef, useCallback, useMemo } from 'react'
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import PageHead from '../../components/PageHead'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
@@ -284,6 +284,36 @@ export { cutLabel }
 //   제조팀이 "무엇을 만들기 위해 무엇이 얼마나 언제까지 왜 필요한지" 를 등록하면
 //   관제탑 알림으로 구매자재팀에 전달된다.
 //   재고·발주 정보는 화면에 표시하지 않는다 (팀 내부 정보).
+// 버튼 줄 메뉴 (v4.299.0) — 눌러서 열고, 바깥을 누르거나 항목을 누르면 닫힘. 항목은 fieldset 안이라 안 고르면 같이 흐려짐
+function BarMenu({ id, open, setOpen, label, title, cls, right, children, ...rest }) {   // right = 오른쪽 맞춤 (폰에서 화면 밖으로 안 나가게)
+  const on = open === id
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!on) return
+    const off = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(null) }
+    const esc = (e) => { if (e.key === 'Escape') setOpen(null) }
+    document.addEventListener('mousedown', off); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc) }
+  }, [on, setOpen])
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" {...rest} aria-expanded={on} title={title} onClick={() => setOpen(on ? null : id)}
+        className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border whitespace-nowrap ${cls || ''}`}>{label}</button>
+      {on && (
+        <div className={`absolute ${right ? 'right-0' : 'left-0'} top-full mt-1 z-30 min-w-[190px] rounded-xl border border-slate-200 bg-white shadow-lg p-1`} onClick={() => setOpen(null)} data-bar-menu={id}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+function MenuBtn({ onClick, disabled, title, cls, children, ...rest }) {
+  return (
+    <button type="button" {...rest} onClick={onClick} disabled={disabled} title={title}
+      className={`w-full text-left px-2.5 py-1.5 text-xs rounded-lg whitespace-nowrap hover:bg-slate-50 disabled:!opacity-35 disabled:hover:bg-transparent ${cls || 'text-slate-700'}`}>{children}</button>
+  )
+}
+
 // 교환 접수 배지 (v4.298.0) — 번호가 EX- 로 시작하면. 유형 · 사진 수는 pm_defect_list 에서
 function ExBadge({ d }) {
   const t = d?.ex_type
@@ -378,6 +408,7 @@ export default function MaterialRequest() {
     staleTime: 60 * 1000,
   })
   const defectOf = useMemo(() => new Map(defectRows.map(r => [r.id, r])), [defectRows])
+  const [barMenu, setBarMenu] = useState(null)   // 버튼 줄 메뉴 — 'print' · 'more' (v4.299.0)
   // ASSY 로 요청 — 그 BOM 부품을 제작구분별로 한꺼번에 가져온다
   const [assyOpen, setAssyOpen] = useState(false)
   const [pasteOpen, setPasteOpen] = useState(false)   // 엑셀 붙여넣기 — 하위 품목 한 번에 (v4.262.0)
@@ -528,6 +559,7 @@ export default function MaterialRequest() {
     [list, who, kpi, me?.name, liveTab, liveSort, custSel, liveQ])
   // 진행 중에는 화면에 보이는 줄만 — 체크한 뒤 남에게 넘어가 안 보이게 된 줄까지 처리하지 않게 (v4.270.0)
   const checked = (liveTab ? reqView.shown.flatMap(g => g.items) : list).filter(r => sel[r.id])
+  const hasEx = checked.some(r => String(r.req_no || '').startsWith('EX-'))   // 교환 접수가 끼어 있으면 출력 ▾ 에 A/S 표시
   const doneV = useMemo(() => doneView(reqView.groups, { q: dQ, type: dType, sort: dSort }), [reqView, dQ, dType, dSort])
 
   // ── 내가 낸 요청 중 아직 안 본 알림 ──
@@ -852,22 +884,20 @@ export default function MaterialRequest() {
     const what = only
       ? `${only.std_code || only.item_name || '이 품목'} 1건`
       : `${ids.length}건`
-    const msg = force
-      ? `${what}을 강제 불출합니다.\n\n재고가 모자라도 진행하며, 재고가 음수가 됩니다.\n나중에 입고나 실사로 바로잡아야 합니다.\n\n계속할까요?`
-      : `${what}을 불출 처리합니다.\n\n재고가 모자란 건은 처리되지 않고 사유가 표시됩니다.`
-    if (!(await ask({ title: force ? `${what}을 강제 불출할까요?` : `${what}을 불출 처리할까요?`,
-      desc: force ? '재고가 모자라도 진행해 재고가 마이너스가 됩니다. 실물은 있는데 입고 처리가 안 된 경우에만 쓰고, 나중에 입고나 실사로 바로잡아야 합니다.'
+    // 위쪽 「불출 처리」는 늘 강제 (v4.299.0 교한) — 창 문구는 일반 불출처럼, 모자라면 마이너스가 된다는 것만 알림
+    if (!(await ask({ title: `${what}을 불출 처리할까요?`,
+      desc: force ? '재고에서 빼고 출고 이력을 남깁니다. 재고가 모자라도 진행하며 그만큼 재고가 마이너스로 보입니다 — 나중에 입고 · 실사로 맞춰집니다.'
         : '재고에서 실제로 빼고 출고 이력을 남깁니다. 재고가 모자란 건은 처리되지 않고 사유가 표시됩니다.',
       items: (only ? [only] : checked).slice(0, 5).map(r => `${r.std_code || r.item_name || '-'} · ${isPartial(r) ? `남은 ${n(leftOf(r))}/${n(r.qty)}` : n(r.qty)}${r.unit || ''}${r.req_no ? ` · ${r.req_no}` : ''}`),
       more: only ? 0 : Math.max(0, checked.length - 5),
-      okText: force ? '강제 불출' : '불출 처리', danger: force }))) return
+      okText: '불출 처리' }))) return
     try {
       const { data, error } = await supabase.rpc('pm_request_issue',
         { p_ids: ids, p_force: force })
       if (error) throw error
       const r = Array.isArray(data) ? data[0] : data
       const forced = Number(r?.forced ?? 0)
-      report(r, forced > 0 ? `불출 완료 (강제 ${forced}건)` : '불출 완료', !!only)
+      report(r, forced > 0 ? `불출 완료 (재고 모자라 마이너스 ${forced}건)` : '불출 완료', !!only)
       qc.invalidateQueries({ queryKey: ['inventory'] })
     } catch (e) { toastError('불출 실패: ' + e.message) }
   }
@@ -2265,30 +2295,19 @@ ${groups.map(sheet).join('\n')}
           <div className={`flex items-center gap-1.5 flex-wrap rounded-xl border px-3 py-2 ${checked.length ? 'border-indigo-200 bg-indigo-50/60' : 'border-slate-200 bg-slate-50/60'}`} data-req-actbar>
             <span className={`text-xs ${narrow && !checked.length ? '' : 'whitespace-nowrap'}`} style={narrow && !checked.length ? undefined : { width: 92 }} data-req-selcount>{checked.length ? <b className="text-indigo-600">{checked.length}건 선택</b> : <span className="text-slate-400">{narrow ? '요청을 체크하면 처리 버튼이 여기 나옵니다 (출력 · 확인 · 불출 등)' : '요청을 체크'}</span>}</span>
             <fieldset disabled={!checked.length} className={(narrow && !checked.length ? 'hidden' : 'contents') + ' [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed [&_select:disabled]:opacity-40'}>
-                {/* 출력은 요청자도 쓴다 — 자기 요청을 뽑아 창고에 가져가야 하기 때문 */}
-                <button onClick={printRequest}
-                  title="선택한 요청을 출력합니다 — 보관 위치순으로 나오고 확인칸이 있습니다"
-                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 text-slate-700 bg-white">
-                  🖨 출력
-                </button>
-                <button data-req-label onClick={printReqLabels} disabled={labelBusy}
-                  title="선택한 요청의 품목을 ZM400 라벨로 — NO 는 요청서 번호와 같고, 기준코드 없는 줄 · 라벨류는 빠집니다 (Zebra Browser Print 필요)"
-                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-teal-200 text-teal-600 bg-white hover:bg-teal-50 disabled:opacity-40">
-                  {labelBusy ? '…' : '🏷 라벨'}
-                </button>
-                {checked.some(r => String(r.req_no || '').startsWith('EX-')) && (
-                  <button data-req-as onClick={printAs}
-                    title="고른 교환 접수(EX-…)를 업체용 불량 A/S 요청서로 — 사진 · 품목 · 제조사품번 · 접수 내용"
-                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100">
-                    🖨 A/S 요청서
-                  </button>
-                )}
+                {/* v4.299.0 버튼 줄 정리 (교한 A안) — 밖에는 출력 ▾ · 확인 · 불출 처리 · 발주 필요분 · 반려 · 더보기 ▾ 만. 자리는 늘 같다
+                    출력은 요청자도 쓴다 — 자기 요청을 뽑아 창고에 가져가야 하기 때문 */}
+                <BarMenu id="print" open={barMenu} setOpen={setBarMenu} data-req-print
+                  label={hasEx ? <>🖨 출력 <span className="ml-0.5 px-1 rounded bg-rose-600 text-white text-[10px]">A/S</span> ▾</> : '🖨 출력 ▾'}
+                  title={hasEx ? '교환 접수(EX-…)가 있습니다 — 「A/S 요청서」로 업체용 요청서를 뽑을 수 있습니다' : '자재 요청서 · 라벨'}
+                  cls={hasEx ? 'border-rose-300 text-rose-700 bg-rose-50' : 'border-slate-300 text-slate-700 bg-white'}>
+                  <MenuBtn onClick={printRequest} title="보관 위치순 · 확인칸">🖨 자재 요청서</MenuBtn>
+                  <MenuBtn onClick={printReqLabels} disabled={labelBusy} data-req-label title="ZM400 라벨 — NO 는 요청서 번호와 같고, 기준코드 없는 줄 · 라벨류는 빠집니다 (Zebra Browser Print 필요)">{labelBusy ? '…' : '🏷 라벨'}</MenuBtn>
+                  <MenuBtn onClick={printAs} disabled={!hasEx} data-req-as title="고른 교환 접수(EX-…)를 업체용 불량 A/S 요청서로 — 사진 · 품목 · 제조사품번 · 접수 내용"
+                    cls={hasEx ? 'text-rose-700 font-bold' : ''}>🖨 A/S 요청서 <span className="text-[10px] text-slate-400 font-normal">{hasEx ? `EX ${n(checked.filter(r => String(r.req_no || '').startsWith('EX-')).length)}건` : '교환 접수(EX-)만'}</span></MenuBtn>
+                </BarMenu>
+                {hasEx && barMenu !== 'print' && <span className="text-[11px] font-bold text-rose-600 whitespace-nowrap" data-req-as-hint>← 교환 접수는 여기서 A/S 요청서</span>}
                 {canEdit && (<>
-                <button onClick={openReady}
-                  title="현장이 언제 준비되는지 알 수 있게 날짜를 회신합니다"
-                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-rose-300 text-rose-700 bg-rose-50">
-                  📅 불출 가능일
-                </button>
                 {handlers.length > 0 && (
                   <select data-assign-bulk value="" onChange={async e => {
                       const to = e.target.value; if (!to) return
@@ -2309,49 +2328,30 @@ ${groups.map(sheet).join('\n')}
                     {handlerOpts.map(h => <option key={h.id} value={h.id}>{h.name}{h.id === me?.id ? ' (나)' : ''}</option>)}
                   </select>
                 )}
-                <button onClick={openReassign}
-                  title="우리 팀 일이 아닌 요청을 다른 팀으로 넘깁니다"
-                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-violet-300 text-violet-700 bg-violet-50">
-                  🔀 부서 변경
-                </button>
+                <span className="hidden sm:block w-px h-5 bg-indigo-200 mx-0.5" />
                 <button onClick={() => changeStatus('확인')} data-mr-confirm
                   className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-sky-300 text-sky-700 bg-sky-50">확인</button>
-                <button onClick={() => doIssue(false)}
-                  title="재고에서 실제로 차감하고 출고 이력을 남깁니다"
+                {/* 불출 처리 = 늘 강제 불출 (v4.299.0 교한) — 재고가 모자라도 진행, 그만큼 재고가 마이너스로 보임 */}
+                <button onClick={() => doIssue(true)} data-mr-issue
+                  title="재고에서 빼고 출고 이력을 남깁니다 — 재고가 모자라도 진행하고 그만큼 재고가 마이너스로 보입니다"
                   className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50">불출 처리</button>
-                <button onClick={() => doIssue(true)}
-                  title="장부에 재고가 없어도 진행합니다 — 실물은 있는데 입고 처리가 안 된 경우"
-                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-rose-300 text-rose-700 bg-rose-50">강제 불출</button>
                 {poJ && (() => { const k = shortRows(checked, poJ).length; return (
                   <button onClick={() => doOrder(true)} disabled={!k} data-order-need
                     title="재고와 이미 걸린 발주 잔량을 빼고 모자란 수량만 담기함에 넣습니다"
                     className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-indigo-600 text-white bg-indigo-600 disabled:opacity-40">🛒 발주 필요분만 담기{k ? ` (${n(k)})` : ''}</button>) })()}
-                <button onClick={() => doOrder(false)}
-                  title="바로 발주하지 않고 담기함에 넣습니다. 납기·구매처·단가를 채운 뒤 한꺼번에 등록합니다"
-                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-indigo-300 text-indigo-700 bg-indigo-50">🛒 발주 담기</button>
-                {(
-                  <button onClick={needCode} disabled={!checked.some(r => !r.item_id)}
-                    title="기준코드가 없어 처리할 수 없는 건입니다. 코드 부여를 요청합니다"
-                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-orange-400 text-orange-700 bg-orange-50">
-                    🏷 코드 부여 요청
-                  </button>
-                )}
                 <button onClick={() => changeStatus('반려')} data-mr-reject
-                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 text-slate-500">반려</button>
-                {(
-                  <button onClick={undoReject} disabled={!checked.some(r => r.status === '반려')}
-                    title="반려를 취소하고 요청 상태로 되돌립니다"
-                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-amber-300 text-amber-700 bg-amber-50">
-                    ↩ 반려 취소
-                  </button>
-                )}
-                {(
-                  <button onClick={undoDone} disabled={!checked.some(r => r.status === '완료' || isPartial(r))}
-                    title="실수로 처리한 건을 확인 단계로 되돌립니다 — 불출된 건은 재고도 되돌립니다"
-                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-rose-300 text-rose-700 bg-rose-50">
-                    ↩ 완료 되돌리기
-                  </button>
-                )}
+                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 text-slate-500 bg-white">반려</button>
+                <BarMenu id="more" right open={barMenu} setOpen={setBarMenu} data-req-more label="⋯ 더보기 ▾" title="불출 가능일 · 부서 변경 · 발주 담기 · 코드 부여 요청 · 되돌리기"
+                  cls="border-slate-300 text-slate-600 bg-white">
+                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold text-slate-400">처리</p>
+                  <MenuBtn onClick={openReady} title="현장이 언제 준비되는지 알 수 있게 날짜를 회신합니다">📅 불출 가능일</MenuBtn>
+                  <MenuBtn onClick={openReassign} title="우리 팀 일이 아닌 요청을 다른 팀으로 넘깁니다">🔀 부서 변경</MenuBtn>
+                  <MenuBtn onClick={() => doOrder(false)} title="바로 발주하지 않고 담기함에 넣습니다. 납기·구매처·단가를 채운 뒤 한꺼번에 등록합니다">🛒 발주 담기 (전량)</MenuBtn>
+                  <MenuBtn onClick={needCode} disabled={!checked.some(r => !r.item_id)} title="기준코드가 없어 처리할 수 없는 건입니다. 코드 부여를 요청합니다">🏷 코드 부여 요청</MenuBtn>
+                  <p className="px-2.5 pt-1.5 pb-0.5 text-[10px] font-bold text-slate-400 border-t border-slate-100 mt-1">되돌리기</p>
+                  <MenuBtn onClick={undoReject} disabled={!checked.some(r => r.status === '반려')} title="반려를 취소하고 요청 상태로 되돌립니다">↩ 반려 취소</MenuBtn>
+                  <MenuBtn onClick={undoDone} disabled={!checked.some(r => r.status === '완료' || isPartial(r))} cls="text-rose-700" title="실수로 처리한 건을 확인 단계로 되돌립니다 — 불출된 건은 재고도 되돌립니다">↩ 완료 되돌리기</MenuBtn>
+                </BarMenu>
                 </>)}
             </fieldset>
           </div>
