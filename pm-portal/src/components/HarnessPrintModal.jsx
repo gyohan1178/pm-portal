@@ -20,7 +20,10 @@ const FOLDERS = [
   { key: 'ocr', t: '📄 작업지시서 (OCR) 폴더', hint: '파일명 도번_REV.pdf', path: '\\\\jinsuntech-nas\\1. 공용폴더\\♠ QR ♠\\3. AXCELIS_QR\\Axcelis_OCR\\※ Axcelis_[OCR 개별 지시서]' },
   { key: 'dwg', t: '📐 도면 (Conversion) 폴더', hint: '파일명 도번_REV[_판].pdf', path: '\\\\jinsuntech-nas\\1. 공용폴더\\1. 업체별 프로젝트\\3. AXCELIS\\1. 도면\\3. 하네스 도면\\2. Conversion 도면' },
 ]
-const REC0 = { wo: 1, dwg: 1, first: 'wo' }
+// 기본 부수 — 지시서 1 · 도면 2 · 지시서 먼저 (2026-12-07 교한: 도면은 2부씩)
+const REC0 = { wo: 1, dwg: 2, first: 'wo' }
+// 기억 이름을 바꿔 예전에 저장된 「도면 1」 대신 새 기본값으로 한 번 시작한다 (창을 열기만 해도 저장돼 모든 PC 에 1 이 남아 있었다)
+const REC_KEY = 'hr.print.rec.v2'
 const HF0 = { header: { on: false, l: '', c: '{프로젝트} {도번} {REV}', r: '' }, footer: { on: false, l: '', c: '{페이지} / {전체}', r: '{수량} {납기}' } }
 const kept = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ? { ...d, ...v } : d } catch { return d } }
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 기억 못 해도 그대로 */ } }
@@ -115,12 +118,12 @@ function AxPrint({ orders, onClose, onDone }) {
   const stopRef = useRef(false)
   const [recs, setRecs] = useState(null)
   const [dwgMap, setDwgMap] = useState({})
-  const [rec, setRec] = useState(() => kept('hr.print.rec', REC0))
+  const [rec, setRec] = useState(() => kept(REC_KEY, REC0))
   const [hf, setHf] = useState(() => kept('hr.print.hf', HF0))
   const [pick, setPick] = useState(null)        // 고른 줄 (처음엔 「준비」만)
   const [busy, setBusy] = useState('')
   const [done, setDone] = useState(null)        // { url, name, n, added, marked, recErr }
-  useEffect(() => keep('hr.print.rec', rec), [rec])
+  useEffect(() => keep(REC_KEY, rec), [rec])
   useEffect(() => keep('hr.print.hf', hf), [hf])
 
   // 작업지시서 — 이름으로 바로 찾기
@@ -292,7 +295,7 @@ function AxPrint({ orders, onClose, onDone }) {
               <label className="flex items-center gap-1">순서
                 <select value={rec.first} onChange={(e) => setRec((v) => ({ ...v, first: e.target.value }))} className="px-1.5 py-0.5 border rounded bg-white"><option value="wo">지시서 → 도면</option><option value="dwg">도면 → 지시서</option></select>
               </label>
-              <span className="ml-auto text-slate-400">공정관리 AXCELIS 기본값 (지시서 1 · 도면 1 · 지시서 먼저)</span>
+              <span className="ml-auto text-slate-400">기본값 지시서 1 · 도면 2 · 지시서 먼저 · 바꾸면 이 PC 에 기억</span>
             </div>
             <HfRows hf={hf} setHF={setHF} sample={sample} />
             <div className="text-[11px] text-slate-400">쓸 수 있는 꼬리표: {'{프로젝트} {도번} {REV} {PO} {오더라인} {납품라인} {수량} {납기} {CCN} {불출일} {페이지} {전체}'} · 이 PC 에 기억</div>
