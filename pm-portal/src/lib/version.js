@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.303.0'
+export const APP_VERSION = 'v4.303.1'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.303.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.303.1',
+    date: '2026-12-07',
+    changes: [
+      '수주대장 AXCELIS PO 엑셀 반영 — 「3rd party」 PO 가 Current Data · Received 시트에도 같이 있으면 AXCELIS 쪽도 3rd party 쪽도 건너뛰어 「기타」에 안 생기던 것 고침 (예: 동원파츠 110032340)',
+    ],
+  },
   {
     version: 'v4.303.0',
     date: '2026-12-07',

@@ -623,8 +623,9 @@ export async function axSyncPreview(fileRows, rcvDone = null, tpRows = null) {
     for (const g of groups.values()) namesOfNo.set(g.po_no, (namesOfNo.get(g.po_no) || 0) + 1)
     const hit = []   // [그룹, 기존 「기타」 PO]
     for (const g of groups.values()) {
-      // AXCELIS 로 이미 있거나 · 이번 엑셀 Current Data / Received 에도 있는 PO 는 AXCELIS 쪽이 맡는다 (같은 PO 가 두 번 생기지 않게)
-      if (headByNo.has(g.po_no) || byPo.has(g.po_no)) continue
+      // AXCELIS 로 이미 있거나 · 이번 엑셀 Current Data / Received 에서 AXCELIS 쪽이 새로 들일 PO 는 AXCELIS 가 맡는다 (같은 PO 가 두 번 생기지 않게)
+      //   v4.303.1 — Current Data 에 섞여 있어도 3rd party 라 AXCELIS 쪽이 건너뛰는 PO(skipNos)는 여기서 받는다 (전엔 양쪽 다 건너뛰어 빠졌다)
+      if (headByNo.has(g.po_no) || (byPo.has(g.po_no) && !skipNos.has(g.po_no))) continue
       if (namesOfNo.get(g.po_no) > 1) { tpAmbig++; continue }
       const all = etcHeads.filter((o) => o.po_no === g.po_no)
       const same = etcLive.filter((o) => o.po_no === g.po_no)
