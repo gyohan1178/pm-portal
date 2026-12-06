@@ -34,6 +34,7 @@ import { must } from '../../lib/db'
 import { ilikeAny } from '../../lib/pgFilter'
 import { fetchVendors } from '../../lib/vendorsQuery'
 import { fetchProjectProcRows, procReason, fetchBomRevs, ecountSpec, poMpn } from '../../lib/bomProc'
+import { fetchTopRevCheck } from '../../lib/topRevCheck'
 import { SkeletonRows } from '../../components/ux/Skeleton'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
 import InfoTip from '../../components/ux/InfoTip'
@@ -315,7 +316,7 @@ export default function PurchasePage() {
   })
   const { data: projects=[] } = useQuery({
     queryKey:['pp-projects', cs?.id],
-    queryFn: async () => { const { data } = await supabase.from('projects').select('id,code,name').eq('customer_id', cs?.id).order('code'); return data||[] },
+    queryFn: async () => { const { data } = await supabase.from('projects').select('id,code,name,rev').eq('customer_id', cs?.id).order('code'); return data||[] },
     enabled: !!cs?.id,
   })
   // 제품 1대당 실제 소요 — 상위 수량을 곱해 내려간다 (부족자재와 같은 규칙, 수량 0 상위 밑은 0)
@@ -325,6 +326,13 @@ export default function PurchasePage() {
     enabled: !!cs?.id && !!bomProject?.id,
   })
   const bomRows = bomData?.rows || []
+  // 상위 도번 REV — 포털 BOM REV vs 수주대장 진행 중 PO 의 SREV · BREV (v4.304.0)
+  const { data: topRev, isLoading: topRevLoading, error: topRevErr } = useQuery({
+    queryKey:['pp-toprev', bomProject?.id, cs?.code],
+    // 고른 뒤 다른 곳에서 REV 가 바뀌었을 수 있어 지금 목록의 줄로 본다
+    queryFn: () => fetchTopRevCheck(projects.find(x=>x.id===bomProject.id) || bomProject, cs?.code || ''),
+    enabled: !!bomProject?.id,
+  })
 
   // 시세 창 열기 — 품목 정보(제조사품번 · 매입가 · 단위)는 그때 다시 읽는다 (v4.267.0)
   async function openPrice(list) {
@@ -698,9 +706,27 @@ export default function PurchasePage() {
     }
     return Object.values(map)
   }, [bomRows, procOnly])
-  function addBomToLines() {
+  async function addBomToLines() {
     const picked = bomShown.filter(b => bomChecked[b.item_id])
     if (!picked.length) { toastError('담을 가공품을 체크하세요'); return }
+    // 상위 도번 REV 가 수주 PO 와 안 맞거나 · 확인을 못 했으면 한 번 묻는다 (v4.304.0)
+    if (!topRev || topRev.state !== 'ok') {
+      const why = topRevErr ? `REV 확인 실패: ${topRevErr.message}`
+        : !topRev ? 'REV 를 아직 확인하는 중입니다'
+        : topRev.state === 'nocode' ? '제품 코드가 비어 있어 REV 를 맞춰 볼 수 없습니다'
+        : topRev.state === 'nobom' ? `${bomProject?.code} 포털 BOM 에 REV 가 없습니다`
+        : topRev.state === 'nopo' ? `${bomProject?.code} 진행 중인 수주(PO)가 수주대장에 없습니다 — BOM REV ${topRev.bomRev}`
+        : `${bomProject?.code} BOM REV ${topRev.bomRev} 와 PO REV 가 다릅니다`
+      const bad = (topRev?.open || []).filter(o => o.bad)
+      const ok = await ask({
+        title: '상위 도번 REV 확인',
+        desc: why + ' — 그래도 담을까요?',
+        items: bad.slice(0, 8).map(o => `${o.po_no} ${o.line} · SREV ${o.srev||'-'} · BREV ${o.brev||'-'} · 잔량 ${o.left}${o.due?` · 납기 ${o.due}`:''}`),
+        more: Math.max(0, bad.length - 8),
+        okText: '그래도 담기',
+      })
+      if (!ok) return
+    }
     const topVendorName = vendors.find(v=>v.id===selVendor)?.name || ''
     setLines(prev => {
       const next = [...prev]
@@ -1363,6 +1389,23 @@ export default function PurchasePage() {
                             className="w-16 px-2 py-1.5 text-xs border border-slate-200 rounded text-indigo-600 font-bold focus:outline-none focus:ring-2 focus:ring-violet-400"/>
                         </label>
                       </div>
+                      {bomProject && (
+                        <div data-top-rev={topRev?.state||''} className={`text-xs rounded px-2 py-1.5 border ${topRev?.state==='ok'?'bg-emerald-50 border-emerald-200 text-emerald-700':(topRevLoading?'bg-slate-50 border-slate-200 text-slate-500':'bg-amber-50 border-amber-300 text-amber-800')}`}>
+                          {topRevLoading ? <span className="inline-flex items-center gap-1.5"><Spin />상위 도번 REV 확인 중…</span>
+                           : topRevErr ? <>⚠ REV 확인 실패: {topRevErr.message}</>
+                           : !topRev ? null
+                           : <>
+                              <b>{topRev.state==='ok'?'🟢 REV 일치':'⚠ REV 확인 필요'}</b>
+                              <span className="ml-1">· {bomProject.code} BOM REV <b>{topRev.bomRev||'없음'}</b></span>
+                              {topRev.state==='nopo' && <span className="ml-1">· 수주대장에 진행 중 PO 없음</span>}
+                              {topRev.open.length>0 && (
+                                <span className="ml-1">· 진행 중 PO {topRev.open.slice(0,4).map(o=>(
+                                  <span key={o.po_no+o.line} className={`ml-1 whitespace-nowrap ${o.bad?'text-rose-600 font-bold':''}`}>{o.po_no} {o.line} S{o.srev||'-'}/B{o.brev||'-'}</span>
+                                ))}{topRev.open.length>4 && <span className="ml-1">외 {topRev.open.length-4}줄</span>}</span>
+                              )}
+                            </>}
+                        </div>
+                      )}
                       {!bomProject ? <p className="text-xs text-slate-400">제품을 고르면 하위 가공품이 나와요.</p>
                        : bomLoading ? <p className="text-xs text-slate-400 inline-flex items-center gap-1.5"><Spin />BOM 불러오는 중…</p>
                        : bomErr ? <p className="text-xs text-red-500">BOM 을 못 불러왔습니다: {bomErr.message}</p>
