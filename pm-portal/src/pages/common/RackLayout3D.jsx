@@ -171,9 +171,12 @@ export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 62, 
       const gwR = Number(r.grid_w ?? 2) || 2, ghR = Number(r.grid_h ?? 8) || 8
       const w = gwR * U, d = ghR * U, vert = d > w
       const L = Math.max(w, d) - 0.1, W = Math.max(0.3, Math.min(w, d) - 0.16)
-      const LV = Math.min(8, Math.max(1, Number(r.levels_cnt) || 1))
+      // 이동식 랙(MV)은 통이 10줄인 낮은 대차 — 줄을 다 그리되 키는 일반 랙보다 낮게 (v4.305.0)
+      const mv = /^MV/i.test(r.code)
+      const LV = Math.min(mv ? 10 : 8, Math.max(1, Number(r.levels_cnt) || 1))
+      const lvh = mv ? Math.min(LVH, 3.4 / LV) : LVH
       const NC = Math.min(60, Math.max(1, Number(r.rows_cnt) || 1))
-      const H = LV * LVH + 0.3
+      const H = LV * lvh + 0.3
       const pct = pctOf(r), st = stOf(pct), rnd = rng(r.code)
       const g = new THREE.Group()
       g.position.set(X((Number(r.grid_x) || 0) + gwR / 2), 0, Z((Number(r.grid_y) || 0) + ghR / 2))
@@ -184,14 +187,14 @@ export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 62, 
       for (let i = 0; i <= nb; i++) for (const s of [-1, 1]) posts.push([-L / 2 + i * L / nb, H / 2, s * W / 2, 0.08, H, 0.08])
       for (const s of [-1, 1]) posts.push([0, H, s * W / 2, L, 0.08, 0.08])
       inst(unit, steel, posts, g)
-      inst(unit, board, Array.from({ length: LV }, (_, i) => [0, 0.12 + i * LVH, 0, L, 0.05, W]), g)
+      inst(unit, board, Array.from({ length: LV }, (_, i) => [0, 0.12 + i * lvh, 0, L, 0.05, W]), g)
       const slots = []
       for (let c = 0; c < NC; c++) for (let l = 0; l < LV; l++) slots.push({ c, l, k: l + rnd() * 1.7 })
       slots.sort((a, b) => a.k - b.k)
       const nFill = Math.min(slots.length, Math.round(pct / 100 * slots.length))
       const boxes = inst(unit, boxMat, slots.slice(0, nFill).map((q) => {
-        const sy = LVH * (0.5 + rnd() * 0.32)
-        return [-L / 2 + (q.c + 0.5) * L / NC, 0.15 + q.l * LVH + sy / 2, 0, L / NC * (0.66 + rnd() * 0.2), sy, W * 0.82, boxColors[Math.floor(rnd() * boxColors.length)]]
+        const sy = lvh * (0.5 + rnd() * 0.32)
+        return [-L / 2 + (q.c + 0.5) * L / NC, 0.15 + q.l * lvh + sy / 2, 0, L / NC * (0.66 + rnd() * 0.2), sy, W * 0.82, boxColors[Math.floor(rnd() * boxColors.length)]]
       }), g)
       // 상자가 하나도 없는 랙도 색 정보는 있어야 한다 (없으면 three r128~ 에서 화면 전체가 안 그려진다)
       if (!nFill) boxes.setColorAt(0, boxColors[0])
