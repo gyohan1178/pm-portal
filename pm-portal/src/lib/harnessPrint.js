@@ -175,12 +175,12 @@ export function fillTokens(t, o, pg, total) {
 }
 // 한글이 들어가므로 글자를 그림으로 그려 넣는다 (공정관리와 같은 방식)
 function bandPng(parts, pw) {
-  const S = 3, W = Math.round(pw * S), H = Math.round(BAND * S)
+  const S = 4, W = Math.round(pw * S), H = Math.round(BAND * S)
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H
   const ctx = cv.getContext('2d')
   ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.fillRect(0, 0, W, H)
   ctx.fillStyle = '#111827'; ctx.textBaseline = 'middle'
-  ctx.font = `700 ${Math.round(H * 0.42)}px 'Malgun Gothic','Noto Sans KR',sans-serif`
+  ctx.font = `700 ${Math.round(H * 0.52)}px 'Malgun Gothic','Noto Sans KR',sans-serif`
   const pad = Math.round(8 * MM2PT * S)
   if (parts.l) { ctx.textAlign = 'left'; ctx.fillText(parts.l, pad, H / 2) }
   if (parts.c) { ctx.textAlign = 'center'; ctx.fillText(parts.c, W / 2, H / 2) }
@@ -191,13 +191,30 @@ const dataBytes = (url) => Uint8Array.from(atob(url.split(',')[1]), (c) => c.cha
 const hfParts = (hf, o, pg, total) => ({ l: fillTokens(hf.l, o, pg, total), c: fillTokens(hf.c, o, pg, total), r: fillTokens(hf.r, o, pg, total) })
 const hfAny = (p) => !!(p.l || p.c || p.r)
 
-async function drawBands(out, pg, o, no, total, hf) {
-  const pw = pg.getWidth(), ph = pg.getHeight()
+// v4.306.4 — 보이는 영역(CropBox, 없으면 MediaBox)을 원점까지 그대로 쓴다.
+//   예전엔 (0,0) 에서 시작한다고 보고 그려서, 원점이 0 이 아닌 PDF(CAD · 스캔)는 위나 아래가 잘리거나 띠 · QR 이 밀렸다
+const normBox = (r) => {   // 모서리가 뒤집혀 적힌 상자도 바로잡는다
+  const x0 = Math.min(r.x, r.x + r.width), x1 = Math.max(r.x, r.x + r.width)
+  const y0 = Math.min(r.y, r.y + r.height), y1 = Math.max(r.y, r.y + r.height)
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+}
+function visBox(pg) {
+  const m = normBox(pg.getMediaBox())
+  let c = null; try { c = normBox(pg.getCropBox()) } catch { /* 없음 */ }
+  if (!c || !(c.width > 0) || !(c.height > 0)) return m
+  // CropBox 는 MediaBox 안쪽만 보인다 (PDF 규칙) — 겹치는 부분만
+  const x0 = Math.max(m.x, c.x), y0 = Math.max(m.y, c.y)
+  const x1 = Math.min(m.x + m.width, c.x + c.width), y1 = Math.min(m.y + m.height, c.y + c.height)
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : m
+}
+async function drawBands(out, pg, o, no, total, hf, box = null) {
+  const b = box || visBox(pg)
+  const pw = b.width, ph = b.height
   for (const [k, top] of [['header', true], ['footer', false]]) {
     const h = hf[k]; if (!h?.on) continue
     const p = hfParts(h, o, no, total); if (!hfAny(p)) continue
     const img = await out.embedPng(dataBytes(bandPng(p, pw)))
-    pg.drawImage(img, { x: 0, y: top ? ph - BAND : 0, width: pw, height: BAND })
+    pg.drawImage(img, { x: b.x, y: top ? b.y + ph - BAND : b.y, width: pw, height: BAND })
   }
 }
 
@@ -208,9 +225,9 @@ async function addWo(out, bytes, o, qrPng, from, total, hf) {
   const pages = await out.copyPages(src, src.getPageIndices())
   for (let i = 0; i < pages.length; i++) {
     const pg = pages[i]; out.addPage(pg)
-    const pw = pg.getWidth(), ph = pg.getHeight(), qs = ph * 0.20
-    pg.drawImage(qrPng, { x: pw * 0.850 - qs / 2, y: ph * 0.281 - qs / 2 + ph * 0.01, width: qs, height: qs })
-    await drawBands(out, pg, o, from + i, total, hf)
+    const b = visBox(pg), pw = b.width, ph = b.height, qs = ph * 0.20
+    pg.drawImage(qrPng, { x: b.x + pw * 0.850 - qs / 2, y: b.y + ph * 0.281 - qs / 2 + ph * 0.01, width: qs, height: qs })
+    await drawBands(out, pg, o, from + i, total, hf, b)
   }
   return pages.length
 }
@@ -222,11 +239,12 @@ async function addDwg(out, bytes, o, from, total, hf) {
   const idxs = src.getPageIndices()
   for (let i = 0; i < idxs.length; i++) {
     const sp = src.getPage(idxs[i])
-    const sw = sp.getWidth(), sh = sp.getHeight()
+    const vb = visBox(sp), sw = vb.width, sh = vb.height
     let rot = 0; try { rot = ((sp.getRotation().angle % 360) + 360) % 360 } catch { /* 회전 없음 */ }
     const turned = rot === 90 || rot === 270
     const vw = turned ? sh : sw, vh = turned ? sw : sh
-    const emb = await out.embedPage(sp)
+    // 보이는 영역만 원점까지 맞춰 가져온다 (pdf-lib 기본은 MediaBox 를 (0,0) 부터로 봐서 원점이 다르면 잘림)
+    const emb = await out.embedPage(sp, { left: vb.x, bottom: vb.y, right: vb.x + sw, top: vb.y + sh })
     const land = vw >= vh, pw = land ? A4_LONG : A4_SHORT, ph = land ? A4_SHORT : A4_LONG
     const pg = out.addPage([pw, ph])
     const padX = 3 * MM2PT, boxW = Math.max(1, pw - padX * 2), boxH = Math.max(1, ph - topB - botB)

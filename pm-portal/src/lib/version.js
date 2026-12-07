@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.306.3'
+export const APP_VERSION = 'v4.306.4'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.306.3'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.306.4',
+    date: '2026-12-07',
+    changes: [
+      '하네스 출도 · 작업지시서 · 도면 출력 — 도면 위아래가 잘리던 것 고침: 페이지 영역(MediaBox · CropBox)이 (0,0) 에서 시작하지 않는 PDF(CAD · 스캔)도 보이는 영역 그대로 A4 에 맞춤. 작업지시서 QR · 머릿말 · 꼬리말도 그 영역 기준으로. 머릿말 · 꼬리말 글자를 공정관리와 같은 크기(띠 높이 52%)로',
+    ],
+  },
   {
     version: 'v4.306.3',
     date: '2026-12-07',
