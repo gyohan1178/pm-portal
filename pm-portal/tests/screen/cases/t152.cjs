@@ -10,7 +10,7 @@ const ok = (c, m, x) => { if (c) { pass++; console.log('  ✓ ' + m) } else { fa
   let p = await open('&proffail=5'); await p.waitForTimeout(4000)
   ok(!!(await p.$('[data-profile-failed]')) && !(await p.$('tbody tr')), '계정 정보 실패: 다시 받기 화면 (다른 화면으로 안 감)')
   await p.evaluate(() => { window.__S.READFAILALL.pm_profiles = 0 })
-  await p.locator('[data-profile-failed] button').click(); await p.waitForTimeout(3000)
+  await p.locator('[data-profile-failed] button', { hasText: '다시 받기' }).click(); await p.waitForTimeout(3000)
   ok(!(await p.$('[data-profile-failed]')) && await p.locator('td[data-inv-qty]').count() > 0, '다시 받기 → 원래 화면(재고현황)', p.url())
   await p.close()
 

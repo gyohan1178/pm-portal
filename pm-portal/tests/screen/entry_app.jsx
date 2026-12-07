@@ -396,6 +396,22 @@ try { if (_qs.get('moneyoff')) localStorage.removeItem('pm.oi.money'); else loca
 if (_qs.get('livefail')) S.READFAIL = { pm_order_line_live_v: +_qs.get('livefail') }
 // v4.288.0 ?proffail=N 계정 정보(pm_profiles) 읽기가 N번 실패
 if (_qs.get('proffail')) S.READFAILALL = { ...(S.READFAILALL || {}), pm_profiles: +_qs.get('proffail') }
+// v4.307.0 카카오 연결 필수 — ?kakaoid=0|1 연결 여부 · ?kakaoreq=1 스위치 켜짐 · ?nochk=1 확인 표 없음(SQL 전)
+if (_qs.has('kakaoid')) {
+  let linked = _qs.get('kakaoid') === '1'
+  const ids = () => (linked ? [{ provider: 'email' }, { provider: 'kakao' }] : [{ provider: 'email' }])
+  const gs = client.auth.getSession
+  client.auth.getSession = async () => { const r = await gs(); if (r?.data?.session?.user) r.data.session.user.identities = ids(); return r }
+  client.auth.getUserIdentities = async () => ({ data: { identities: ids() }, error: null })
+  client.auth.linkIdentity = async () => { S.LINKCALL = (S.LINKCALL || 0) + 1; return { data: {}, error: null } }
+  client.auth.signOut = async () => { S.SIGNED_OUT = true; return { error: null } }
+  window.__setLinked = (v) => { linked = v }
+  S.DATA.pm_profile_check = []
+}
+if (_qs.get('kakaoreq') === '1') S.DATA.pm_settings = [...(S.DATA.pm_settings || []), { key: 'kakao_required', value: true }]
+if (_qs.get('nochk') === '1') S.MISSING = [...(S.MISSING || []), 'pm_profile_check']
+if (_qs.get('chkseed') === '1') S.DATA.pm_profile_check = [{ user_id: 'u1', ok: false, want_name: '김교한2', want_dept: '영업', checked_at: new Date().toISOString(), done_at: null, done_by: null }]
+if (_qs.get('chkseed') === '2') S.DATA.pm_profile_check = [{ user_id: 'u1', ok: false, want_name: null, want_dept: '', checked_at: new Date().toISOString(), done_at: null, done_by: null }]
 if (_qs.get('moneyfail')) S.RPCFAIL = { pm_order_money: +_qs.get('moneyfail') }
 window.__S = S
 if (_qs.get('nov')) S.MISSING = [...(S.MISSING || []), 'pm_order_line_live_v', 'pm_order_line_hist_v', 'pm_order_money']

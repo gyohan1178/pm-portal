@@ -10,6 +10,7 @@ import { useTableSort } from '../../hooks/useTableSort'
 import { SkeletonRows, SkeletonCards } from '../../components/ux/Skeleton'
 import { kstYmd } from '../../lib/utils'
 import { fetchKakaoStatus, kakaoTarget } from '../../lib/oauth'
+import { fetchProfileChecks, markProfileCheckDone } from '../../lib/kakaoRequired'
 
 const USER_COLS = [
   { key:'name',       label:'이름',   defaultWidth:120 },
@@ -45,6 +46,25 @@ export default function UserManagement() {
   // 카카오 로그인 연결 현황 (v4.255.0) — 함수가 없으면(SQL 전) null 이라 진행률 칸이 안 보인다
   const { data: kakao = null } = useQuery({ queryKey: ['kakaoLoginStatus'], queryFn: fetchKakaoStatus, staleTime: 60 * 1000 })
   const [onlyUnlinked, setOnlyUnlinked] = useState(false)
+  // 부서 · 이름 확인 (v4.307.0) — 표가 없으면(SQL 전) null 이라 칸이 안 보인다
+  const { data: checks = null } = useQuery({ queryKey: ['profileChecks'], queryFn: fetchProfileChecks, staleTime: 60 * 1000 })
+  const fixMut = useMutation({
+    mutationFn: async ({ p, c, apply }) => {
+      if (apply) {
+        const patch = {}
+        if (c.want_name != null && c.want_name !== p.name) patch.name = c.want_name
+        if (c.want_dept != null && (c.want_dept || null) !== (p.dept || null)) patch.dept = c.want_dept || null   // '' = 없음으로
+        if (Object.keys(patch).length) {
+          const { error } = await supabase.from('pm_profiles').update(patch).eq('id', p.id)
+          if (error) throw error
+        }
+      }
+      await markProfileCheckDone(p.id, myId)
+      return apply
+    },
+    onSuccess: (apply) => { toastSuccess(apply ? '반영했습니다' : '요청을 닫았습니다'); qc.invalidateQueries({ queryKey: ['profiles'] }); qc.invalidateQueries({ queryKey: ['profileChecks'] }) },
+    onError: (e) => toastError('정정 반영 오류: ' + e.message),
+  })
 
   const mut = useMutation({
     mutationFn: async ({ id, patch }) => {
@@ -91,6 +111,8 @@ export default function UserManagement() {
   const linkedN = kakao ? targets.filter(p => kakao.has(p.id)).length : 0
   const unlinked = kakao ? targets.filter(p => !kakao.has(p.id)) : []
   const pct = targets.length ? Math.round((linkedN / targets.length) * 100) : 0
+  const checkedN = checks ? targets.filter(p => checks.has(p.id)).length : 0
+  const fixes = checks ? active.map(p => ({ p, c: checks.get(p.id) })).filter(({ c }) => c && !c.ok && !c.done_at) : []
   const list = tab === 'pending' ? pending : tab === 'active' ? (kakao && onlyUnlinked ? unlinked : active) : rejected
   const KakaoTag = ({ p }) => {
     if (!kakao || tab !== 'active') return <span className="text-slate-300">-</span>
@@ -124,6 +146,29 @@ export default function UserManagement() {
           </div>
           <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
           <p className="text-[11px] text-slate-400 break-keep">현장 계정은 빠집니다. 연결 안 한 사람은 포털을 열 때 안내 창이 뜹니다 (미루면 그 기기에서는 그날 안 뜸).</p>
+          {checks && <p className="text-[11px] text-slate-500" data-check-progress>부서 · 이름 확인 <b className="text-slate-800">{checkedN}</b> / {targets.length}명 (카카오 연결 필수가 켜진 뒤, 연결하면서 한 번 확인합니다)</p>}
+        </div>
+      )}
+
+      {tab === 'active' && fixes.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 sm:p-4 space-y-2" data-fix-box>
+          <b className="text-sm text-amber-900">이름 · 부서 정정 요청 {fixes.length}건</b>
+          <ul className="divide-y divide-amber-100">
+            {fixes.map(({ p, c }) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-xs" data-fix-row={p.email}>
+                <span className="text-slate-500 min-w-0 truncate">{p.email}</span>
+                <span>이름 <b>{p.name || '-'}</b>{c.want_name != null && c.want_name !== p.name && <> → <b className="text-violet-700">{c.want_name}</b></>}</span>
+                <span>부서 <b>{p.dept || '-'}</b>{c.want_dept != null && (c.want_dept || null) !== (p.dept || null) && <> → <b className="text-violet-700">{c.want_dept || '없음'}</b></>}</span>
+                <span className="text-slate-400">{kstYmd(c.checked_at)}</span>
+                <span className="ml-auto flex gap-1">
+                  <button type="button" data-fix-apply disabled={fixMut.isPending} onClick={() => fixMut.mutate({ p, c, apply: true })}
+                    className="px-2.5 py-1 rounded-md bg-violet-600 text-white font-semibold hover:bg-violet-700 disabled:opacity-50">반영</button>
+                  <button type="button" data-fix-skip disabled={fixMut.isPending} onClick={() => fixMut.mutate({ p, c, apply: false })}
+                    className="px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-500 font-semibold hover:bg-slate-50 disabled:opacity-50">닫기</button>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
