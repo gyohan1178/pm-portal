@@ -31,8 +31,8 @@ const OBJ = {
   '설비': { c: 0xfed7aa, h: 1.2 },
   '문서': { c: 0xe7e5e4, h: 0.4 },
   '기타': { c: 0xf1f5f9, h: 0.5 },
-  // v4.305.0 — 방: 바닥에 옅은 주황을 깔고 둘레에 낮은 벽만 (안쪽 선반 랙이 보이게)
-  '방': { c: 0xffedd5, h: 0.03, wall: 0xfb923c },
+  // v4.305.0 — 방: 바닥만 옅게. 벽은 창고 벽처럼 「기둥」 시설물로 세운다 (v4.306.3 — 주황 낮은 벽은 다른 벽과 안 맞아 뺌)
+  '방': { c: 0xf1f5f9, h: 0.03 },
 }
 const BOXC = [0xd8b07c, 0xcfa46c, 0xe2bf8e, 0xc79a62, 0x8fb3e8, 0xe9e3d6]
 
@@ -142,14 +142,7 @@ export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 70, 
       let c = st.c
       if (o.color && o.kind !== '기둥' && o.kind !== '벽') { try { c = new THREE.Color(o.color).getHex() } catch (e) { c = st.c } }
       box(w, st.h, d, c, x, st.h / 2, z, null, st.h > 0.1)
-      if (st.wall) {
-        const t = 0.12, wh = 0.7, wm = lam(st.wall)
-        box(w, wh, t, wm, x, wh / 2, z - d / 2 + t / 2, null)
-        box(w, wh, t, wm, x, wh / 2, z + d / 2 - t / 2, null)
-        box(t, wh, d, wm, x - w / 2 + t / 2, wh / 2, z, null)
-        box(t, wh, d, wm, x + w / 2 - t / 2, wh / 2, z, null)
-      }
-      if (o.kind !== '기둥' && o.kind !== '벽' && (o.label || o.kind) && Number(o.grid_w) >= 3) addLabel(o.label || o.kind, x, (st.wall ? 0.7 : st.h) + 0.8, st.wall ? z - d / 2 : z, null)   // 방은 앞쪽 벽 위 — 안쪽 랙 이름표와 안 겹치게
+      if (o.kind !== '기둥' && o.kind !== '벽' && (o.label || o.kind) && Number(o.grid_w) >= 3) addLabel(o.label || o.kind, x, st.h + 0.8, o.kind === '방' ? z - d / 2 + 0.6 : z, null)   // 방은 위쪽 가장자리 — 안쪽 팔레트 번호와 안 겹치게
     })
 
     // 랙 — 기둥·선반·상자
@@ -176,13 +169,34 @@ export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 70, 
       const LV = Math.min(mv ? 10 : 8, Math.max(1, Number(r.levels_cnt) || 1))
       const lvh = mv ? Math.min(LVH, 3.4 / LV) : LVH
       const NC = Math.min(60, Math.max(1, Number(r.rows_cnt) || 1))
-      const H = LV * lvh + 0.3
+      // 방 팔레트(RM, 1층) — 선반 없이 바닥에 팔레트를 띄엄띄엄 놓고 번호(칸 = 팔레트 No)를 단다 (v4.306.3)
+      const pal = /^RM\d/i.test(r.code) && LV === 1
+      const H = pal ? 1.3 : LV * lvh + 0.3
       const pct = pctOf(r), st = stOf(pct), rnd = rng(r.code)
       const g = new THREE.Group()
       g.position.set(X((Number(r.grid_x) || 0) + gwR / 2), 0, Z((Number(r.grid_y) || 0) + ghR / 2))
       if (vert) g.rotation.y = Math.PI / 2
       scene.add(g)
       const pad = box(L + 0.1, 0.05, W + 0.16, lam(COL[st].g), 0, 0.025, 0, g, false)
+      let boxes, cap
+      if (pal) {
+        // 팔레트 = 나무 받침 + 상자 더미. 몇 번 팔레트가 찼는지는 모르므로(칸별 자료는 랙을 눌러야 옴) 앞에서부터 사용 칸 수만큼
+        //   세로로 놓인 랙은 그룹이 돌아가 있어 2D(위 = 1번)와 맞추려고 방향을 뒤집는다
+        const pw = L / NC * 0.62, nUse = Math.min(NC, Number(r.cells_used) || 0), stack = []
+        const px = (c) => (vert ? 1 : -1) * (L / 2 - (c + 0.5) * L / NC)
+        inst(unit, lam(0xc8a26b), Array.from({ length: NC }, (_, c) => [px(c), 0.08, 0, pw, 0.14, W * 0.9]), g)
+        for (let c = 0; c < nUse; c++) for (let k = 0; k < 3; k++) for (const s of [-1, 1]) {
+          stack.push([px(c) + s * pw / 4, 0.15 + 0.17 + k * 0.34, 0, pw / 2 * 0.92, 0.32, W * 0.8, boxColors[Math.floor(rnd() * 4)]])
+        }
+        boxes = inst(unit, boxMat, stack, g)
+        if (!stack.length) boxes.setColorAt(0, boxColors[0])
+        cap = box(L, 0.03, 0.1, COL[st].b, 0, 0.02, W / 2 + 0.12, g, false)   // 사용률 색은 앞쪽 바닥 줄로
+        g.updateMatrixWorld(true)
+        for (let c = 0; c < NC; c++) {
+          const v3 = g.localToWorld(new THREE.Vector3(px(c), nUse > c ? 1.35 : 0.45, 0))
+          addLabel(String(c + 1), v3.x, v3.y, v3.z, r.code)   // 랙과 같이 거름(상태 필터)에 따라 숨김
+        }
+      } else {
       const nb = Math.max(1, Math.round(L / 2.3)), posts = []
       for (let i = 0; i <= nb; i++) for (const s of [-1, 1]) posts.push([-L / 2 + i * L / nb, H / 2, s * W / 2, 0.08, H, 0.08])
       for (const s of [-1, 1]) posts.push([0, H, s * W / 2, L, 0.08, 0.08])
@@ -192,13 +206,14 @@ export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 70, 
       for (let c = 0; c < NC; c++) for (let l = 0; l < LV; l++) slots.push({ c, l, k: l + rnd() * 1.7 })
       slots.sort((a, b) => a.k - b.k)
       const nFill = Math.min(slots.length, Math.round(pct / 100 * slots.length))
-      const boxes = inst(unit, boxMat, slots.slice(0, nFill).map((q) => {
+      boxes = inst(unit, boxMat, slots.slice(0, nFill).map((q) => {
         const sy = lvh * (0.5 + rnd() * 0.32)
         return [-L / 2 + (q.c + 0.5) * L / NC, 0.15 + q.l * lvh + sy / 2, 0, L / NC * (0.66 + rnd() * 0.2), sy, W * 0.82, boxColors[Math.floor(rnd() * boxColors.length)]]
       }), g)
       // 상자가 하나도 없는 랙도 색 정보는 있어야 한다 (없으면 three r128~ 에서 화면 전체가 안 그려진다)
       if (!nFill) boxes.setColorAt(0, boxColors[0])
-      const cap = box(L, 0.1, 0.2, COL[st].b, 0, H + 0.09, 0, g, false)
+      cap = box(L, 0.1, 0.2, COL[st].b, 0, H + 0.09, 0, g, false)
+      }
       const pickMat = new THREE.MeshBasicMaterial({ color: 0x4f46e5, transparent: true, opacity: 0, depthWrite: false })
       disposables.push(pickMat)
       const pick = new THREE.Mesh(geo(L + 0.1, H + 0.2, W + 0.16), pickMat)

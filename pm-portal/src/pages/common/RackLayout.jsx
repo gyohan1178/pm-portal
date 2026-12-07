@@ -32,8 +32,9 @@ const OBJ_STYLE = {
   '설비': { bg: '#fed7aa', fg: '#9a3412' },
   '문서': { bg: '#e7e5e4', fg: '#57534e' },
   '기타': { bg: '#f1f5f9', fg: '#64748b' },
-  // v4.305.0 — 1구역 방처럼 벽으로 막힌 공간. 바닥에 옅게 깔고 점선 테두리 · 이름은 왼쪽 위 (안쪽 선반 랙을 가리지 않게)
-  '방': { bg: 'rgba(255,237,213,.55)', fg: '#9a3412' },
+  // v4.305.0 — 1구역 방처럼 벽으로 막힌 공간. 바닥만 옅게 · 이름은 왼쪽 위 (안쪽 랙을 가리지 않게)
+  //   벽은 창고 벽처럼 「기둥」으로 세운다 (v4.306.3 — 주황 테두리는 다른 벽과 안 맞아 뺌)
+  '방': { bg: 'rgba(241,245,249,.7)', fg: '#475569' },
 }
 
 // 창고 배치도. 기둥 때문에 랙 간격이 일정하지 않아
@@ -758,7 +759,7 @@ export default function RackLayout() {
                       color: printMode
                         ? (o.kind === '기둥' || o.kind === '벽' ? '#fff' : '#111')
                         : st.fg,
-                      border: o.kind === '방' ? `2px dashed ${printMode ? '#333' : '#ea580c'}`
+                      border: o.kind === '방' ? `1px dashed ${printMode ? '#333' : '#94a3b8'}`
                         : printMode ? '1px solid #333' : 'none',
                       fontSize: Math.max(8, Math.round(CELL * 0.62)),
                       display: 'flex',
@@ -801,6 +802,8 @@ export default function RackLayout() {
                 const gw = r.grid_w ?? 2, gh = r.grid_h ?? 8
                 const w = gw * CELL, h = gh * CELL
                 const vertical = h > w
+                // 방 팔레트(RM, 1층) — 칸 = 팔레트 No. 팔레트를 띄엄띄엄 그리고 번호를 단다 (v4.306.3)
+                const pal = /^RM\d/i.test(r.code) && (Number(r.levels_cnt) || 1) === 1 && !printMode
                 return (
                   <div key={r.code}
                     onMouseDown={e => grab(e, 'rack', r.code, r.grid_x ?? 0, r.grid_y ?? 0, gw, gh)}
@@ -810,22 +813,37 @@ export default function RackLayout() {
                     style={{
                       position: 'absolute', left: (r.grid_x ?? 0) * CELL, top: (r.grid_y ?? 0) * CELL,
                       width: w, height: h,
-                      border: pick?.type === 'rack' && pick.id === r.code ? '3px solid #4f46e5' : `2px solid ${col.b}`,
-                      background: col.g, color: col.f,
+                      border: pick?.type === 'rack' && pick.id === r.code ? '3px solid #4f46e5' : pal ? `1px dashed ${col.b}` : `2px solid ${col.b}`,
+                      background: pal ? 'transparent' : col.g, color: col.f,
                       borderRadius: 4, boxShadow: pick?.type === 'rack' && pick.id === r.code ? '0 0 0 3px rgba(79,70,229,.2)' : '0 1px 2px rgba(15,23,42,.08)', cursor: editing ? 'grab' : 'pointer',
                       display: 'flex', flexDirection: 'column',
                       alignItems: 'center', justifyContent: vertical ? 'flex-start' : 'center',
                       paddingTop: vertical ? 3 : 0, gap: 1,
                       fontSize: 10, fontWeight: 700, overflow: 'hidden',
                     }}>
+                    {pal && (
+                      <div data-pallets style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: vertical ? 'column' : 'row', justifyContent: 'space-around', alignItems: 'center' }}>
+                        {Array.from({ length: Number(r.rows_cnt) || 1 }, (_, i) => (
+                          <div key={i} title={`${r.code}-${pad(i + 1)}-1 · 팔레트 ${i + 1}`} style={{
+                            width: vertical ? '80%' : `${62 / (Number(r.rows_cnt) || 1)}%`,
+                            height: vertical ? `${62 / (Number(r.rows_cnt) || 1)}%` : '80%',
+                            background: '#f3e2c4', border: `2px solid ${col.b}`, borderRadius: 3,
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontFamily: 'ui-monospace,Menlo,monospace', fontWeight: 800,
+                            fontSize: Math.max(9, Math.round(CELL * 0.8)), color: '#78350f',
+                          }}>{i + 1}</div>
+                        ))}
+                      </div>
+                    )}
                     <span style={{
                       fontFamily: 'ui-monospace,Menlo,monospace',
                       fontSize: Math.max(printMode ? 13 : 10, Math.round(CELL * (printMode ? 1.05 : 0.85))),
                       fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px',
+                      ...(pal ? { position: 'absolute', left: 2, top: -1, fontSize: Math.max(9, Math.round(CELL * 0.6)), zIndex: 1 } : {}),
                     }}>{r.code}</span>
                     {/* 긴 랙은 반대쪽 끝에도 코드를 적는다.
                         창고에서 어느 방향으로 다가와도 랙을 알아볼 수 있어야 한다. */}
-                    {(vertical ? h : w) > CELL * 12 && (
+                    {!pal && (vertical ? h : w) > CELL * 12 && (
                       <span style={{
                         position: 'absolute',
                         ...(vertical ? { bottom: 3, left: 0, right: 0 } : { right: 4, top: 0, bottom: 0 }),
@@ -836,7 +854,7 @@ export default function RackLayout() {
                         writingMode: 'horizontal-tb',
                       }}>{r.code}</span>
                     )}
-                    {(vertical ? h : w) > CELL * 5 && (
+                    {!pal && (vertical ? h : w) > CELL * 5 && (
                       printMode ? (
                         // 인쇄물에는 사용률 대신 규격을 적는다. 위치를 손으로 쓸 때 참고가 된다
                         <span style={{

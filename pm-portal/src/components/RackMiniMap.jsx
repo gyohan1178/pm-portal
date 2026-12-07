@@ -51,7 +51,7 @@ export default function RackMiniMap({ code, racks = [], objs = [], width = 380 }
               left: (o.grid_x || 0) * CELL, top: (o.grid_y || 0) * CELL,
               width: (o.grid_w || 1) * CELL, height: (o.grid_h || 1) * CELL,
               background: o.kind === '방' ? 'transparent' : (o.color || '#e2e8f0'), opacity: 0.5,
-              border: o.kind === '방' ? '1px dashed #ea580c' : undefined,   // v4.305.0 방은 테두리만
+              border: o.kind === '방' ? '1px dashed #94a3b8' : undefined,   // v4.305.0 방은 테두리만 (벽은 기둥으로)
             }} />
         ))}
 
