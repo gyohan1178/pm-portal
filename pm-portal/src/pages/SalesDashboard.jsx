@@ -142,7 +142,7 @@ export default function SalesDashboard() {
       <PageHead crumb="분석" title="매출 대시보드"
         desc={<>고객사 PO 기준 · 납기월 집계 · {year}년 합계 <b className="text-slate-600">{fmtEok(d.total)}억</b> <span className="text-emerald-600">(완료 {fmtEok(d.doneTotal)} · 예정 {fmtEok(d.pendingTotal)})</span>{lastUpdated && <span className="text-slate-300 ml-1">· 실적 갱신 {String(lastUpdated).slice(0,10)}</span>}</>}>
         <div className="flex items-center gap-2 flex-wrap">
-        <label className="flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+        <label className="flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-100">
           <span title="CCN=B(달러) PO에 적용">💱 USD</span>
           <input type="number" value={fx} onChange={e=>setFx(Number(e.target.value)||0)}
             className="w-16 text-right font-mono text-slate-900 outline-none" />

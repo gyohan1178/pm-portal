@@ -180,7 +180,7 @@ export default function EdNeedMatch({ rows, rules, onOpenRules, focus, onClearFo
                 <tr key={i} className="hover:bg-slate-50">
                   <td className="px-3 py-2 font-mono font-semibold text-slate-700">{itemLabel(p.item_id)}</td>
                   <td className="px-3 py-2 text-slate-600 max-w-[240px] truncate" title={it.name}>{it.name}</td>
-                  <td className="px-3 py-2 text-slate-500">{it.manufacturer} <span className="font-mono text-[10px] text-slate-400">{it.manufacturer_code}</span></td>
+                  <td className="px-3 py-2 text-slate-500">{it.manufacturer} <span className="font-mono text-[11px] text-slate-400">{it.manufacturer_code}</span></td>
                   <td className="px-3 py-2 text-center">{n0(dq.data.inv[p.item_id])}</td>
                   <td className={`px-3 py-2 text-center font-bold ${n != null && n < 0 ? 'text-red-600' : n != null && n <= 14 ? 'text-orange-600' : 'text-slate-600'}`}>{p.start === '9999-12-31' ? '날짜 없음' : md(p.start)}</td>
                   <td className="px-3 py-2 text-slate-500">{p.first ? `${p.first.row.pn} ${p.first.row.hogi} ${p.first.kind} ${WHICH_LABEL[p.first.which] || '미불출'}` : ''}</td>
@@ -210,9 +210,9 @@ export default function EdNeedMatch({ rows, rules, onOpenRules, focus, onClearFo
                   <span className="text-slate-400">{isOpen ? '▾' : '▸'}</span>
                   <span className="font-semibold text-slate-800">{c.row.pn}</span>
                   <span className="font-mono font-bold text-indigo-600">{c.row.hogi}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">{c.kind}</span>
-                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${c.which === 'harn' ? 'bg-teal-50 text-teal-700' : c.which === 'elec' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-600'}`}>{WHICH_LABEL[c.which] || '미불출 자재'}</span>
-                  {c.proj && <span className="text-[10px] text-slate-400 font-mono" title="연결된 BOM">BOM {c.proj.code}</span>}
+                  <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold">{c.kind}</span>
+                  <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${c.which === 'harn' ? 'bg-teal-50 text-teal-700' : c.which === 'elec' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-600'}`}>{WHICH_LABEL[c.which] || '미불출 자재'}</span>
+                  {c.proj && <span className="text-[11px] text-slate-400 font-mono" title="연결된 BOM">BOM {c.proj.code}</span>}
                   <span className={`font-semibold ${n == null ? 'text-slate-300' : n < 0 ? 'text-red-600' : n <= 7 ? 'text-orange-600' : 'text-slate-500'}`}>
                     불출 {c.due ? md(c.due) : '날짜 없음'}{n != null && n >= 0 ? ` (D-${n})` : ''}
                   </span>

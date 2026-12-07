@@ -1424,7 +1424,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
         <div className="grid grid-cols-2 gap-6 mb-4 text-xs">
           <div>
             <div className="font-bold text-sm text-slate-800 border-b border-slate-300 pb-1 mb-2">{ko ? '수신' : 'Issued by'}
-              {etcCust && <span className="no-print ml-2 px-1.5 py-[1px] rounded-full bg-slate-100 text-slate-500 text-[10.5px] font-bold" data-etc-cust title="견적 접수에서 「기타 · 직접 입력」한 고객사 — BOM 기준 고객사(제스코 → AXCELIS 등)의 등록 BOM 으로 찾고, 고객사 없이 저장합니다. 위에서 고객사를 바꾸면 풀립니다">기타 고객사 · {etcCust}</span>}</div>
+              {etcCust && <span className="no-print ml-2 px-1.5 py-[1px] rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold" data-etc-cust title="견적 접수에서 「기타 · 직접 입력」한 고객사 — BOM 기준 고객사(제스코 → AXCELIS 등)의 등록 BOM 으로 찾고, 고객사 없이 저장합니다. 위에서 고객사를 바꾸면 풀립니다">기타 고객사 · {etcCust}</span>}</div>
             {isSales
               ? <div className="flex items-center gap-1"><input value={issuedTo} onChange={(e) => setIssuedTo(e.target.value)} data-quote-issued
                   className="qi w-full font-bold text-sm" placeholder={ko ? '고객사 이름' : 'AXCELIS Corp.'} />{ko && <span className="font-bold text-sm shrink-0">귀중</span>}</div>
@@ -1532,18 +1532,18 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                   <td className="py-1.5 text-slate-400">{i + 1}</td>
                   <td className="py-1.5">
                     <input value={l.std_code} onChange={(e) => patch(l.key, { std_code: e.target.value })} className="qi font-mono w-full" />
-                    {l.kind === 'assy' && <span className="no-print text-[10px] font-bold text-sky-600">ASSY</span>}
-                    {l.tempBom && <span className="no-print ml-1 text-[10px] font-bold text-violet-600" title="부품표 붙여넣기로 만든 줄 — BOM · 품목 등록 없음" data-temp-bom>부품표</span>}
+                    {l.kind === 'assy' && <span className="no-print text-[11px] font-bold text-sky-600">ASSY</span>}
+                    {l.tempBom && <span className="no-print ml-1 text-[11px] font-bold text-violet-600" title="부품표 붙여넣기로 만든 줄 — BOM · 품목 등록 없음" data-temp-bom>부품표</span>}
                     {l.tempBom && isSales && (l.priceReq
-                      ? <div className="no-print text-[10px] font-bold text-amber-700 mt-0.5" data-paste-req-done title="견적 접수 현황에서 진행을 보세요">💲 단가 요청함 · {l.priceReq.title}</div>
+                      ? <div className="no-print text-[11px] font-bold text-amber-700 mt-0.5" data-paste-req-done title="견적 접수 현황에서 진행을 보세요">💲 단가 요청함 · {l.priceReq.title}</div>
                       : l.noPrice > 0 && <button type="button" onClick={() => requestPastePrice(l)} disabled={reqBusy === l.key} data-paste-req
                           title="단가 없는 부품을 구매자재에 요청합니다 — 견적 접수 현황에 건이 생깁니다"
-                          className="no-print block mt-0.5 px-1.5 py-[1px] rounded border border-amber-300 bg-amber-50 text-amber-700 text-[10px] font-bold hover:bg-amber-100 disabled:opacity-40">{reqBusy === l.key ? '요청 중…' : '💲 단가 요청'}</button>)}
+                          className="no-print block mt-0.5 px-1.5 py-[1px] rounded border border-amber-300 bg-amber-50 text-amber-700 text-[11px] font-bold hover:bg-amber-100 disabled:opacity-40">{reqBusy === l.key ? '요청 중…' : '💲 단가 요청'}</button>)}
                     {/* 어셈블리는 부품에서 뽑은 최장 납기를 보여주기만 하고,
                         단품은 여기가 유일한 입력 자리라 직접 적을 수 있게 둔다. */}
                     {l.kind === 'assy' ? (
                       (l.lt != null || l.moq != null) && (
-                        <div className="no-print text-[10px] text-slate-400 mt-0.5 flex gap-1.5">
+                        <div className="no-print text-[11px] text-slate-400 mt-0.5 flex gap-1.5">
                           {l.lt != null && (
                             <span title="부품 중 가장 긴 납기">
                               L/T {l.lt}W<span className="text-slate-300"> 최장</span>
@@ -1552,7 +1552,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                         </div>
                       )
                     ) : (
-                      <div className="no-print text-[10px] text-slate-400 mt-0.5 flex items-center gap-1">
+                      <div className="no-print text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
                         <span>L/T</span>
                         <input type="number" value={l.lt ?? ''} placeholder="-"
                           title="표준 납기(주) — 적으면 품목 마스터에 저장됩니다"
@@ -1578,7 +1578,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                   <td className="py-1.5">
                     <input value={l.description} onChange={(e) => patch(l.key, { description: e.target.value })} className="qi w-full" />
                     {h && (
-                      <div className="no-print text-[10px] text-indigo-500 mt-0.5">
+                      <div className="no-print text-[11px] text-indigo-500 mt-0.5">
                         직전 {money(h.unit_price, h.currency)} {h.currency} · {h.quote_date} ({h.quote_no})
                         {num(h.labor_krw) > 0 && ` · 작업비 ${won(h.labor_krw)}`}
                       </div>
@@ -1593,7 +1593,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                       return (
                         <button type="button" onClick={() => setOpenParts((o) => ({ ...o, [l.key]: true }))} data-sale-assy={l.key}
                           title="같은 고객사에 전에 낸 부품 판매가를 그대로 씁니다 — ▼ 부품에서 부품마다 「지금 계산가로」 바꿀 수 있습니다"
-                          className="no-print block text-left text-[10px] text-emerald-700 mt-0.5 hover:underline">
+                          className="no-print block text-left text-[11px] text-emerald-700 mt-0.5 hover:underline">
                           🏷 판매 실적가 부품 {used.length}/{ps.length}
                           {warn > 0 && <span className="ml-1 font-bold text-rose-600">⚠ 마진 낮음 {warn}</span>}
                         </button>
@@ -1836,11 +1836,11 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
             {leadTouched && leadTime !== autoLead ? (
               <button type="button" onClick={() => { setLeadTouched(false); setLeadTime(autoLead) }}
                 title="기본 납기와 부품 최장 L/T 로 되돌립니다"
-                className="no-print shrink-0 px-2 py-0.5 text-[10px] font-bold rounded border border-sky-200 text-sky-600 bg-sky-50 hover:bg-sky-100">
+                className="no-print shrink-0 px-2 py-0.5 text-[11px] font-bold rounded border border-sky-200 text-sky-600 bg-sky-50 hover:bg-sky-100">
                 ↩ 자동 {autoLead}
               </button>
             ) : (
-              <span className="no-print shrink-0 text-[10px] text-slate-400">
+              <span className="no-print shrink-0 text-[11px] text-slate-400">
                 자동{ltWeeks > baseWeeks
                   ? ` · 부품 최장 L/T ${ltWeeks}W 가 기본 ${baseWeeks}W 보다 김`
                   : ` · ${LEAD_LABEL[leadKind]} 기본`}
@@ -1997,7 +1997,7 @@ function SalePrevTag({ x, buyKrw, currency, sellRate, tiers, compact, parent, on
   const otherAssy = sp.parent_code && parent && String(sp.parent_code).toUpperCase() !== String(parent).toUpperCase()
   const tip = `${sp.quote_no || ''} · ${sp.quote_date || ''}${sp.parent_code ? ` · ${sp.parent_code} 세부` : ''}${sp.detail_sent ? ' · 세부견적 제출' : ''}${m != null ? ` · 지금 매입가 기준 마진 ${(m * 100).toFixed(1)}%` : ''}`
   return (
-    <div className={`no-print text-[10px] mt-0.5 ${compact ? 'text-right' : ''}`} data-sale-prev={on ? 'on' : 'off'} title={tip}>
+    <div className={`no-print text-[11px] mt-0.5 ${compact ? 'text-right' : ''}`} data-sale-prev={on ? 'on' : 'off'} title={tip}>
       <span className={on ? 'font-bold text-emerald-700' : 'text-slate-400 line-through'}>
         🏷 {money(sp.price, sp.currency)} {sp.currency !== 'KRW' ? sp.currency : '원'}
       </span>

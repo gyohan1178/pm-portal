@@ -115,7 +115,7 @@ function VendorPick({ vendors, value, name, onPick }) {
               onClick={() => { onPick(v); setOpen(false) }}
               className="block w-full text-left px-3 py-1.5 text-sm hover:bg-indigo-50">
               {v.name}
-              {v.category && <span className="ml-1 text-[10px] text-slate-400">{v.category}</span>}
+              {v.category && <span className="ml-1 text-[11px] text-slate-400">{v.category}</span>}
             </button>
           ))}
           {!hit.length && <p className="px-3 py-2 text-xs text-slate-400">찾는 거래처가 없습니다 — 아래에서 새로 등록하세요</p>}
@@ -418,7 +418,7 @@ function ExternalDist() {
           <div key={t} className={`rounded-xl border p-3 ${tone === 'warn' ? 'border-rose-200 bg-rose-50/60' : 'border-slate-200 bg-white'}`}>
             <div className="text-[12px] font-semibold text-slate-400">{t}</div>
             <div className={`text-2xl font-extrabold tabular-nums ${tone === 'warn' ? 'text-rose-600' : 'text-slate-800'}`}>{v}</div>
-            <div className="text-[10.5px] text-slate-400 leading-snug">{s}</div>
+            <div className="text-[11px] text-slate-400 leading-snug">{s}</div>
           </div>
         ))}
       </div>
@@ -477,21 +477,21 @@ function ExternalDist() {
                 <td className="px-2 py-2 tabular-nums text-slate-600">{r.dist_date}</td>
                 <td className="px-2 py-2">
                   <span className="font-semibold text-slate-700">{r.vendor_name}</span>
-                  {!r.vendor_id && <span className="ml-1 text-[10px] text-rose-500">미연결</span>}
-                  <div className="text-[10.5px] text-slate-400">{r.contact_name || '-'} {r.contact_email ? `· ${r.contact_email}` : ''}</div>
+                  {!r.vendor_id && <span className="ml-1 text-[11px] text-rose-500">미연결</span>}
+                  <div className="text-[11px] text-slate-400">{r.contact_name || '-'} {r.contact_email ? `· ${r.contact_email}` : ''}</div>
                 </td>
                 <td className="px-2 py-2">
                   <button onClick={() => setScrapFor(r.drawing_no)} title="이 도면을 받아 간 곳 전체 보기"
                     className="font-mono text-indigo-600 hover:underline">{r.drawing_no}</button>
-                  <div className="text-[10.5px] text-slate-400 truncate max-w-[200px]">{r.item_name || '-'}</div>
+                  <div className="text-[11px] text-slate-400 truncate max-w-[200px]">{r.item_name || '-'}</div>
                 </td>
                 <td className="px-2 py-2 text-slate-500">{r.issue_no || '-'}</td>
                 <td className="px-2 py-2 text-slate-500">{r.dist_form}</td>
                 <td className="px-2 py-2 text-slate-500">{r.reason}</td>
                 <td className="px-2 py-2">
-                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${r.status === '승인' ? 'bg-emerald-50 text-emerald-600'
+                  <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${r.status === '승인' ? 'bg-emerald-50 text-emerald-600'
                     : r.status === '반려' ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-500'}`}>{r.status}</span>
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-[11px] text-slate-400">
                     {r.approval_type}{r.approved_name ? ` · ${r.approved_name}` : ''}
                   </div>
                 </td>
@@ -539,9 +539,9 @@ function ExternalDist() {
                     <td className="py-1.5 tabular-nums text-slate-500">{r.dist_date}</td>
                     <td className="py-1.5">
                       <b className="text-slate-700">{r.vendor_name}</b>
-                      <div className="text-[10.5px] text-slate-400">{r.contact_name} {r.contact_email ? `· ${r.contact_email}` : ''}</div>
+                      <div className="text-[11px] text-slate-400">{r.contact_name} {r.contact_email ? `· ${r.contact_email}` : ''}</div>
                     </td>
-                    <td className="py-1.5 text-slate-500">{r.issue_no || '-'}{latestRev && String(r.issue_no || '').trim() === latestRev && <span className="ml-1 text-[10px] font-bold text-emerald-600">최신</span>}</td>
+                    <td className="py-1.5 text-slate-500">{r.issue_no || '-'}{latestRev && String(r.issue_no || '').trim() === latestRev && <span className="ml-1 text-[11px] font-bold text-emerald-600">최신</span>}</td>
                     <td className="py-1.5 text-slate-500">{r.dist_form}</td>
                     <td className={`py-1.5 tabular-nums ${r.scrap_notified_at ? 'text-slate-500' : 'text-rose-500'}`}>
                       {r.scrap_notified_at || '아직'}

@@ -50,11 +50,11 @@ export default function WeightCount({ unit: unitProp, canEdit, onUse, onSaveUnit
           <p className="text-[11px] font-bold text-slate-500 mb-1">① 개당 무게 — 샘플을 세어 올려 놓고 무게를 넣으세요</p>
           <div className="flex gap-2">
             <div className="flex-1">
-              <p className="text-[10px] text-slate-400 mb-0.5">샘플 개수</p>
+              <p className="text-[11px] text-slate-400 mb-0.5">샘플 개수</p>
               <input data-weight-sn type="number" inputMode="numeric" value={sn} onChange={(e) => setSn(e.target.value)} placeholder="예) 50" className={box} />
             </div>
             <div className="flex-1">
-              <p className="text-[10px] text-slate-400 mb-0.5">샘플 무게 (g)</p>
+              <p className="text-[11px] text-slate-400 mb-0.5">샘플 무게 (g)</p>
               <input data-weight-sw type="number" inputMode="decimal" value={sw} onChange={(e) => setSw(e.target.value)} placeholder="예) 25" className={box} />
             </div>
           </div>
@@ -80,11 +80,11 @@ export default function WeightCount({ unit: unitProp, canEdit, onUse, onSaveUnit
         <p className="text-[11px] font-bold text-slate-500 mb-1">{measure ? '② ' : ''}이 칸 전체 무게</p>
         <div className="flex gap-2">
           <div className="flex-[2]">
-            <p className="text-[10px] text-slate-400 mb-0.5">전체 무게 (g)</p>
+            <p className="text-[11px] text-slate-400 mb-0.5">전체 무게 (g)</p>
             <input data-weight-tw type="number" inputMode="decimal" value={tw} onChange={(e) => setTw(e.target.value)} placeholder="저울 숫자" className={box} />
           </div>
           <div className="flex-1">
-            <p className="text-[10px] text-slate-400 mb-0.5">통 · 봉투 (g)</p>
+            <p className="text-[11px] text-slate-400 mb-0.5">통 · 봉투 (g)</p>
             <input data-weight-tare type="number" inputMode="decimal" value={tare} onChange={(e) => setTare(e.target.value)} placeholder="0" className={box} />
           </div>
         </div>

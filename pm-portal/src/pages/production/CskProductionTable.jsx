@@ -68,18 +68,18 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
               <input type="checkbox" checked={ids.length > 0 && ids.every(id => sel.has(id))}
                 onChange={e => setSel(e.target.checked ? new Set(ids) : new Set())} />
             </th>
-            <th className={`${th} text-left`}>관리번호<br /><span className="text-[10px] font-semibold text-slate-300">NO/ · 구분</span></th>
+            <th className={`${th} text-left`}>관리번호<br /><span className="text-[11px] font-semibold text-slate-300">NO/ · 구분</span></th>
             <th className={th} title="포털에서 관리하는 진행 상태 — 일정표에는 없는 칸">상태</th>
             <th className={th} title="누르면 자재불출 ✔ — 상태가 제작 전이면 「제작대기」로 (v4.116.0)">자재<br />불출</th>
             <th className={th} title="누르면 제작완료 ✔ — 상태 「품질검수」로">제작<br />완료</th>
             <th className={`${th} bg-violet-50/60 text-violet-500`} title="품질 검수 — 합격이면 상태 「납품대기」로">품질<br />검수</th>
-            <th className={`${th} text-left`}>발주 번호<br /><span className="text-[10px] font-semibold text-slate-300">발주일자</span></th>
-            <th className={`${th} text-left`}>규격<br /><span className="text-[10px] font-semibold text-slate-300">PRE ASSY 품번</span></th>
-            <th className={`${th} text-left`}>Plnd<br /><span className="text-[10px] font-semibold text-slate-300">Prod order</span></th>
+            <th className={`${th} text-left`}>발주 번호<br /><span className="text-[11px] font-semibold text-slate-300">발주일자</span></th>
+            <th className={`${th} text-left`}>규격<br /><span className="text-[11px] font-semibold text-slate-300">PRE ASSY 품번</span></th>
+            <th className={`${th} text-left`}>Plnd<br /><span className="text-[11px] font-semibold text-slate-300">Prod order</span></th>
             <th className={th}>Q'TY</th>
-            <th className={`${th} text-left`}>납품 예정일<br /><span className="text-[10px] font-semibold text-slate-300">자재 반출일</span></th>
-            <th className={`${th} text-left`}>비고<br /><span className="text-[10px] font-semibold text-slate-300">비고1</span></th>
-            <th className={`${th} text-left`} title="지난주 일정 → 변경 후 일정 · 변경 현황">Option<br /><span className="text-[10px] font-semibold text-slate-300">변경 현황</span></th>
+            <th className={`${th} text-left`}>납품 예정일<br /><span className="text-[11px] font-semibold text-slate-300">자재 반출일</span></th>
+            <th className={`${th} text-left`}>비고<br /><span className="text-[11px] font-semibold text-slate-300">비고1</span></th>
+            <th className={`${th} text-left`} title="지난주 일정 → 변경 후 일정 · 변경 현황">Option<br /><span className="text-[11px] font-semibold text-slate-300">변경 현황</span></th>
           </tr>
         </thead>
         <tbody>
@@ -107,8 +107,8 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
                 <td className="px-1 py-2" data-kind-bar={barOf(r) || undefined} style={barOf(r) ? { boxShadow: `inset 3px 0 0 ${barOf(r)}` } : undefined}><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
                 <td data-no-select className="px-1.5 py-1.5 text-left font-mono font-bold text-indigo-600 cursor-pointer hover:underline" onClick={() => onEdit(r)}>
                   {r.hogi || '—'}
-                  <div className="font-normal text-[10.5px] text-slate-400">{c.no || '—'} · {c.gubun || r.part || '—'}</div>
-                  {c.gone && <span data-csk-gone className="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold font-sans" title={`${c.gone_at || ''} 올린 일정표부터 빠진 줄입니다 — 납품이 끝났으면 상태를 완료로 바꿔 주세요`}>일정표에서 빠짐</span>}
+                  <div className="font-normal text-[11px] text-slate-400">{c.no || '—'} · {c.gubun || r.part || '—'}</div>
+                  {c.gone && <span data-csk-gone className="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px] font-bold font-sans" title={`${c.gone_at || ''} 올린 일정표부터 빠진 줄입니다 — 납품이 끝났으면 상태를 완료로 바꿔 주세요`}>일정표에서 빠짐</span>}
                 </td>
                 <td data-no-select className="px-1.5 py-1.5">
                   <select value={r.status || 'PO접수'} onChange={e => onField(r.id, 'status', e.target.value)}
@@ -129,18 +129,18 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
                 </td>
                 <td className="px-1.5 py-1.5 text-left font-mono">
                   {!r.csk ? '—' : ordered ? <span className="text-slate-700">{c.po_no}</span>
-                    : <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold font-sans">{c.po_no || '발주 예정'}</span>}
-                  <div className="text-[10.5px] text-slate-400">{md(c.order_date) || '—'}</div>
+                    : <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold font-sans">{c.po_no || '발주 예정'}</span>}
+                  <div className="text-[11px] text-slate-400">{md(c.order_date) || '—'}</div>
                 </td>
-                <td className="px-1.5 py-1.5 text-left font-mono text-slate-700" title={[c.spec || r.pn, c.pre_assy && `PRE ASSY ${c.pre_assy}`, c.name || (r.csk ? '' : r.name), c.pn && `품번 ${c.pn}`, c.in_req && `입고 요청일 ${c.in_req}`, c.done && `납품 완료일 ${c.done}`].filter(Boolean).join(' · ') || undefined}><div className="truncate max-w-[170px]">{c.spec || r.pn || '—'}</div><div className="text-[10.5px] text-slate-400 truncate max-w-[170px]">{c.pre_assy || ''}</div></td>
-                <td className="px-1.5 py-1.5 text-left font-mono text-slate-600">{c.plnd || '—'}<div className={`text-[10.5px] ${/^tba$/i.test(c.prod || '') ? 'text-slate-300' : 'text-slate-400'}`}>{c.prod || '—'}</div></td>
+                <td className="px-1.5 py-1.5 text-left font-mono text-slate-700" title={[c.spec || r.pn, c.pre_assy && `PRE ASSY ${c.pre_assy}`, c.name || (r.csk ? '' : r.name), c.pn && `품번 ${c.pn}`, c.in_req && `입고 요청일 ${c.in_req}`, c.done && `납품 완료일 ${c.done}`].filter(Boolean).join(' · ') || undefined}><div className="truncate max-w-[170px]">{c.spec || r.pn || '—'}</div><div className="text-[11px] text-slate-400 truncate max-w-[170px]">{c.pre_assy || ''}</div></td>
+                <td className="px-1.5 py-1.5 text-left font-mono text-slate-600">{c.plnd || '—'}<div className={`text-[11px] ${/^tba$/i.test(c.prod || '') ? 'text-slate-300' : 'text-slate-400'}`}>{c.prod || '—'}</div></td>
                 <td className="px-1.5 py-1.5 font-mono font-bold text-slate-700">{c.qty || '—'}</td>
                 <td className="px-1.5 py-1.5 text-left font-mono font-bold text-slate-800">
                   {md(due) || '—'}
-                  {d !== null && <span className={`ml-1 px-1 rounded text-[10px] ${d < 0 ? 'bg-red-50 text-red-600' : d <= 7 ? 'bg-orange-50 text-orange-600' : 'text-slate-400'}`}>{d < 0 ? `${-d}일 지남` : d === 0 ? '오늘' : `D-${d}`}</span>}
-                  {c.mat_out && <div className="font-normal text-[10.5px] text-slate-400">반출 {md(c.mat_out)}</div>}
+                  {d !== null && <span className={`ml-1 px-1 rounded text-[11px] ${d < 0 ? 'bg-red-50 text-red-600' : d <= 7 ? 'bg-orange-50 text-orange-600' : 'text-slate-400'}`}>{d < 0 ? `${-d}일 지남` : d === 0 ? '오늘' : `D-${d}`}</span>}
+                  {c.mat_out && <div className="font-normal text-[11px] text-slate-400">반출 {md(c.mat_out)}</div>}
                 </td>
-                <td className="px-1.5 py-1.5 text-left text-slate-600" title={[c.memo, c.memo1].filter(Boolean).join('\n')}><div className="truncate max-w-[130px]">{c.memo || '—'}</div>{c.memo1 && <div className="text-[10.5px] text-slate-400 truncate max-w-[130px]">{c.memo1}</div>}</td>
+                <td className="px-1.5 py-1.5 text-left text-slate-600" title={[c.memo, c.memo1].filter(Boolean).join('\n')}><div className="truncate max-w-[130px]">{c.memo || '—'}</div>{c.memo1 && <div className="text-[11px] text-slate-400 truncate max-w-[130px]">{c.memo1}</div>}</td>
                 <td data-no-select className="px-1.5 py-1.5 text-left">
                   {lines.length === 0 ? <span className="text-slate-300">—</span> : (
                     <button data-csk-option onClick={() => setOpt(r)} title={lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '')}
@@ -150,9 +150,9 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
                   )}
                   <div className="mt-0.5">
                   {c.chg ? (
-                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${/신규/.test(c.chg) ? 'bg-sky-50 text-sky-700' : /단축/.test(c.chg) ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{c.chg}</span>
+                    <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${/신규/.test(c.chg) ? 'bg-sky-50 text-sky-700' : /단축/.test(c.chg) ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{c.chg}</span>
                   ) : null}
-                  {(c.prev || c.next) && <span className="ml-1 font-mono text-[10px] text-slate-400">{md(c.prev) || '?'}→{md(c.next) || '?'}</span>}
+                  {(c.prev || c.next) && <span className="ml-1 font-mono text-[11px] text-slate-400">{md(c.prev) || '?'}→{md(c.next) || '?'}</span>}
                   </div>
                 </td>
               </tr>

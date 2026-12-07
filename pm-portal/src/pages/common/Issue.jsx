@@ -823,27 +823,27 @@ export default function Issue() {
                       className="w-3.5 h-3.5 shrink-0" />
                     <span className="font-mono font-semibold text-indigo-600">{it.std_code}</span>
                     {it.is_assy && (
-                      <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-700 text-[9px] font-bold">
+                      <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-700 text-[11px] font-bold">
                         ASSY {it.child_cnt}
                       </span>
                     )}
                     <span className="text-slate-500 truncate flex-1">{it.name}</span>
                     {/* 재고를 관리하는 코드가 어느 것인지 여기서 갈린다 */}
                     {it.stock > 0 ? (
-                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-teal-100 text-teal-700 text-[10px] font-bold whitespace-nowrap">
+                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-teal-100 text-teal-700 text-[11px] font-bold whitespace-nowrap">
                         재고 {it.stock}{it.unit || ''}
                         {it.location ? ` · ${it.location}` : ''}
                       </span>
                     ) : it.hasStock ? (
-                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-bold whitespace-nowrap">
+                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[11px] font-bold whitespace-nowrap">
                         재고 0{it.location ? ` · ${it.location}` : ''}
                       </span>
                     ) : it._local ? null : (
-                      <span className="shrink-0 text-[10px] text-slate-300 whitespace-nowrap">재고 미등록</span>
+                      <span className="shrink-0 text-[11px] text-slate-300 whitespace-nowrap">재고 미등록</span>
                     )}
                   </div>
                   {(it.maker || it.maker_code || it.spec) && (
-                    <div className="text-[10px] text-slate-400 mt-0.5 truncate">
+                    <div className="text-[11px] text-slate-400 mt-0.5 truncate">
                       {it.maker}
                       {it.maker && it.maker_code ? ' · ' : ''}
                       <span className="font-mono">{it.maker_code}</span>
@@ -862,7 +862,7 @@ export default function Issue() {
                 <div key={p.std_code} className="px-2 py-1.5 flex items-center gap-2 text-xs">
                   <span className="font-mono font-semibold text-indigo-700 flex-shrink-0">{p.std_code}</span>
                   {p.is_assy && (
-                    <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-700 text-[9px] font-bold flex-shrink-0">
+                    <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-700 text-[11px] font-bold flex-shrink-0">
                       ASSY
                     </span>
                   )}
@@ -961,17 +961,17 @@ export default function Issue() {
                   <td className="px-2 py-1.5 text-center text-slate-400">{sheetNo ?? '—'}</td>
                   <td className="px-2 py-1.5 text-center">
                     {a.dept
-                      ? <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${deptStyle(a.dept)}`}>{deptShort(a.dept)}</span>
+                      ? <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${deptStyle(a.dept)}`}>{deptShort(a.dept)}</span>
                       : <span className="text-slate-300">—</span>}
                   </td>
                   <td className="px-2 py-1.5 text-slate-500 max-w-[90px] truncate">{a.maker || '—'}</td>
                   <td className="px-2 py-1.5 max-w-[140px]"><div className="font-mono text-violet-600 truncate">{a.makerPn || '—'}</div>
-                    {a.alt && <div className="text-[10.5px] text-emerald-700 truncate" title={a.alt.title} data-alt-mfr>대체 {a.alt.short}</div>}</td>
+                    {a.alt && <div className="text-[11px] text-emerald-700 truncate" title={a.alt.title} data-alt-mfr>대체 {a.alt.short}</div>}</td>
                   <td className="px-2 py-1.5 font-mono font-semibold text-indigo-600">{a.std_code}</td>
                   <td className="px-2 py-1.5 text-slate-600 max-w-[150px] truncate">
                     {/* 하네스는 창고에서 빼는 게 아니라 만드는 것이라 구분한다 */}
                     {a.makeType === 'harness' && (
-                      <span className="px-1 py-0.5 mr-1 rounded bg-amber-100 text-amber-700 text-[9px] font-bold">하네스</span>
+                      <span className="px-1 py-0.5 mr-1 rounded bg-amber-100 text-amber-700 text-[11px] font-bold">하네스</span>
                     )}
                     {a.name}
                   </td>
@@ -995,7 +995,7 @@ export default function Issue() {
                           {[['sum', '합산'], ['each', '개별']].map(([m2, l2]) => (
                             <button key={m2} onClick={() => saveLabelMode(a, m2)}
                               title={m2 === 'sum' ? '소분봉투 1개에 라벨 1장 (합친 수량)' : '포장 단위마다 라벨 1장'}
-                              className={`px-1.5 py-0.5 text-[10px] font-bold ${a.labelMode === m2
+                              className={`px-1.5 py-0.5 text-[11px] font-bold ${a.labelMode === m2
                                 ? (m2 === 'sum' ? 'bg-teal-600 text-white' : 'bg-amber-500 text-white')
                                 : 'text-slate-400 hover:text-slate-600'}`}>{l2}</button>
                           ))}
@@ -1005,16 +1005,16 @@ export default function Issue() {
                             onChange={(e) => setPackOv(v => ({ ...v, [a.std_code]: e.target.value === '' ? null : Number(e.target.value) }))}
                             onBlur={(e) => saveLabelMode(a, 'each', e.target.value)}
                             title="원포장 수량 (100개입이면 100). 비우면 1장만 출력됩니다"
-                            className={`w-14 px-1 py-0.5 text-[10px] text-right border rounded ${
+                            className={`w-14 px-1 py-0.5 text-[11px] text-right border rounded ${
                               Number(a.packQty) > 0 ? 'border-slate-200' : 'border-amber-400 bg-amber-50'}`} />
                         )}
                         {a.labelMode === 'each' && Number(a.packQty) > 0 && (
-                          <span className="text-[10px] text-amber-600 font-bold">
+                          <span className="text-[11px] text-amber-600 font-bold">
                             {Math.min(50, Math.ceil((Number(a.qty) || 0) / Number(a.packQty)))}장
                           </span>
                         )}
                       </div>
-                    ) : <span className="text-slate-300 text-[10px]">—</span>}
+                    ) : <span className="text-slate-300 text-[11px]">—</span>}
                   </td>
                   <td className="px-2 py-1.5 text-center">
                     <input type="checkbox" checked={ex}
@@ -1057,7 +1057,7 @@ export default function Issue() {
                   <td className="px-2 py-1.5 text-slate-600 max-w-[180px]">
                     <div className="truncate">{ln.name}</div>
                     {itemMeta[ln.item_id]?.manufacturer_code && (
-                      <div className="truncate text-[10px] text-violet-500 font-mono">{itemMeta[ln.item_id]?.manufacturer} · {itemMeta[ln.item_id]?.manufacturer_code}</div>
+                      <div className="truncate text-[11px] text-violet-500 font-mono">{itemMeta[ln.item_id]?.manufacturer} · {itemMeta[ln.item_id]?.manufacturer_code}</div>
                     )}
                   </td>
                   <td className="px-2 py-1.5 text-slate-400">{ln.source === 'hogi' ? `${ln.pn} ${ln.hogi}` : '직접'}</td>

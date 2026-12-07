@@ -56,14 +56,14 @@ export default function PriceHistory() {
         <table className="w-full text-xs">
           <thead className="sticky top-0 z-10">
             <tr className="bg-slate-50 border-b border-slate-200">
-              <th className="px-3 py-2.5 text-left font-700 text-slate-400 text-[10px] uppercase tracking-wide">기준코드</th>
-              <th className="px-3 py-2.5 text-left font-700 text-slate-400 text-[10px] uppercase tracking-wide">품명</th>
-              <th className="px-3 py-2.5 text-left font-700 text-slate-400 text-[10px] uppercase tracking-wide">구분</th>
+              <th className="px-3 py-2.5 text-left font-700 text-slate-400 text-[11px] uppercase tracking-wide">기준코드</th>
+              <th className="px-3 py-2.5 text-left font-700 text-slate-400 text-[11px] uppercase tracking-wide">품명</th>
+              <th className="px-3 py-2.5 text-left font-700 text-slate-400 text-[11px] uppercase tracking-wide">구분</th>
               {years.map(y => (
-                <th key={y} className="px-3 py-2.5 text-right font-700 text-slate-400 text-[10px] uppercase tracking-wide">{y}년</th>
+                <th key={y} className="px-3 py-2.5 text-right font-700 text-slate-400 text-[11px] uppercase tracking-wide">{y}년</th>
               ))}
               {years.length >= 2 && (
-                <th className="px-3 py-2.5 text-right font-700 text-slate-400 text-[10px] uppercase tracking-wide">전년 대비</th>
+                <th className="px-3 py-2.5 text-right font-700 text-slate-400 text-[11px] uppercase tracking-wide">전년 대비</th>
               )}
             </tr>
           </thead>
@@ -78,10 +78,10 @@ export default function PriceHistory() {
               const diff = latestPrice && prevPrice ? ((latestPrice - prevPrice) / prevPrice * 100).toFixed(1) : null
               return (
                 <tr key={itemId} className="border-b border-slate-100 hover:bg-slate-50">
-                  <td className="px-3 py-2 font-mono text-[10px] text-indigo-600">{g.item?.std_code}</td>
+                  <td className="px-3 py-2 font-mono text-[11px] text-indigo-600">{g.item?.std_code}</td>
                   <td className="px-3 py-2 font-600 text-slate-800">{g.item?.name}</td>
                   <td className="px-3 py-2">
-                    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-700
+                    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-700
                       ${g.item?.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>
                       {g.item?.type}
                     </span>
@@ -94,7 +94,7 @@ export default function PriceHistory() {
                   {years.length >= 2 && (
                     <td className="px-3 py-2 text-right">
                       {diff !== null ? (
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-700
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-700
                           ${Number(diff) > 0 ? 'bg-red-50 text-red-600' : Number(diff) < 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
                           {Number(diff) > 0 ? '▲' : Number(diff) < 0 ? '▼' : ''}{Math.abs(diff)}%
                         </span>

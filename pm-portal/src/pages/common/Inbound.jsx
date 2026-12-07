@@ -48,7 +48,7 @@ function WaitInfo({ w, full = false, big = false, part = 'all' }) {
   if (!w) return null
   const showLoc = part !== 'wait' && !!w.loc, showWait = part !== 'loc'
   if (!showLoc && !(showWait && (w.reqN || w.hogis.length))) return null
-  const sz = big ? 'text-[11.5px] px-1.5 py-[1px]' : 'text-[10.5px] px-1'
+  const sz = big ? 'text-[11.5px] px-1.5 py-[1px]' : 'text-[11px] px-1'
   const short = part === 'wait'      // 표 줄 — 품명이 잘리지 않게 짧게 (자세한 것은 마우스를 올리면)
   return (
     <span className={`inline-flex items-center gap-1 shrink-0 ${big ? 'flex-wrap mt-0.5' : ''}`} data-inb-wait>
@@ -657,7 +657,7 @@ export default function Inbound() {
         <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit">
           {[['process','📥 입고 처리'],['direct','✍️ 발주외 입고'],['history','📋 입고 현황']].map(([k,l])=>(
             <button key={k} onClick={()=>setTab(k)}
-              className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${tab===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
+              className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${tab===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
           ))}
         </div>
       </PageHead>
@@ -809,15 +809,15 @@ export default function Inbound() {
                               </td>
                               <td className="px-2 py-2 overflow-hidden" title={[`발주일 ${po.order_date||'-'}`, `입고요청일 ${po.promise_date||'-'}`, po.vendor_date && `협력사 변경 ${po.vendor_date}`].filter(Boolean).join('\n')}>
                                 {/* 받을 날 = 협력사 변경 납기가 있으면 그 날 (v4.108.0). 아래는 발주일 */}
-                                <div className={`font-mono ${delayed ? 'text-red-600 font-bold' : 'text-slate-600'}`}>{String(po.vendor_date||po.promise_date||'-').slice(2)}{delayed && <span className="ml-1 font-sans text-[10.5px]">지연</span>}
-                                  {po.vendor_date && <span data-inb-vendor-date className={`ml-1 font-sans text-[10.5px] font-bold ${po.vendor_date < today ? 'text-red-600' : 'text-amber-700'}`}>변경</span>}</div>
+                                <div className={`font-mono ${delayed ? 'text-red-600 font-bold' : 'text-slate-600'}`}>{String(po.vendor_date||po.promise_date||'-').slice(2)}{delayed && <span className="ml-1 font-sans text-[11px]">지연</span>}
+                                  {po.vendor_date && <span data-inb-vendor-date className={`ml-1 font-sans text-[11px] font-bold ${po.vendor_date < today ? 'text-red-600' : 'text-amber-700'}`}>변경</span>}</div>
                                 <div className="font-mono text-[11px] text-slate-400">발주 {String(po.order_date||'-').slice(5)}</div></td>
                               <td className="px-2 py-1.5 overflow-hidden">
                                 <div className="flex items-center gap-1.5">
                                   <span className="font-mono text-indigo-600 shrink-0">{po.items?.std_code}</span>
                                   <WaitInfo w={wait?.of(po.item_id, po.items?.std_code)} part="loc" />
                                   {/* 발주할 때 적어 둔 메모. 입고 때도 봐야 한다 — 줄이 높아지지 않게 품번 옆에 (v4.62.0) */}
-                                  {po.memo && <span className="text-[10.5px] text-amber-700 bg-amber-50 rounded px-1 truncate" title={po.memo}>{po.memo}</span>}
+                                  {po.memo && <span className="text-[11px] text-amber-700 bg-amber-50 rounded px-1 truncate" title={po.memo}>{po.memo}</span>}
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-[11px] text-slate-500 truncate min-w-0" title={po.items?.name||''}>{po.items?.name||''}</span>
@@ -838,7 +838,7 @@ export default function Inbound() {
                                   placeholder={po.unit_price||'단가'} disabled={!on}
                                   className="w-full px-2 py-1 text-xs border border-slate-200 rounded text-right disabled:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-indigo-500"/>
                                 {(() => { const g = priceGap(po); return g && <span data-inb-price-gap={g.pct} title={`직전 입고 단가 ${g.last.toLocaleString()}원과 ${g.pct > 0 ? '+' : ''}${g.pct}% 차이 — 단가 확인`}
-                                  className={`block mt-0.5 text-[10.5px] font-bold ${g.pct > 0 ? 'text-red-600' : 'text-blue-600'}`}>{g.pct > 0 ? '▲' : '▼'} {Math.abs(g.pct)}% · 직전 {g.last.toLocaleString()}</span> })()}
+                                  className={`block mt-0.5 text-[11px] font-bold ${g.pct > 0 ? 'text-red-600' : 'text-blue-600'}`}>{g.pct > 0 ? '▲' : '▼'} {Math.abs(g.pct)}% · 직전 {g.last.toLocaleString()}</span> })()}
                               </td>
                               <td className="px-3 py-2" onClick={e=>e.stopPropagation()}>
                                 <input type="number" min={0} value={inboundData[po.id]?.qty??''}
@@ -907,7 +907,7 @@ export default function Inbound() {
                           <WaitInfo w={wait?.of(r.item_id, r.items?.std_code)} full />{' '}
                           {r.items?.name}
                           {r.memo && (
-                            <span className="ml-1 px-1 rounded bg-amber-50 text-amber-700 text-[10px]" title={r.memo}>{r.memo}</span>
+                            <span className="ml-1 px-1 rounded bg-amber-50 text-amber-700 text-[11px]" title={r.memo}>{r.memo}</span>
                           )}
                         </span>
                         <span className="text-slate-400 w-20 flex-shrink-0 truncate text-right">
@@ -954,7 +954,7 @@ export default function Inbound() {
                       inboundMut.mutate()
                     }} disabled={inboundMut.isPending||!hasInput}
                       className="px-6 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40">
-                      {inboundMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />처리 중...</span>:`✅ 선택 ${checkedRows.length}건 입고 처리`}
+                      {inboundMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />처리 중…</span>:`✅ 선택 ${checkedRows.length}건 입고 처리`}
                     </button>
               </div>
             </div>
@@ -1029,7 +1029,7 @@ export default function Inbound() {
             <button onClick={()=>directMut.mutate()}
               disabled={!dItem || !dQty || Number(dQty)<=0 || directMut.isPending}
               className="w-full px-4 py-2.5 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-              {directMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />처리 중...</span>:'📥 발주외 입고 처리'}
+              {directMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />처리 중…</span>:'📥 발주외 입고 처리'}
             </button>
           </div>
 
@@ -1170,7 +1170,7 @@ export default function Inbound() {
                           </td>
                           <td className="px-3 py-2 font-semibold text-slate-700 whitespace-nowrap">{r.movement_date}
                             {r.ecount_purchase_at && <span data-ecp-mark title={`이카운트 구매입력 엑셀 내려받음 ${kstYmd(r.ecount_purchase_at)}${r.ecount_purchase_by ? ' · ' + r.ecount_purchase_by : ''}`}
-                              className="ml-1 px-1.5 py-0.5 rounded bg-violet-50 text-violet-600 text-[10px] font-bold">이카운트 ✓</span>}</td>
+                              className="ml-1 px-1.5 py-0.5 rounded bg-violet-50 text-violet-600 text-[11px] font-bold">이카운트 ✓</span>}</td>
                           <td className="px-3 py-2 font-mono text-xs text-indigo-600"><ItemLink code={r.items?.std_code} /></td>
                           <td className="px-3 py-2 font-semibold text-slate-800">{r.items?.name}</td>
                           <td className="px-3 py-2 text-slate-600 max-w-[140px] truncate" title={mfrOf(r)}>{mfrOf(r)||'-'}</td>
@@ -1183,7 +1183,7 @@ export default function Inbound() {
                           <td className="px-3 py-2 text-right font-semibold text-slate-700 whitespace-nowrap">
                             {r.unit_price ? (Number(r.qty) * Number(r.unit_price)).toLocaleString('ko-KR') : '-'}
                           </td>
-                          <td className="px-3 py-2">{r.po_id ? <span className="font-mono text-slate-500">{r.purchase_orders?.po_number||'-'}</span> : <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-600 text-[10px] font-bold">발주외</span>}</td>
+                          <td className="px-3 py-2">{r.po_id ? <span className="font-mono text-slate-500">{r.purchase_orders?.po_number||'-'}</span> : <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-600 text-[11px] font-bold">발주외</span>}</td>
                           <td className="px-3 py-2 text-slate-500">{r.purchase_orders?.vendors?.name||'-'}</td>
                           <td className="px-3 py-2 text-slate-500">{r.customers?.name||'-'}</td>
                           <td className="px-3 py-2 text-slate-400 max-w-[220px] truncate" title={histMemo(r)}>{histMemo(r)||'-'}</td>
@@ -1298,13 +1298,13 @@ function CsTabs({ sel, onSel, customers, className = 'mb-3' }) {
   return (
     <div className={`flex items-center gap-1 bg-slate-100 rounded-lg p-1 w-fit ${className}`}>
       <button onClick={() => onSel('')}
-        className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+        className={`px-3 py-1.5 text-xs font-semibold rounded-md transition ${
           !sel ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
         전체
       </button>
       {customers.map(c => (
         <button key={c.id} onClick={() => onSel(c.id)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition ${
             sel === c.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
           <span className="w-2 h-2 rounded-full flex-shrink-0"
             style={{ background: CS_COLOR[String(c.code || '').toLowerCase()] || '#94a3b8' }} />

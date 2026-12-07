@@ -117,9 +117,9 @@ export default function UserManagement() {
   const KakaoTag = ({ p }) => {
     if (!kakao || tab !== 'active') return <span className="text-slate-300">-</span>
     const k = kakao.get(p.id)
-    if (k) return <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold whitespace-nowrap" title={`연결 ${kstYmd(k.linked_at)}${k.last_at ? ` · 마지막 카카오 로그인 ${kstYmd(k.last_at)}` : ''}`}>연결됨</span>
-    if (!kakaoTarget(p)) return <span className="text-[10px] text-slate-400">대상 아님</span>
-    return <span className="px-1.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold whitespace-nowrap">미연결</span>
+    if (k) return <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap" title={`연결 ${kstYmd(k.linked_at)}${k.last_at ? ` · 마지막 카카오 로그인 ${kstYmd(k.last_at)}` : ''}`}>연결됨</span>
+    if (!kakaoTarget(p)) return <span className="text-[11px] text-slate-400">대상 아님</span>
+    return <span className="px-1.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold whitespace-nowrap">미연결</span>
   }
   const { sorted, sortKey, sortDir, onSort } = useTableSort(list, { defaultKey:'created_at', defaultDir:'desc' })
 
@@ -187,7 +187,7 @@ export default function UserManagement() {
                 <div className="flex items-center justify-between mb-2">
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-800 truncate">{p.name || '(이름 없음)'}
-                      {isNew(p) && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">새 가입</span>}</p>
+                      {isNew(p) && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">새 가입</span>}</p>
                     <p className="text-xs text-slate-400 truncate">{p.email}</p>
                     {tab === 'active' && kakao && <p className="mt-1"><KakaoTag p={p} /></p>}
                   </div>
@@ -226,7 +226,7 @@ export default function UserManagement() {
                 {sorted.map(p => (
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="px-3 py-2 font-semibold text-slate-700 whitespace-nowrap overflow-hidden truncate">{p.name || '-'}
-                      {isNew(p) && <span data-user-new className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">새 가입</span>}</td>
+                      {isNew(p) && <span data-user-new className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">새 가입</span>}</td>
                     <td className="px-3 py-2 text-slate-500 whitespace-nowrap overflow-hidden truncate">{p.email}</td>
                     <td className="px-3 py-2 text-center">
                       {tab === 'active' ? <DeptSel p={p} cls="px-2 py-1 text-xs border border-slate-200 rounded-lg" /> : <span className="text-slate-400">{p.dept || '-'}</span>}
@@ -243,7 +243,7 @@ export default function UserManagement() {
                       ) : <span className="text-slate-400">{ROLE_LABEL[p.role]}</span>}
                       {tab === 'active' && (
                         <div className="mt-1">
-                          <button onClick={() => setScopeEdit(p)} className="text-[10px] text-indigo-500 hover:underline">
+                          <button onClick={() => setScopeEdit(p)} className="text-[11px] text-indigo-500 hover:underline">
                             {allowedSections(p) === null ? '전체 메뉴' : `${allowedSections(p).filter((k) => k !== 'flow' && k !== '-flow').length}개 메뉴${allowedSections(p).includes('-flow') ? ' · 흐름 끔' : ''}`} ✎
                           </button>
                         </div>

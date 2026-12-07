@@ -512,7 +512,7 @@ export default function Items() {
               <button onClick={()=>setVendorImport(null)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-500 bg-white hover:bg-slate-50">취소</button>
               <button onClick={()=>applyVendorMut.mutate()} disabled={applyVendorMut.isPending || !vendorImport.toUpdate.length}
                 className="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40">
-                {applyVendorMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />적용 중...</span> : `⚡ ${vendorImport.toUpdate.length}건 적용`}
+                {applyVendorMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />적용 중…</span> : `⚡ ${vendorImport.toUpdate.length}건 적용`}
               </button>
             </div>
           </div>
@@ -636,7 +636,7 @@ export default function Items() {
               }}
               disabled={selected.size===0 || (bulkForm.lt_weeks===''&&bulkForm.safety_stock===''&&bulkForm.dept.trim()===''&&bulkForm.prod_managed===''&&bulkForm.stock_managed===''&&bulkForm.vendor_id==='') || bulkMut.isPending}
               className="px-4 py-2 text-xs font-bold rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40">
-              {bulkMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />수정 중...</span> : `선택 ${selected.size}건 일괄수정`}
+              {bulkMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />수정 중…</span> : `선택 ${selected.size}건 일괄수정`}
             </button>
           </div>
         </div>
@@ -710,7 +710,7 @@ export default function Items() {
               <label className="block text-xs font-bold text-slate-500 mb-1">개당 무게 (g)</label>
               <input type="number" inputMode="decimal" value={form.unit_weight ?? ''} onChange={f('unit_weight')} placeholder="예) 0.35"
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
-              <p className="text-[10px] text-slate-400 mt-0.5">계수저울 실사용 · 칸 실사 「⚖ 무게로」에서도 잴 수 있음</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">계수저울 실사용 · 칸 실사 「⚖ 무게로」에서도 잴 수 있음</p>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-500 mb-1">관리부서</label>
@@ -764,7 +764,7 @@ export default function Items() {
             <button onClick={()=>saveMut.mutate(form)}
               disabled={!form.std_code.trim()||!form.name.trim()||saveMut.isPending}
               className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-              {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중...</span> : editId ? '수정 완료' : '등록'}
+              {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : editId ? '수정 완료' : '등록'}
             </button>
           </div>
         </div>
@@ -809,7 +809,7 @@ export default function Items() {
               <button onClick={()=>addCodeMut.mutate({itemId:codeModal.itemId,...codeForm})}
                 disabled={!codeForm.customer_id||!codeForm.customer_code||addCodeMut.isPending}
                 className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-                {addCodeMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />추가 중...</span> : '추가'}
+                {addCodeMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />추가 중…</span> : '추가'}
               </button>
             </div>
           </div>
@@ -844,13 +844,13 @@ export default function Items() {
                       {item.js_code
                         ? <span className="text-violet-700">{item.js_code}</span>
                         : item.std_code}
-                      {isTempCode(item.std_code) && <span title="견적용 임시코드 — 고객사 코드가 나오면 「정식 코드로」" className="ml-1 text-[10px] px-1 rounded bg-amber-100 text-amber-700 font-bold" data-tmp-badge>임시</span>}
-                      {item.prod_managed && <span title="생산관리 대상" className="ml-1">🏭</span>}{item.stock_managed === false && <span title="재고관리 제외" className="ml-1 text-[10px] px-1 rounded bg-slate-100 text-slate-400 font-bold">재고X</span>}
+                      {isTempCode(item.std_code) && <span title="견적용 임시코드 — 고객사 코드가 나오면 「정식 코드로」" className="ml-1 text-[11px] px-1 rounded bg-amber-100 text-amber-700 font-bold" data-tmp-badge>임시</span>}
+                      {item.prod_managed && <span title="생산관리 대상" className="ml-1">🏭</span>}{item.stock_managed === false && <span title="재고관리 제외" className="ml-1 text-[11px] px-1 rounded bg-slate-100 text-slate-400 font-bold">재고X</span>}
                     </td>
                     {/* 2. 품명 */}
                     <td className="px-3 py-2 font-semibold text-slate-800 overflow-hidden truncate">
                       {meta.rev?.[item.id] && <span data-item-rev={meta.rev[item.id].ver} title={`고객사 품목 REV ${meta.rev[item.id].ver}${meta.rev[item.id].n > 1 ? ` · 이력 ${meta.rev[item.id].n}개 (더블클릭해서 보기)` : ''}`}
-                        className="mr-1.5 inline-flex px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold font-mono align-middle">{meta.rev[item.id].ver}</span>}
+                        className="mr-1.5 inline-flex px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold font-mono align-middle">{meta.rev[item.id].ver}</span>}
                       {item.name}</td>
                     {/* 3. 구분 */}
                     <td className="px-3 py-2">
@@ -862,7 +862,7 @@ export default function Items() {
                     {/* 5. LT */}
                     <td className="px-3 py-2">
                       <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-600">{item.lt_weeks||0}W</span>
-                      {Number(item.moq) > 0 && <div className="text-[10px] text-slate-400 mt-0.5 whitespace-nowrap" data-item-moq-cell>MOQ {Number(item.moq).toLocaleString()}</div>}
+                      {Number(item.moq) > 0 && <div className="text-[11px] text-slate-400 mt-0.5 whitespace-nowrap" data-item-moq-cell>MOQ {Number(item.moq).toLocaleString()}</div>}
                     </td>
                     {/* 6. 안전재고 */}
                     <td className="px-3 py-2 text-right text-slate-600">{item.safety_stock||0}</td>
@@ -879,8 +879,8 @@ export default function Items() {
                     {/* 재고관리 여부 */}
                     <td className="px-3 py-2 text-center">
                       {item.stock_managed !== false
-                        ? <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600">📦 관리</span>
-                        : <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-400">제외</span>}
+                        ? <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-600">📦 관리</span>
+                        : <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-400">제외</span>}
                     </td>
                     {/* 9. 규격 */}
                     <td className="px-3 py-2 text-slate-500 overflow-hidden truncate">
@@ -892,7 +892,7 @@ export default function Items() {
                         const use = usableMfrs(L), chk = inApproved(item, L)
                         const tip = '고객사 승인 제조사\n' + L.map(m => `· ${mfrTone(m.status).label}  ${m.mfr}  ${realPn(m.mfr_pn) ? m.mfr_pn : '(품명대로)'}`).join('\n')
                         return <span data-item-mfrs={L.length} title={tip}
-                          className={`mr-1.5 inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold align-middle ${chk === 'none' || chk === 'dnu' ? 'bg-amber-50 text-amber-700' : use.length > 1 ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-500'}`}>
+                          className={`mr-1.5 inline-flex px-1.5 py-0.5 rounded text-[11px] font-bold align-middle ${chk === 'none' || chk === 'dnu' ? 'bg-amber-50 text-amber-700' : use.length > 1 ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-500'}`}>
                           {chk === 'none' ? '⚠ 승인목록 밖' : chk === 'dnu' ? '⚠ 사용 금지' : `승인 ${use.length}`}</span>
                       })()}
                       {item.spec||'-'}</td>

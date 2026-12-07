@@ -469,7 +469,7 @@ export default function DrawingSearch() {
           <table className="w-full text-sm"><tbody><SkeletonRows cols={9} rows={8} /></tbody></table>
         </div>
       )}
-      {!csCfg.browse && isFetching && !!rows.length && <p className="text-sm text-slate-500 inline-flex items-center gap-1.5"><Spin />조회 중...</p>}
+      {!csCfg.browse && isFetching && !!rows.length && <p className="text-sm text-slate-500 inline-flex items-center gap-1.5"><Spin />조회 중…</p>}
       {!csCfg.browse && error && <p className="text-sm text-rose-600">조회 실패: {error.message}</p>}
 
       {/* 결과 */}
@@ -558,7 +558,7 @@ function FragmentRow({ r, isOpen, onToggle, onCopy, noKind }) {
         </td>
         <td className="px-3 py-2 text-center">
           {r.latest && !noKind ? (
-            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+            <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold border ${
               r.latest.is_conv
                 ? 'bg-sky-50 text-sky-700 border-sky-200'
                 : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
@@ -622,7 +622,7 @@ function FragmentRow({ r, isOpen, onToggle, onCopy, noKind }) {
                   >
                     {fmtRevOf(f)}
                   </span>
-                  {!noKind && <span className={`px-1 py-0.5 rounded text-[10px] font-bold shrink-0 w-12 text-center ${
+                  {!noKind && <span className={`px-1 py-0.5 rounded text-[11px] font-bold shrink-0 w-12 text-center ${
                     f.is_conv ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-500'}`}>
                     {f.is_conv ? '컨버팅' : '원본'}
                   </span>}

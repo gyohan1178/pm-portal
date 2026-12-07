@@ -200,12 +200,12 @@ export default function AdminDashboard() {
                       {r.title}
                     </span>
                     {r.priority !== '보통' && (
-                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${PR_CLS[r.priority]}`}>
+                      <span className={`px-1.5 py-0.5 rounded border text-[11px] font-bold ${PR_CLS[r.priority]}`}>
                         {r.priority}
                       </span>
                     )}
                     {r.tag && (
-                      <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[11px] font-bold">
                         {r.tag}
                       </span>
                     )}

@@ -205,7 +205,7 @@ export default function InventoryInsight({ rows, same, brandFilter, onBrand, onO
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-xs">
                     <span className="font-mono text-indigo-600"><ItemLink code={r.items?.std_code} /></span>
-                    {mem && <span className="px-1.5 rounded-full bg-violet-50 text-violet-500 text-[10px] font-bold" title={`묶음: ${mem.map((m) => m.code).join(', ')}`}>JS 묶음</span>}
+                    {mem && <span className="px-1.5 rounded-full bg-violet-50 text-violet-500 text-[11px] font-bold" title={`묶음: ${mem.map((m) => m.code).join(', ')}`}>JS 묶음</span>}
                   </div>
                   <p className="text-[11px] text-slate-400 truncate">{r.items?.name}{r.items?.manufacturer ? ` · ${r.items.manufacturer}` : ''}</p>
                   <p className="text-[11px] text-slate-600">재고 <b className={`tabular-nums ${x.qty < 0 ? 'text-rose-600' : 'text-amber-600'}`}>{n(x.qty)}</b> · 안전 {n(x.safety)}{x.onOrder ? <> · 발주잔 <b className="tabular-nums">{n(x.onOrder)}</b></> : null}</p>

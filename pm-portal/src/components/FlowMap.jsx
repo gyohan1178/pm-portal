@@ -81,12 +81,12 @@ export default function FlowMap() {
             const l = geo.colX(a) - 4, r = geo.colX(b) + geo.NW + 4
             return (
               <div key={t} className="absolute flex justify-center border-t-[1.5px] border-slate-100" style={{ left: l, top: 12, width: r - l }}>
-                <span className="-mt-[10px] bg-white px-2 h-[18px] leading-[16px] rounded-full border border-slate-200 text-[10.5px] font-bold text-slate-400 whitespace-nowrap">{t}</span>
+                <span className="-mt-[10px] bg-white px-2 h-[18px] leading-[16px] rounded-full border border-slate-200 text-[11px] font-bold text-slate-400 whitespace-nowrap">{t}</span>
               </div>
             )
           })}
           <div className="absolute flex justify-center border-t-[1.5px] border-slate-100" style={{ left: geo.SUBX, top: 12, width: geo.SUB - 10 }}>
-            <span className="-mt-[10px] bg-white px-2 h-[18px] leading-[16px] rounded-full border border-slate-200 text-[10.5px] font-bold text-slate-400 whitespace-nowrap">곁일 — 순서 없이 생기는 일</span>
+            <span className="-mt-[10px] bg-white px-2 h-[18px] leading-[16px] rounded-full border border-slate-200 text-[11px] font-bold text-slate-400 whitespace-nowrap">곁일 — 순서 없이 생기는 일</span>
           </div>
 
           {/* 부서 줄 */}
@@ -98,7 +98,7 @@ export default function FlowMap() {
                 style={{ top: geo.laneTop(r) + 2, width: geo.W, height: geo.LH - 4 }}>
                 <div className="absolute left-3 text-[13px] leading-4" style={{ top: geo.LH / 2 - 12 }}>
                   <b className="font-extrabold text-slate-800">{dept}</b>
-                  {mine && <span className="block text-[10px] font-bold text-violet-600">내 부서</span>}
+                  {mine && <span className="block text-[11px] font-bold text-violet-600">내 부서</span>}
                 </div>
               </div>
             )
@@ -126,7 +126,7 @@ export default function FlowMap() {
             })}
           </svg>
           {geo.edges.filter((e) => e.lab).map((e) => (
-            <span key={e.id} data-flowmap-label={e.id} className={`absolute -translate-x-1/2 px-1 rounded bg-white text-[10.5px] leading-[14px] font-bold text-slate-400 whitespace-nowrap pointer-events-none transition-opacity ${key && e.key !== key ? 'opacity-10' : ''}`}
+            <span key={e.id} data-flowmap-label={e.id} className={`absolute -translate-x-1/2 px-1 rounded bg-white text-[11px] leading-[14px] font-bold text-slate-400 whitespace-nowrap pointer-events-none transition-opacity ${key && e.key !== key ? 'opacity-10' : ''}`}
               style={{ left: e.lab.x, top: e.lab.y }}>{e.label}</span>
           ))}
 
@@ -149,7 +149,7 @@ export default function FlowMap() {
                 } ${on ? '!border-[#6c5ce7] shadow-[0_0_0_3px_rgba(108,92,231,.35)]' : ''} ${dim ? 'opacity-25' : ''}`}
                 style={{ left: b.x, top: b.y, width: b.w, height: b.h }}>
                 <span className="line-clamp-2 break-keep">{n.name}</span>
-                {bub && <i data-flowmap-bub className={`not-italic absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[10.5px] font-bold flex items-center justify-center ${bub.cls}`}>{nf(bub.n)}</i>}
+                {bub && <i data-flowmap-bub className={`not-italic absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[11px] font-bold flex items-center justify-center ${bub.cls}`}>{nf(bub.n)}</i>}
               </button>
             )
           })}
@@ -166,11 +166,11 @@ export default function FlowMap() {
                 return (
                   <button key={s.id} type="button" onClick={() => pick(s, dept)} data-flowmap-sub={s.id} data-sub-name={s.name}
                     className={`flex items-center gap-1 min-w-0 h-5 px-1.5 rounded-md border text-[11px] text-left transition ${s.id.endsWith('9') || s.name.startsWith('📎') ? 'bg-[#fff7ec] border-[#f3d9b1]' : 'bg-slate-50 border-slate-200/80'} ${on ? '!border-[#6c5ce7] shadow-[0_0_0_2px_rgba(108,92,231,.35)]' : ''} ${dim ? 'opacity-25' : ''}`}>
-                    {s.from && <span className="shrink-0 text-[10px] font-bold text-slate-400">⇠{s.from === '구매자재' ? '구매' : s.from}</span>}
+                    {s.from && <span className="shrink-0 text-[11px] font-bold text-slate-400">⇠{s.from === '구매자재' ? '구매' : s.from}</span>}
                     <span className="flex-1 min-w-0 truncate font-semibold text-slate-600">{s.name}</span>
-                    {s.note && cell.show && <span className="shrink-0 px-1.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">{s.note}</span>}
-                    {lead && <span className={`shrink-0 px-1.5 rounded-full text-[10px] font-bold font-mono ${BUB[lead.tone]}`}>{nf(lead.n)}</span>}
-                    {!cell.show && cell.rel && cell.rel.n > 0 && <span className="shrink-0 px-1.5 rounded-full text-[10px] font-bold bg-[#eeebfd] text-[#5b4ee8]">나 {nf(cell.rel.n)}</span>}
+                    {s.note && cell.show && <span className="shrink-0 px-1.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold">{s.note}</span>}
+                    {lead && <span className={`shrink-0 px-1.5 rounded-full text-[11px] font-bold font-mono ${BUB[lead.tone]}`}>{nf(lead.n)}</span>}
+                    {!cell.show && cell.rel && cell.rel.n > 0 && <span className="shrink-0 px-1.5 rounded-full text-[11px] font-bold bg-[#eeebfd] text-[#5b4ee8]">나 {nf(cell.rel.n)}</span>}
                   </button>
                 )
               })}

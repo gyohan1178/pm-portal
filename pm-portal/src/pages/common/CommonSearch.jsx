@@ -250,7 +250,7 @@ export default function CommonSearch() {
                                   </div>
                                 : <span className="text-slate-300 text-[11px]">—</span>}
                             </td>
-                            <td className="px-3 py-2"><span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${it.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>{it.type}</span></td>
+                            <td className="px-3 py-2"><span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${it.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>{it.type}</span></td>
                             <td className="px-3 py-2">
                               <div className="text-slate-700"><Hl text={it.manufacturer || '-'} q={pSubmitted} /></div>
                               <div className="font-mono text-[11px] text-slate-400"><Hl text={it.manufacturer_code || ''} q={pSubmitted} /></div>
@@ -343,7 +343,7 @@ export default function CommonSearch() {
                             {g.parents.map((p, pi) => (
                               <tr key={pi} className="border-b border-slate-50 hover:bg-slate-50">
                                 <td className="px-3 py-2">
-                                  <span className="px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[10px] font-bold">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[11px] font-bold">
                                     {p.customer_code?.toUpperCase() || '?'}
                                   </span>
                                 </td>
@@ -354,7 +354,7 @@ export default function CommonSearch() {
                                 <td className="px-3 py-2 text-right text-slate-500">{Number(p.qty)}</td>
                                 <td className={`px-3 py-2 text-right font-semibold ${p.eff === undefined ? 'text-slate-300' : p.eff === 0 ? 'text-violet-600' : 'text-slate-800'}`}
                                   title={p.eff === 0 && Number(p.qty) > 0 ? '위 조립품이 수량 0(참조용)이거나 구매 표시라 소요에 안 들어갑니다' : undefined}>
-                                  {p.eff === undefined ? '—' : Number(p.eff)}{p.eff === 0 && Number(p.qty) > 0 && <span className="ml-1 text-[9px]">제외</span>}
+                                  {p.eff === undefined ? '—' : Number(p.eff)}{p.eff === 0 && Number(p.qty) > 0 && <span className="ml-1 text-[11px]">제외</span>}
                                 </td>
                                 <td className="px-3 py-2 text-slate-400">{p.level == null ? '-' : p.level === 1 ? '직접' : `${p.level}단계`}</td>
                                 {PO_SPANS.map(([k]) => (

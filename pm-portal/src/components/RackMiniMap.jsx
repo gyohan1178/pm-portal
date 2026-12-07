@@ -74,7 +74,7 @@ export default function RackMiniMap({ code, racks = [], objs = [], width = 380 }
           )
         })}
       </div>
-      <p className="text-[10px] text-slate-400 text-center mt-1">
+      <p className="text-[11px] text-slate-400 text-center mt-1">
         창고 배치도 · <b className="text-rose-500">{target}</b> 위치
       </p>
     </div>

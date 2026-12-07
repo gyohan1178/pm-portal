@@ -446,7 +446,7 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
                       <td className="px-3 py-2 text-right font-bold">{amt(x.total_amount, x.currency)}</td>
                       {isSales && <td className="px-3 py-2 text-right text-slate-600">{pct(x.margin_pct)}</td>}
                       <td className="px-3 py-2 text-center">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${st.cls}`}>{st.label}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${st.cls}`}>{st.label}</span>
                       </td>
                       {canRevise && (
                         <td className="px-3 py-2 text-center">
@@ -487,7 +487,7 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
                                   <td className="py-1 text-slate-400">{it.line_no}</td>
                                   <td className="py-1 font-mono">
                                     {it.std_code}
-                                    {it.line_kind === 'assy' && <span className="ml-1 text-[9px] font-bold text-sky-600">ASSY</span>}
+                                    {it.line_kind === 'assy' && <span className="ml-1 text-[11px] font-bold text-sky-600">ASSY</span>}
                                   </td>
                                   <td className="py-1 text-slate-600">{it.description}</td>
                                   <td className="py-1 text-right">{num(it.qty)}</td>
@@ -559,10 +559,10 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
         <td className="px-3 py-2 text-right">
           {isAssy ? (
             <span className="inline-flex items-center gap-1" title={`BOM 부품 ${assy.part_count}건 합산${assy.no_price_count > 0 ? ` · 단가없음 ${assy.no_price_count}건` : ''}`}>
-              <span className="px-1 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-bold">ASSY</span>
+              <span className="px-1 py-0.5 rounded bg-sky-100 text-sky-700 text-[11px] font-bold">ASSY</span>
               <span className="font-semibold">{won(buy)}</span>
               {assy.no_price_count > 0 && (
-                <span className="text-amber-600 text-[10px] font-bold">▲{assy.no_price_count}</span>
+                <span className="text-amber-600 text-[11px] font-bold">▲{assy.no_price_count}</span>
               )}
             </span>
           ) : (
@@ -594,13 +594,13 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
             <span className="inline-flex gap-1"
               title={`PO ${po.po_count}건${po.last_po_no ? `\n최근 ${po.last_po_no} (${po.last_po_date || '-'})` : ''}`}>
               {num(po.open_count) > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">진행 {po.open_count}</span>
+                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px] font-bold">진행 {po.open_count}</span>
               )}
               {num(po.done_count) > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">완료 {po.done_count}</span>
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px] font-bold">완료 {po.done_count}</span>
               )}
             </span>
-          ) : <span className="text-slate-300 text-[10px]" title="고객사 PO 없음 — 미수주">—</span>}
+          ) : <span className="text-slate-300 text-[11px]" title="고객사 PO 없음 — 미수주">—</span>}
         </td>
 
         <td className="px-3 py-2 text-center text-slate-500">{L.quote.quote_date}</td>
@@ -647,7 +647,7 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
                     <tr><td className="py-0.5 text-slate-500">{isAssy ? `자재비 (BOM ${assy.part_count}건)` : '매입가'}</td>
                       <td className="py-0.5 text-right font-semibold">{buy ? won(buy) + '원' : <span className="text-amber-600">{isAssy ? '0 (부품 단가 미등록)' : '미등록'}</span>}</td></tr>
                     {isAssy && assy.no_price_count > 0 && (
-                      <tr><td className="py-0.5 text-[10px] text-amber-600" colSpan={2}>
+                      <tr><td className="py-0.5 text-[11px] text-amber-600" colSpan={2}>
                         ▲ 매입가 없는 부품 {assy.no_price_count}건 — 자재비가 실제보다 낮게 잡혀 마진이 과대 표시됩니다
                       </td></tr>
                     )}
@@ -664,13 +664,13 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
                   </tbody>
                 </table>
                 {margin != null && margin < 0 && (
-                  <p className="mt-1.5 text-[10px] text-rose-600 font-semibold">⚠ 원가가 견적단가보다 높습니다</p>
+                  <p className="mt-1.5 text-[11px] text-rose-600 font-semibold">⚠ 원가가 견적단가보다 높습니다</p>
                 )}
                 {!buy && !isAssy && (
-                  <p className="mt-1.5 text-[10px] text-amber-600">매입가를 입력하면 마진율이 계산됩니다</p>
+                  <p className="mt-1.5 text-[11px] text-amber-600">매입가를 입력하면 마진율이 계산됩니다</p>
                 )}
                 {isAssy && (
-                  <p className="mt-1.5 text-[10px] text-slate-400">
+                  <p className="mt-1.5 text-[11px] text-slate-400">
                     어셈블리 자재비는 BOM 부품 매입가의 합계입니다. 직접 수정할 수 없고,
                     부품 매입가를 채우면 자동으로 반영됩니다. (견적 제외로 지정한 부품은 합산에서 빠집니다)
                   </p>
@@ -679,9 +679,9 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
                 {/* 작업비 이력 — 언제 얼마로 잡았는지 */}
                 {!!laborHist?.length && (
                   <div className="mt-2 pt-2 border-t border-slate-200">
-                    <p className="text-[10px] font-bold text-slate-500 mb-1">작업비 이력</p>
+                    <p className="text-[11px] font-bold text-slate-500 mb-1">작업비 이력</p>
                     {laborHist.slice(0, 6).map((h, i) => (
-                      <div key={i} className="flex items-center gap-2 text-[10px] text-slate-500">
+                      <div key={i} className="flex items-center gap-2 text-[11px] text-slate-500">
                         <span className="w-16">{h.effective_date}</span>
                         <span className="w-16 text-right font-semibold text-sky-700">{won(h.labor_krw)}원</span>
                         <span className="text-slate-400">
@@ -689,11 +689,11 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
                         </span>
                       </div>
                     ))}
-                    {laborHist.length > 6 && <p className="text-[10px] text-slate-400">… 외 {laborHist.length - 6}건</p>}
+                    {laborHist.length > 6 && <p className="text-[11px] text-slate-400">… 외 {laborHist.length - 6}건</p>}
                   </div>
                 )}
                 {laborHist?.length === 0 && (
-                  <p className="mt-2 pt-2 border-t border-slate-200 text-[10px] text-slate-400">작업비 이력 없음</p>
+                  <p className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-400">작업비 이력 없음</p>
                 )}
               </div>
             </div>

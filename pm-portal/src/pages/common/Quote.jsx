@@ -217,7 +217,7 @@ function QuoteOne({ pick }) {
                   <label className="block text-xs font-bold text-slate-500 mb-1">납기</label>
                   <input data-quote-lead value={leadTime} onChange={e=>{setLeadTime(e.target.value);setApplyLt(null)}} placeholder="예) 2~3주"
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
-                  <p className="text-[10px] text-slate-400 mt-0.5">「2~3주」「6~8주」「재고」처럼 견적서 그대로</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">「2~3주」「6~8주」「재고」처럼 견적서 그대로</p>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1">MOQ</label>
@@ -228,7 +228,7 @@ function QuoteOne({ pick }) {
                   <label className="block text-xs font-bold text-slate-500 mb-1">📝 견적 특이사항 <span className="font-normal text-violet-600">→ 영업 견적서 비고</span></label>
                   <input data-quote-note value={note} onChange={e=>setNote(e.target.value)} placeholder="예) MOQ 100 · 납기 12주 · 단종 예정"
                     className={`w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-400 ${noteDirty ? 'border-violet-400 bg-violet-50/40' : 'border-slate-200'}`}/>
-                  <p className="text-[10px] text-slate-400 mt-0.5">품목에 붙어 다음 견적에도 따라갑니다. 영업이 견적 작성에서 이 품목을 넣으면 줄 비고에 그대로 들어가고 <b>고객사 견적서에 인쇄</b>됩니다. 비우고 저장하면 지워집니다.</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">품목에 붙어 다음 견적에도 따라갑니다. 영업이 견적 작성에서 이 품목을 넣으면 줄 비고에 그대로 들어가고 <b>고객사 견적서에 인쇄</b>됩니다. 비우고 저장하면 지워집니다.</p>
                 </div>
                 <div className="col-span-2">
                   <label className="block text-xs font-bold text-slate-500 mb-1">메모</label>
@@ -242,7 +242,7 @@ function QuoteOne({ pick }) {
                   <label className="inline-flex items-center gap-1.5"><input type="checkbox" data-quote-upd checked={updatePrice} onChange={e=>setUpdatePrice(e.target.checked)} /> 최근 매입가 갱신</label>
                   <label className={`inline-flex items-center gap-1.5 ${lt ? '' : 'opacity-40'}`}><input type="checkbox" data-quote-lt checked={ltOn} disabled={!lt} onChange={e=>setApplyLt(e.target.checked)} /> 품목 LT(주)도 {lt ? `${lt}주로` : '반영'}{selItem.lt_weeks ? <span className="font-normal text-slate-400"> (지금 {selItem.lt_weeks}주)</span> : null}</label>
                 </div>
-                <p className="text-[10px] text-slate-400">LT 는 납기의 큰 숫자로 (2~3주 → 3주 · 6~8주 → 8주) — 품목 LT 가 비어 있으면 자동으로 켜집니다 (날짜처럼 애매한 납기는 직접) · 매출견적 납기 · 부족자재 · 발주 납기 계산에 쓰입니다</p>
+                <p className="text-[11px] text-slate-400">LT 는 납기의 큰 숫자로 (2~3주 → 3주 · 6~8주 → 8주) — 품목 LT 가 비어 있으면 자동으로 켜집니다 (날짜처럼 애매한 납기는 직접) · 매출견적 납기 · 부족자재 · 발주 납기 계산에 쓰입니다</p>
               </div>
 
               {saved && (
@@ -254,7 +254,7 @@ function QuoteOne({ pick }) {
               <button data-quote-save onClick={()=>saveMut.mutate()}
                 disabled={!unitPrice||saveMut.isPending}
                 className="w-full py-2.5 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-                {saveMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />저장 중...</span>:updatePrice?'💾 견적 저장 + 매입가 갱신':'💾 견적 저장 (매입가 그대로)'}
+                {saveMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span>:updatePrice?'💾 견적 저장 + 매입가 갱신':'💾 견적 저장 (매입가 그대로)'}
               </button>
             </div>
           )}

@@ -528,7 +528,7 @@ export default function CustomerPO() {
           </div>
           <div className="flex gap-2 justify-end">
             <button onClick={()=>{setShowForm(false);setEditId(null)}} className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">취소</button>
-            <button onClick={()=>saveMut.mutate(form)} disabled={!form.qty_ordered||(!editId&&!form.item_id)||saveMut.isPending} className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">{saveMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />저장 중...</span>:editId?'수정 완료':'저장'}</button>
+            <button onClick={()=>saveMut.mutate(form)} disabled={!form.qty_ordered||(!editId&&!form.item_id)||saveMut.isPending} className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">{saveMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span>:editId?'수정 완료':'저장'}</button>
           </div>
         </div>
       )}
@@ -547,7 +547,7 @@ export default function CustomerPO() {
         <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
           {['전체','전장','하네스','구매품'].map(t=>(
             <button key={t} onClick={()=>setDivTab(t)}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all whitespace-nowrap ${divTab===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition whitespace-nowrap ${divTab===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
           ))}
         </div>
         <label className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold cursor-pointer whitespace-nowrap">
@@ -594,7 +594,7 @@ export default function CustomerPO() {
                 <tr key={p.id} className={`border-b border-slate-100 hover:bg-slate-50 group ${p.isDelayed?'bg-red-50/30':''}`}>
                   <td className="px-3 py-2 font-mono text-slate-500 overflow-hidden truncate">{(p.item_id||p.project_id) && <input type="checkbox" checked={!!picked[p.id]} onChange={()=>setPicked(s=>({...s,[p.id]:!s[p.id]}))} onClick={e=>e.stopPropagation()} className="mr-1.5 align-middle accent-indigo-600"/>}{p.po_number||'-'}</td>
                   <td className="px-3 py-2 font-mono text-xs text-slate-500 overflow-hidden truncate">{p.third_party
-                    ? <span data-tp-badge className="px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[10px] font-bold font-sans" title="3rd party 발주 건">{p.third_party}</span>
+                    ? <span data-tp-badge className="px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[11px] font-bold font-sans" title="3rd party 발주 건">{p.third_party}</span>
                     : (p.ccn||'-')}</td>
                   <td className="px-3 py-2 text-xs text-slate-400">{(p.order_line||'-')}/{(p.del_line||'-')}</td>
                   <td className="px-3 py-2"><span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold ${p.division==='하네스'?'bg-teal-50 text-teal-600':p.division==='구매품'?'bg-slate-100 text-slate-500':'bg-purple-50 text-purple-600'}`}>{p.division||'전장'}</span></td>
@@ -633,7 +633,7 @@ export default function CustomerPO() {
                       const d = Number(sh.shift_days)
                       return (
                         <span title={`전주 월요일 시점 ${sh.base_date} → 현재 ${p.promise_date}`}
-                          className={`ml-1.5 px-1 py-0.5 rounded text-[10px] font-bold ${
+                          className={`ml-1.5 px-1 py-0.5 rounded text-[11px] font-bold ${
                             d > 0 ? 'bg-sky-100 text-sky-700' : 'bg-rose-100 text-rose-700'}`}>
                           {d > 0 ? '+' : ''}{d}
                         </span>
@@ -643,10 +643,10 @@ export default function CustomerPO() {
                   <td className="px-3 py-2 text-center">
                     {Array.isArray(p.changes)&&p.changes.length>0
                       ? <button onClick={()=>setChgModal(p)} title="변경 이력 보기"
-                          className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600 text-[10px] font-bold hover:bg-amber-100">{p.changes.length}건</button>
+                          className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600 text-[11px] font-bold hover:bg-amber-100">{p.changes.length}건</button>
                       : <span className="text-slate-200">-</span>}
                   </td>
-                  <td className="px-3 py-2"><span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${p.isDelayed?'bg-red-50 text-red-600':p.status==='완료'?'bg-emerald-50 text-emerald-700':p.status==='취소'?'bg-slate-100 text-slate-500':'bg-blue-50 text-blue-600'}`}>{p.isDelayed?'지연':p.status}</span>{planExcOf(p.plan_exc) && p.status!=='완료' && p.status!=='취소' && (() => { const ps = planSince(p); return <><span data-plan-exc title={planExcOf(p.plan_exc).title + '\n' + planSinceTitle(p, ps)} className={`ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold ${planExcOf(p.plan_exc).cls}`}>{planExcOf(p.plan_exc).label}</span><span data-plan-since title={planSinceTitle(p, ps)} className={`ml-0.5 text-[10px] whitespace-nowrap ${ps?.known ? 'text-red-500 font-bold' : 'text-slate-400'}`}>{planSinceText(ps)}</span></> })()}{p.material_issued&&<span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-600" title="자재불출됨 · 부족계산 제외">불출</span>}</td>
+                  <td className="px-3 py-2"><span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${p.isDelayed?'bg-red-50 text-red-600':p.status==='완료'?'bg-emerald-50 text-emerald-700':p.status==='취소'?'bg-slate-100 text-slate-500':'bg-blue-50 text-blue-600'}`}>{p.isDelayed?'지연':p.status}</span>{planExcOf(p.plan_exc) && p.status!=='완료' && p.status!=='취소' && (() => { const ps = planSince(p); return <><span data-plan-exc title={planExcOf(p.plan_exc).title + '\n' + planSinceTitle(p, ps)} className={`ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-bold ${planExcOf(p.plan_exc).cls}`}>{planExcOf(p.plan_exc).label}</span><span data-plan-since title={planSinceTitle(p, ps)} className={`ml-0.5 text-[11px] whitespace-nowrap ${ps?.known ? 'text-red-500 font-bold' : 'text-slate-400'}`}>{planSinceText(ps)}</span></> })()}{p.material_issued&&<span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-600" title="자재불출됨 · 부족계산 제외">불출</span>}</td>
                   <td className="px-3 py-2">
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button onClick={()=>handleEdit(p)} className="px-2 py-1 text-xs font-semibold rounded border border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600">수정</button>

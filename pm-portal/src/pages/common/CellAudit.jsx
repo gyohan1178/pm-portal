@@ -457,7 +457,7 @@ export default function CellAudit() {
                       className={`w-full text-left px-3 py-2 rounded-lg border ${here
                         ? 'border-slate-100 bg-slate-50 opacity-50'
                         : 'border-slate-200 hover:border-indigo-300 hover:bg-indigo-50'}`}>
-                      <p className="font-mono text-sm font-bold text-indigo-600">{h.std_code}{h.repCode && <span className="ml-1.5 text-[10px] font-semibold text-violet-500">묶음 → {h.repCode}</span>}</p>
+                      <p className="font-mono text-sm font-bold text-indigo-600">{h.std_code}{h.repCode && <span className="ml-1.5 text-[11px] font-semibold text-violet-500">묶음 → {h.repCode}</span>}</p>
                       <p className="text-xs text-slate-600">{h.name}</p>
                       <p className="text-[11px] text-slate-400">
                         {h.manufacturer}{h.manufacturer && h.manufacturer_code ? ' · ' : ''}
@@ -695,7 +695,7 @@ export default function CellAudit() {
                 <div key={e.key} data-cell-entry={e.key} className={`rounded-xl p-3 ${isAux ? 'border-2 border-dashed border-amber-300 bg-amber-50/60'
                   : d !== null && d !== 0 ? 'border border-amber-300 bg-amber-50/40' : 'border border-slate-200 bg-white'}`}>
                   {isAux && (
-                    <span className="inline-block mb-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    <span className="inline-block mb-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-bold">
                       보조 칸 · 본 칸 {e.auxRow.mainLoc || '없음'}
                     </span>
                   )}
@@ -715,11 +715,11 @@ export default function CellAudit() {
                   )}
                   <div className="flex items-center gap-3 mt-2">
                     <div className="text-center">
-                      <p className="text-[10px] text-slate-400">{isAux || e.aux?.length ? '이 칸 장부' : '장부'}</p>
+                      <p className="text-[11px] text-slate-400">{isAux || e.aux?.length ? '이 칸 장부' : '장부'}</p>
                       <p className="text-lg font-bold text-slate-700">{n(e.book)}</p>
                     </div>
                     <div className="flex-1">
-                      <p className="text-[10px] text-slate-400 mb-0.5">실사 수량{isAux || e.aux?.length ? ' (이 칸)' : ''}</p>
+                      <p className="text-[11px] text-slate-400 mb-0.5">실사 수량{isAux || e.aux?.length ? ' (이 칸)' : ''}</p>
                       <input type="number" inputMode="decimal"
                         value={counts[e.key] ?? ''}
                         onChange={ev => { setCounts(p => ({ ...p, [e.key]: ev.target.value })); setFerr(p => (p.counts || p.bad?.[e.key] ? { ...p, counts: undefined, bad: { ...p.bad, [e.key]: undefined } } : p)) }}
@@ -729,7 +729,7 @@ export default function CellAudit() {
                     </div>
                     {d !== null && (
                       <div className="text-center min-w-[52px]">
-                        <p className="text-[10px] text-slate-400">차이</p>
+                        <p className="text-[11px] text-slate-400">차이</p>
                         <p className={`text-lg font-bold ${d === 0 ? 'text-emerald-600' : d > 0 ? 'text-sky-600' : 'text-rose-600'}`}>
                           {d === 0 ? '—' : d > 0 ? `+${n(d)}` : n(d)}
                         </p>
@@ -757,23 +757,23 @@ export default function CellAudit() {
                       className="w-full mt-2 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg" />
                   )}
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-[10px] text-slate-400">{it.unit}</span>
-                    {uw.map.has(it.item_id) && <span data-unit-w className="text-[10px] text-slate-400">· 개당 {fmtW(uw.map.get(it.item_id))} g</span>}
+                    <span className="text-[11px] text-slate-400">{it.unit}</span>
+                    {uw.map.has(it.item_id) && <span data-unit-w className="text-[11px] text-slate-400">· 개당 {fmtW(uw.map.get(it.item_id))} g</span>}
                     {wOpen !== e.key && (
                       <button type="button" data-weight-open onClick={() => setWOpen(e.key)}
                         title="계수저울 — 전체 무게 ÷ 개당 무게로 수량을 채웁니다"
-                        className="text-[10px] px-2 py-0.5 rounded border border-indigo-200 text-indigo-600 bg-white hover:bg-indigo-50">⚖ 무게로</button>
+                        className="text-[11px] px-2 py-0.5 rounded border border-indigo-200 text-indigo-600 bg-white hover:bg-indigo-50">⚖ 무게로</button>
                     )}
                     {isAux ? (
                       <button data-aux-release onClick={() => auxRelease(e)} disabled={!canEdit}
                         title="다 썼거나 본 칸으로 옮겼을 때 — 이 칸 수량은 본 칸에 있는 것으로 봅니다"
-                        className="ml-auto text-[10px] px-2 py-0.5 rounded border border-amber-300 text-amber-700 hover:bg-amber-100 disabled:opacity-40">
+                        className="ml-auto text-[11px] px-2 py-0.5 rounded border border-amber-300 text-amber-700 hover:bg-amber-100 disabled:opacity-40">
                         다 썼음 · 보조 칸 해제
                       </button>
                     ) : (
                       <button onClick={() => removeFromCell(it)}
                         title="이 칸에서 빼기 — 재고 수량은 남고 위치만 비워집니다"
-                        className="ml-auto text-[10px] px-2 py-0.5 rounded border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500">
+                        className="ml-auto text-[11px] px-2 py-0.5 rounded border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500">
                         이 칸에서 빼기
                       </button>
                     )}

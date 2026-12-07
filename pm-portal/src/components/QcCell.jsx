@@ -37,7 +37,7 @@ export default function QcCell({ title, cur, hist = [], need = true, disabled, d
     <>
       <button type="button" data-qc-cell={testId} onMouseDown={(e) => e.stopPropagation()} onClick={open}
         title={disabled ? disabledWhy : r ? `${r} · ${cur.by_name || ''} ${hm(cur.at)}${cur.memo ? ` · ${cur.memo}` : ''}` : '눌러서 검수 (합격 / 불합격)'}
-        className={`px-1 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${disabled ? 'text-slate-200 cursor-default' : 'cursor-pointer'} ${
+        className={`px-1 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${disabled ? 'text-slate-200 cursor-default' : 'cursor-pointer'} ${
           r === '합격' ? 'text-emerald-600 hover:bg-emerald-50' : r === '불합격' ? 'text-rose-600 hover:bg-rose-50' : need ? 'text-slate-300 hover:text-violet-600 hover:bg-violet-50' : 'text-slate-200 hover:text-violet-500'}`}>
         {r === '합격' ? '✔ 합격' : r === '불합격' ? '✖ 불합격' : need ? '검수' : '—'}
       </button>

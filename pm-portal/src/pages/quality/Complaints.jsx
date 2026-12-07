@@ -118,7 +118,7 @@ export default function Complaints() {
         {CUSTS.map((c) => (
           <span key={c.code} title={c.ready ? '' : '이 고객사 양식은 준비 중입니다'}
             className={`px-3 py-1.5 rounded-full border text-[12.5px] font-bold ${c.code === cust ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-slate-200 bg-white text-slate-300'}`}>
-            {c.name}{!c.ready && <span className="ml-1 text-[10.5px] font-medium">준비 중</span>}
+            {c.name}{!c.ready && <span className="ml-1 text-[11px] font-medium">준비 중</span>}
           </span>
         ))}
       </div>

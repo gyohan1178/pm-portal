@@ -293,13 +293,13 @@ export default function CostAnalysis() {
                   <tr key={r.uid} className={`border-t border-slate-100 ${r.excluded ? 'opacity-40' : ''} ${r.status === 'noprice' ? 'bg-amber-50' : ''} ${r.status === 'unreg' ? 'bg-rose-50' : ''}`}>
                     <td className="px-2 py-1.5 text-slate-400">{r.level}</td>
                     <td className="px-2 py-1.5 font-mono text-xs" style={{ paddingLeft: `${8 + (Number(r.level) || 0) * 12}px` }}>{r.std_code || '—'}
-                      {r.subExpanded && <span className="ml-1 px-1 rounded bg-rose-50 border border-rose-200 text-rose-600 text-[9px] font-bold font-sans" title="고객사 리포트에 하위 전개가 없어 별도 BOM 을 아래에 넣어 부품 원가로 계산했습니다">⚠ 전개 누락 → 별도 BOM 반영</span>}
-                      {r.fromSub && <span className="ml-1 px-1 rounded bg-violet-50 text-violet-600 text-[9px] font-semibold font-sans" title={`별도 BOM ${r.fromSub} 에서 가져온 줄`}>별도 BOM</span>}
+                      {r.subExpanded && <span className="ml-1 px-1 rounded bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-bold font-sans" title="고객사 리포트에 하위 전개가 없어 별도 BOM 을 아래에 넣어 부품 원가로 계산했습니다">⚠ 전개 누락 → 별도 BOM 반영</span>}
+                      {r.fromSub && <span className="ml-1 px-1 rounded bg-violet-50 text-violet-600 text-[11px] font-semibold font-sans" title={`별도 BOM ${r.fromSub} 에서 가져온 줄`}>별도 BOM</span>}
                     </td>
                     <td className="px-2 py-1.5 text-slate-600 max-w-[220px] truncate" title={r.name}>{r.name}</td>
                     <td className="px-2 py-1.5 text-slate-500 max-w-[130px] truncate" title={r.manufacturer}>{r.manufacturer || '-'}</td>
                     <td className="px-2 py-1.5 font-mono text-xs text-slate-500 max-w-[150px] truncate" title={r.manufacturer_code}>{r.manufacturer_code || '-'}</td>
-                    <td className="px-2 py-1.5 text-right">{r.status === 'skip' ? <span className="px-1.5 py-[1px] rounded-full bg-slate-100 text-slate-500 text-[10.5px] font-bold whitespace-nowrap" title="단가가 필요 없는 줄 — 「미등록가」로 세지 않습니다" data-skip={r.skip}>단가 제외 · {r.skip}</span> : r.buyKrw == null ? <span className="text-amber-500 text-xs">미등록가</span> : won(r.buyKrw)}</td>
+                    <td className="px-2 py-1.5 text-right">{r.status === 'skip' ? <span className="px-1.5 py-[1px] rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold whitespace-nowrap" title="단가가 필요 없는 줄 — 「미등록가」로 세지 않습니다" data-skip={r.skip}>단가 제외 · {r.skip}</span> : r.buyKrw == null ? <span className="text-amber-500 text-xs">미등록가</span> : won(r.buyKrw)}</td>
                     <td className="px-2 py-1.5 text-right text-slate-500">{r.qty}</td>
                     <td className="px-2 py-1.5 text-center text-slate-400 text-xs">{r.unit || '-'}</td>
                     <td className="px-2 py-1.5 text-center text-xs">{r.origin === 'imp' ? <span className="text-blue-500">수입</span> : <span className="text-slate-400">국내</span>}</td>
@@ -307,7 +307,7 @@ export default function CostAnalysis() {
                     <td className="px-2 py-1.5 text-center">
                       <input type="checkbox" checked={!!r.excluded} onChange={() => toggleExclude(r.uid, r.excluded)}
                         title={r.bomId ? '체크하면 원가에서 제외되고 저장됩니다 (고객 지급자재 등)' : r.fromSub ? '별도 BOM 줄 — 여기서 제외는 이 화면에만 (저장하려면 그 별도 BOM 에서)' : '중간 어셈블리는 상하위 중복 방지로 자동 제외됩니다'} />
-                      {r.savedExcluded && <span className="ml-0.5 text-[9px] text-rose-500 font-bold" title="저장된 제외">●</span>}
+                      {r.savedExcluded && <span className="ml-0.5 text-[11px] text-rose-500 font-bold" title="저장된 제외">●</span>}
                     </td>
                   </tr>
                 ))}

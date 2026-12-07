@@ -38,14 +38,14 @@ const ForecastRow = memo(function ForecastRow({ it, months, cols, period, metric
         <div className="font-mono text-indigo-600">{it.std_code}</div>
         <div className="text-[11px] text-slate-400 max-w-[180px] truncate">{it.name}</div>
         {(it.manufacturer || it.manufacturer_code) && (
-          <div className="text-[10px] text-slate-400 max-w-[180px] truncate">
+          <div className="text-[11px] text-slate-400 max-w-[180px] truncate">
             {it.manufacturer}{it.manufacturer && it.manufacturer_code ? ' · ' : ''}<span className="font-mono">{it.manufacturer_code}</span>
           </div>
         )}
         <div className="flex items-center gap-1.5 mt-0.5">
-          {it.vendor_name && <span className="text-[10px] text-slate-300">{it.vendor_name}</span>}
+          {it.vendor_name && <span className="text-[11px] text-slate-300">{it.vendor_name}</span>}
           {isExcluded ? (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-400" title="재계산 시 목록에서 빠집니다">제외됨 ✓ (재계산 대기)</span>
+            <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-400" title="재계산 시 목록에서 빠집니다">제외됨 ✓ (재계산 대기)</span>
           ) : (
             <>
               <label className="inline-flex items-center cursor-pointer" title="선택해서 한 번에 제외">
@@ -53,7 +53,7 @@ const ForecastRow = memo(function ForecastRow({ it, months, cols, period, metric
                   onChange={() => onSelEx(it.item_id)} className="w-3 h-3 accent-rose-500" />
               </label>
               <button onClick={() => onExclude(it.item_id, it.std_code)}
-                className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 hover:bg-rose-100 hover:text-rose-500 transition-colors"
+                className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 hover:bg-rose-100 hover:text-rose-500 transition-colors"
                 title="재고관리 대상에서 제외 (재계산 시 반영)">제외</button>
             </>
           )}
@@ -63,8 +63,8 @@ const ForecastRow = memo(function ForecastRow({ it, months, cols, period, metric
         {(() => {
           const cat = getCategoryName(getCategoryCode(it.js_code))
           return cat === '미분류'
-            ? <span className="text-slate-300 text-[10px]">-</span>
-            : <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold whitespace-nowrap">{cat}</span>
+            ? <span className="text-slate-300 text-[11px]">-</span>
+            : <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold whitespace-nowrap">{cat}</span>
         })()}
       </td>
       <td className="px-2 py-2 text-right text-slate-600">
@@ -75,8 +75,8 @@ const ForecastRow = memo(function ForecastRow({ it, months, cols, period, metric
       <td className="px-2 py-2 text-center text-slate-400">{it.lt_weeks || '-'}W</td>
       <td className="px-2 py-2 text-center">
         {it.firstShortage
-          ? <span className="px-1.5 py-0.5 rounded-full bg-red-100 text-red-600 text-[10px] font-bold">{it.firstShortage.slice(2)}</span>
-          : <span className="text-emerald-500 text-[10px]">✓</span>}
+          ? <span className="px-1.5 py-0.5 rounded-full bg-red-100 text-red-600 text-[11px] font-bold">{it.firstShortage.slice(2)}</span>
+          : <span className="text-emerald-500 text-[11px]">✓</span>}
       </td>
       {cols.map(col => {
         const ms = period === 'quarter' ? months.filter(m => quarterOf(m) === col) : [col]
@@ -88,8 +88,8 @@ const ForecastRow = memo(function ForecastRow({ it, months, cols, period, metric
         if (metric === 'all') {
           return (
             <td key={col} className="px-2 py-1.5 text-right leading-tight" title={`소요 ${Math.round(demand)} / 입고예정 ${Math.round(incoming)} / 예상재고 ${Math.round(projected)}`}>
-              <div className="text-[10px] text-slate-500">소요 {Math.round(demand)}</div>
-              <div className="text-[10px] text-emerald-600">입고 {Math.round(incoming)}</div>
+              <div className="text-[11px] text-slate-500">소요 {Math.round(demand)}</div>
+              <div className="text-[11px] text-emerald-600">입고 {Math.round(incoming)}</div>
               <div className={`text-[11px] font-bold ${projected < 0 ? 'text-red-600' : projected < 5 ? 'text-amber-600' : 'text-slate-700'}`}>{Math.round(projected)}</div>
             </td>
           )
@@ -104,7 +104,7 @@ const ForecastRow = memo(function ForecastRow({ it, months, cols, period, metric
         return (
           <td key={col} className={`px-2 py-2 text-right ${cellColor(projected)}`} title={`소요 ${Math.round(demand)} / 입고 ${Math.round(incoming)}`}>
             {Math.round(projected)}
-            {incoming > 0 && <span className="text-[9px] text-emerald-500 ml-0.5">+{Math.round(incoming)}</span>}
+            {incoming > 0 && <span className="text-[11px] text-emerald-500 ml-0.5">+{Math.round(incoming)}</span>}
           </td>
         )
       })}
@@ -515,7 +515,7 @@ export default function ShortageForecast() {
           </span>
           <button onClick={() => refreshMut.mutate()} disabled={refreshMut.isPending || !cs?.id} data-fc-refresh
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border border-indigo-200 text-indigo-600 bg-white hover:bg-indigo-50 disabled:opacity-40">
-            {refreshMut.isPending ? <><Spin />계산 중...</> : '↻ 재계산'}
+            {refreshMut.isPending ? <><Spin />계산 중…</> : '↻ 재계산'}
           </button>
           {/* 화면에 걸린 필터 결과를 그대로 발주로 만든다 (부족자재 탭과 동일 방식) */}
           {(() => {
@@ -668,7 +668,7 @@ export default function ShortageForecast() {
 
       {!preorder && (isLoading ? (
           <div className="rounded-xl border border-slate-200 overflow-hidden" data-fc-loading>
-            <div className="px-3 py-2 text-[11.5px] text-slate-500 border-b border-slate-100 flex items-center gap-2 bg-slate-50"><Spin />예측 계산 중...</div>
+            <div className="px-3 py-2 text-[11.5px] text-slate-500 border-b border-slate-100 flex items-center gap-2 bg-slate-50"><Spin />예측 계산 중…</div>
             <table className="w-full text-xs"><tbody><SkeletonRows cols={10} rows={8} two={[0]} /></tbody></table>
           </div>)
         : filtered.length === 0

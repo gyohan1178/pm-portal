@@ -58,7 +58,7 @@ export default function SettingsModal({ profile, onClose }) {
                 <span className="text-xs font-bold text-slate-300 w-4">{i + 1}</span>
                 <span className="w-2.5 h-2.5 rounded-full" style={{ background: colorOf(id) }} />
                 <span className="text-sm font-semibold text-slate-700 flex-1">{nameOf(id)}</span>
-                {i === 0 && <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded">기본</span>}
+                {i === 0 && <span className="text-[11px] font-bold text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded">기본</span>}
                 <button onClick={() => move(i, -1)} disabled={i === 0}
                   className="w-7 h-7 rounded border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-25">▲</button>
                 <button onClick={() => move(i, 1)} disabled={i === order.length - 1}
@@ -97,7 +97,7 @@ export default function SettingsModal({ profile, onClose }) {
           <button onClick={onClose} className="px-4 py-2 text-sm font-semibold rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50">취소</button>
           <button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}
             className="px-4 py-2 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-            {saveMut.isPending ? '저장 중...' : '저장'}
+            {saveMut.isPending ? '저장 중…' : '저장'}
           </button>
         </div>
       </div>

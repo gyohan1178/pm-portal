@@ -131,9 +131,9 @@ export default function RequestLoad() {
             ['reject',(Number(cur.rejected)||0)  * mins.reject, `${n0(cur.rejected)}건`],
           ].map(([k, m, cnt]) => (
             <div key={k} className="bg-white rounded-lg border border-indigo-100 px-2.5 py-2">
-              <p className="text-[10px] font-semibold text-slate-400">{MIN_LABEL[k][0]}</p>
+              <p className="text-[11px] font-semibold text-slate-400">{MIN_LABEL[k][0]}</p>
               <p className="text-sm font-bold text-slate-800">{hhmm(m)}</p>
-              <p className="text-[10px] text-slate-400">{cnt} × {mins[k]}분</p>
+              <p className="text-[11px] text-slate-400">{cnt} × {mins[k]}분</p>
             </div>
           ))}
         </div>
@@ -146,7 +146,7 @@ export default function RequestLoad() {
             <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
               {Object.keys(MIN_DEF).map(k => (
                 <div key={k}>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                  <label className="block text-[11px] font-bold text-slate-500 mb-0.5">
                     {MIN_LABEL[k][0]} <span className="text-slate-300">{MIN_LABEL[k][1]}</span>
                   </label>
                   <div className="flex items-center gap-1">
@@ -222,7 +222,7 @@ export default function RequestLoad() {
                     style={{ height: `${c.total ? (c.total - c.waste) / c.total * 100 : 0}%` }}/>
                 </div>
                 <span className="text-[11px] text-slate-400 mt-1.5">{c.period}</span>
-                <span className="text-[10px] text-slate-300">{n0(c.items)}품목</span>
+                <span className="text-[11px] text-slate-300">{n0(c.items)}품목</span>
               </div>
             ))}
           </div>
@@ -357,7 +357,7 @@ export default function RequestLoad() {
                   <tr key={`${r.reason}-${r.kind}`} className={`border-b border-slate-100 ${i % 2 ? 'bg-slate-50/30' : ''}`}>
                     <td className="px-3 py-1.5 text-slate-700">{r.reason}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap">
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                         r.kind === '요청자 취소' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}`}>
                         {r.kind}
                       </span>

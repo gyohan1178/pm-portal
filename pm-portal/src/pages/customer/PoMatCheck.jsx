@@ -50,7 +50,7 @@ function Row({ r }) {
       <span className="text-[11.5px] text-slate-600 truncate" title={ins}>{ins || '—'}</span>
       <span className="text-right tabular-nums text-slate-500">{+r.prior ? fmt(r.prior) : '0'}</span>
       <span className={`text-right tabular-nums font-extrabold ${t.fg}`}>{r.verdict === 'short' ? fmt(r.short) : sq ? fmt(r.squeeze_q) : r.verdict === 'late' ? md(r.late_at) : '0'}</span>
-      <span>{sq && r.verdict === 'late' && <span className="inline-block mr-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">입고 늦음</span>}<span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${t.chip}`}>{t.label}</span>{r.nobom && r.verdict !== 'harness' && <span className="ml-1 text-[10px] font-bold text-slate-400">BOM없음</span>}</span>
+      <span>{sq && r.verdict === 'late' && <span className="inline-block mr-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">입고 늦음</span>}<span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${t.chip}`}>{t.label}</span>{r.nobom && r.verdict !== 'harness' && <span className="ml-1 text-[11px] font-bold text-slate-400">BOM없음</span>}</span>
     </div>
   )
 }

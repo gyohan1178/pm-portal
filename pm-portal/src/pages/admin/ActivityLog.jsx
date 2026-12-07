@@ -123,7 +123,7 @@ export default function ActivityLog() {
             </div>
           </div>
           <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-            <div className={`h-full ${barCls} transition-all`} style={{ width: `${Math.min(pct, 100)}%` }} />
+            <div className={`h-full ${barCls} transition-[width]`} style={{ width: `${Math.min(pct, 100)}%` }} />
           </div>
           {pct > 80 && (
             <p className="mt-2 text-xs text-rose-600 font-semibold">
@@ -143,7 +143,7 @@ export default function ActivityLog() {
             <div key={s.user_name} className="bg-white rounded-xl border border-slate-200 p-3">
               <p className="text-xs font-bold text-slate-700 truncate">{s.user_name}</p>
               <p className="text-lg font-bold text-slate-900">{n(s.total)}<span className="text-xs font-normal text-slate-400">건</span></p>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[11px] text-slate-400">
                 등록 {n(s.creates)} · 수정 {n(s.updates)} · 삭제 {n(s.deletes)}
               </p>
             </div>
@@ -191,7 +191,7 @@ export default function ActivityLog() {
                 </td>
                 <td className="px-3 py-2 font-semibold text-slate-700">{r.user_name}</td>
                 <td className="px-3 py-2 text-center">
-                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${ACTION_STYLE[r.action] || 'bg-slate-100 text-slate-600'}`}>
+                  <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${ACTION_STYLE[r.action] || 'bg-slate-100 text-slate-600'}`}>
                     {ACTION_LABEL[r.action] || r.action}
                   </span>
                 </td>

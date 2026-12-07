@@ -91,7 +91,7 @@ export default function MissingList({ rows, cust, q }) {
                     <div className="font-mono font-bold text-[#5b6ee8]">{String(r.pn || '').replace(/^AX-/, '')} <span className="font-sans text-indigo-700">{r.hogi}</span>{r.part ? <span className="ml-1 font-sans text-[11px] text-slate-500">{r.part}</span> : null}</div>
                     <div className="text-[11.5px] text-slate-400 truncate max-w-[260px]">{r.name}{r._po ? ` · ${r._po}` : ''}</div>
                   </td>
-                  <td className="px-2 text-center whitespace-nowrap"><div className={`font-bold tabular-nums ${ddTone(r._dd)}`}>{r._due ? r._due.slice(5).replace('-', '/') : '미정'}</div><div className={`text-[10.5px] font-bold ${ddTone(r._dd)}`}>{ddText(r._dd)}</div></td>
+                  <td className="px-2 text-center whitespace-nowrap"><div className={`font-bold tabular-nums ${ddTone(r._dd)}`}>{r._due ? r._due.slice(5).replace('-', '/') : '미정'}</div><div className={`text-[11px] font-bold ${ddTone(r._dd)}`}>{ddText(r._dd)}</div></td>
                   <td className="px-2"><span className="px-2 py-[1px] rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold whitespace-nowrap">{r.status || 'PO접수'}</span></td>
                   <td className="px-2 font-mono font-bold text-red-600 whitespace-nowrap">{m.pn || '—'}</td>
                   <td className="px-2 text-slate-700">{m.name || '—'}</td>
@@ -122,7 +122,7 @@ export default function MissingList({ rows, cust, q }) {
                     <span className="font-bold">{p.list.length}대</span>{' '}
                     <span className="text-slate-500">{p.list.slice(0, 4).map(({ r, m }) => `${String(r.pn || '').replace(/^AX-/, '')} ${r.hogi || ''}${m.qty ? `(${m.qty})` : ''}`).join(', ')}{p.list.length > 4 ? ` 외 ${p.list.length - 4}` : ''}</span>
                   </td>
-                  <td className="px-2 text-center whitespace-nowrap"><span className={`font-bold tabular-nums ${ddTone(p.dd)}`}>{p.due ? p.due.slice(5).replace('-', '/') : '미정'}</span> <span className={`text-[10.5px] font-bold ${ddTone(p.dd)}`}>{ddText(p.dd)}</span></td>
+                  <td className="px-2 text-center whitespace-nowrap"><span className={`font-bold tabular-nums ${ddTone(p.dd)}`}>{p.due ? p.due.slice(5).replace('-', '/') : '미정'}</span> <span className={`text-[11px] font-bold ${ddTone(p.dd)}`}>{ddText(p.dd)}</span></td>
                   <td className="px-2 text-center tabular-nums text-slate-600">{p.date ? String(p.date).slice(5, 10).replace('-', '/') : <span className="text-slate-300">미정</span>}</td>
                 </tr>
               ))}

@@ -388,7 +388,7 @@ export default function PoCart({ open, onClose }) {
             <span className="text-[11px] font-bold text-slate-500 mr-1">발주서</span>
             {groups.map((g) => (
               <span key={g.key} className={`inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-full border text-[11px] ${g.none ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-slate-200 bg-white text-slate-600'}`}>
-                <span className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center ${g.none ? 'bg-amber-200 text-amber-800' : 'bg-indigo-100 text-indigo-700'}`}>{g.no}</span>
+                <span className={`min-w-4 h-4 px-0.5 rounded-full text-[11px] font-bold flex items-center justify-center ${g.none ? 'bg-amber-200 text-amber-800' : 'bg-indigo-100 text-indigo-700'}`}>{g.no}</span>
                 <b>{g.name}</b> {g.rows.length}줄
                 <button onClick={() => remove(g.rows.map((r) => r.id))} title="이 구매처 줄 빼기"
                   className="ml-0.5 w-4 h-4 rounded-full text-slate-300 hover:text-rose-600 hover:bg-rose-50">×</button>
@@ -423,7 +423,7 @@ export default function PoCart({ open, onClose }) {
                             className={`hover:text-slate-700 ${sort?.k === k ? 'text-indigo-600' : ''}`}>{label || SORTS[k].label}{sort?.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button>
                         </th>
                       ))}
-                      <th className="text-right pr-1">{sort && <button type="button" onClick={() => sortBy(null)} title="담은 순서로" data-cart-sort-reset className="text-[10px] text-slate-400 hover:text-slate-700">↺</button>}</th>
+                      <th className="text-right pr-1">{sort && <button type="button" onClick={() => sortBy(null)} title="담은 순서로" data-cart-sort-reset className="text-[11px] text-slate-400 hover:text-slate-700">↺</button>}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -433,12 +433,12 @@ export default function PoCart({ open, onClose }) {
                         <tr key={c.id} data-cart-row={c.id} className="border-t border-slate-100 align-top">
                           <td className="px-2 py-2 text-center">
                             <span title={`${g?.name} — 발주서 ${g?.no}`}
-                              className={`inline-flex w-5 h-5 rounded-full text-[10px] font-bold items-center justify-center ${g?.none ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700'}`}>{g?.no}</span>
+                              className={`inline-flex w-5 h-5 rounded-full text-[11px] font-bold items-center justify-center ${g?.none ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700'}`}>{g?.no}</span>
                           </td>
                           <td className="px-3 py-2">
                             <div className="font-mono text-indigo-600 truncate">{c.items?.std_code || '-'}</div>
                             <div className="text-[11px] text-slate-500 truncate" title={c.items?.name}>{c.items?.name}</div>
-                            <div className="text-[10px] text-slate-400 truncate">
+                            <div className="text-[11px] text-slate-400 truncate">
                               {[c.items?.manufacturer, c.items?.manufacturer_code].filter(Boolean).join(' ')}
                             </div>
                             <select value={c.customer_id || ''} onChange={(e) => patch(c.id, { customer_id: e.target.value || null })} data-cart-cs={c.id}
@@ -455,7 +455,7 @@ export default function PoCart({ open, onClose }) {
                             <input key={`q${c.id}-${c.qty}`} type="number" defaultValue={c.qty} min="0"
                               onBlur={(e) => Number(e.target.value) !== Number(c.qty) && patch(c.id, { qty: Number(e.target.value) })}
                               className="w-20 px-2 py-1.5 text-sm text-right border border-slate-200 rounded-lg" />
-                            <div className="text-[10px] text-slate-400 mt-0.5">{c.items?.unit || 'EA'}</div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">{c.items?.unit || 'EA'}</div>
                           </td>
                           <td className="px-3 py-2">
                             <input type="date" defaultValue={c.promise_date || ''}
@@ -470,7 +470,7 @@ export default function PoCart({ open, onClose }) {
                               }}
                               className={`w-24 px-2 py-1.5 text-sm text-right border border-slate-200 rounded-lg ${c.unit_price == null && c.items?.purchase_price != null ? 'text-slate-400' : ''}`} />
                             {c.items?.purchase_price != null && (
-                              <div className="text-[10px] text-slate-400 mt-0.5" title="입고할 때마다 갱신되는 최근 매입 단가">
+                              <div className="text-[11px] text-slate-400 mt-0.5" title="입고할 때마다 갱신되는 최근 매입 단가">
                                 최근 매입 {n(c.items.purchase_price)}
                               </div>
                             )}

@@ -357,8 +357,8 @@ export default function CostSummary({ csId, csName }) {
                     title={qq ? `${qh.quote_no} · ${qh.quote_date} · ${QUOTE_ST[qh.status] || qh.status || ''}${m?.currency === 'USD' ? ` · 환율 ${m.fx}` : ''}` : '이 상위품번으로 낸 매출견적이 없습니다'}>
                     {qq ? <>
                       <b>{m?.currency === 'USD' ? `$${Number(qq.unit_price).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : `₩${won(qq.unit_price)}`}</b>
-                      <span className="text-[10.5px] text-slate-400"> · {String(qh.quote_date || '').slice(5).replace('-', '/')} · {qh.quote_no}</span>
-                      {qh.status && <span className={`ml-1 px-1 rounded text-[10px] font-bold ${qh.status === 'won' ? 'bg-emerald-100 text-emerald-700' : qh.status === 'sent' ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}`}>{QUOTE_ST[qh.status] || qh.status}</span>}
+                      <span className="text-[11px] text-slate-400"> · {String(qh.quote_date || '').slice(5).replace('-', '/')} · {qh.quote_no}</span>
+                      {qh.status && <span className={`ml-1 px-1 rounded text-[11px] font-bold ${qh.status === 'won' ? 'bg-emerald-100 text-emerald-700' : qh.status === 'sent' ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}`}>{QUOTE_ST[qh.status] || qh.status}</span>}
                     </> : <span className="text-slate-300">견적 없음</span>}
                   </td>,
                   qkrw: <td className={`${td} text-right`}>{m ? won(m.price) : '—'}</td>,
@@ -428,7 +428,7 @@ export default function CostSummary({ csId, csName }) {
                       <tr key={`${d.std_code}-${i}`}
                         className={`border-b border-slate-100 ${d.counted ? '' : 'bg-slate-50/60'}`}>
                         <td className="px-3 py-2 whitespace-nowrap overflow-hidden">
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${GRP_CLS[d.grp] || 'bg-slate-100 text-slate-500'}`}>
+                          <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${GRP_CLS[d.grp] || 'bg-slate-100 text-slate-500'}`}>
                             {d.grp}
                           </span>
                         </td>

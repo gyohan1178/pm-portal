@@ -150,10 +150,10 @@ export default function InboundPriceDialog({ rows: rows0, onClose, onDone }) {
               const pop = r.po_id ? info?.po.get(r.po_id)?.unit_price : null
               return (
                 <tr key={r.id} className={`border-b border-slate-100 ${ch ? 'bg-amber-50/60' : ''}`}>
-                  <td className="px-2 py-1.5 whitespace-nowrap text-slate-600">{r.movement_date}{r.ecount_purchase_at && <span className="ml-1 px-1.5 py-0.5 rounded bg-violet-50 text-violet-600 text-[10px] font-bold">이카운트 ✓</span>}</td>
+                  <td className="px-2 py-1.5 whitespace-nowrap text-slate-600">{r.movement_date}{r.ecount_purchase_at && <span className="ml-1 px-1.5 py-0.5 rounded bg-violet-50 text-violet-600 text-[11px] font-bold">이카운트 ✓</span>}</td>
                   <td className="px-2 py-1.5 max-w-[230px]"><div className="font-mono text-indigo-600">{r.items?.std_code || '-'}</div><div className="text-[11px] text-slate-500 truncate" title={r.items?.name}>{r.items?.name}</div></td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{n(r.qty)}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums"><div>{r.unit_price == null ? '-' : n(r.unit_price)}</div>{pop != null && !same(pop, r.unit_price) && <div className="text-[10.5px] text-slate-400" title="발주서 단가">발주 {n(pop)}</div>}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums"><div>{r.unit_price == null ? '-' : n(r.unit_price)}</div>{pop != null && !same(pop, r.unit_price) && <div className="text-[11px] text-slate-400" title="발주서 단가">발주 {n(pop)}</div>}</td>
                   <td className="px-2 py-1.5 text-right"><input inputMode="decimal" value={vals[r.id] ?? ''} onChange={(e) => setVals((x) => ({ ...x, [r.id]: e.target.value }))} disabled={busy} data-inb-price-input={r.items?.std_code}
                     className={`w-28 px-2 py-1 text-right font-mono border rounded-lg ${no ? 'border-rose-400 bg-rose-50' : ch ? 'border-amber-400 bg-white font-bold' : 'border-slate-200'}`} /></td>
                   <td className="px-2 py-1.5 text-right tabular-nums font-semibold">{v != null && v > 0 ? n(Number(r.qty) * v) : '-'}</td>

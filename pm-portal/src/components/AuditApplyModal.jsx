@@ -129,7 +129,7 @@ export default function AuditApplyModal({ onClose }) {
                     <td className="px-2 py-1.5 text-right font-bold text-slate-800">{n(r.counted_qty)}</td>
                     <td className={`px-2 py-1.5 text-right font-bold ${r.diff > 0 ? 'text-sky-600' : r.diff < 0 ? 'text-rose-600' : 'text-slate-400'}`}>{sign(r.diff)}</td>
                     <td className="px-2 py-1.5 text-right text-slate-500" title={r.moved ? '실사한 뒤 입출고가 있었습니다 — 그 움직임은 그대로 둡니다' : ''}>
-                      {n(r.now)}{r.moved && <span className="ml-1 text-[10px] text-amber-600">움직임</span>}
+                      {n(r.now)}{r.moved && <span className="ml-1 text-[11px] text-amber-600">움직임</span>}
                     </td>
                     <td className="px-2 py-1.5 text-right font-bold text-indigo-700">{n(r.after)}</td>
                     <td className="px-2 py-1.5 text-slate-500 max-w-[160px] truncate" title={r.memo || ''}>{r.memo || '-'}</td>

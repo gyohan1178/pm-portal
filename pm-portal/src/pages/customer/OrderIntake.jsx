@@ -162,10 +162,10 @@ function Kpi({ tone, label, value, sub, on, onClick, tip, loading }) {
 function LateCell({ row, editable, busy, onPick, flat = false }) {
   const r = row?.reason || ''
   const tip = row ? [r && `미납 사유: ${r}`, row.memo, row.set_name, row.set_at && kst(row.set_at).slice(5, 10)].filter(Boolean).join(' · ') : '왜 못 나갔는지 고르세요'
-  if (!editable) return r ? <div className={`inline-block ${flat ? 'shrink-0' : 'mt-1'} px-1.5 ${flat ? 'leading-[14px]' : 'py-[1px]'} rounded border text-[10.5px] font-bold ${LATE_TONE[r] || LATE_TONE['기타']}`} title={tip} data-late-reason={r}>{r}</div> : null
+  if (!editable) return r ? <div className={`inline-block ${flat ? 'shrink-0' : 'mt-1'} px-1.5 ${flat ? 'leading-[14px]' : 'py-[1px]'} rounded border text-[11px] font-bold ${LATE_TONE[r] || LATE_TONE['기타']}`} title={tip} data-late-reason={r}>{r}</div> : null
   return (
     <select value={r} disabled={busy} onChange={(e) => onPick(e.target.value)} title={tip} data-late-reason={r}
-      className={`block ${flat ? 'shrink-0 max-w-[76px] h-[18px] px-0.5 py-0' : 'mt-1 max-w-full px-1 py-[1px]'} rounded border text-[10.5px] font-bold ${r ? LATE_TONE[r] || LATE_TONE['기타'] : 'bg-white text-slate-400 border-dashed border-slate-300'}`}>
+      className={`block ${flat ? 'shrink-0 max-w-[84px] h-[18px] truncate px-0.5 py-0' : 'mt-1 max-w-full px-1 py-[1px]'} rounded border text-[11px] font-bold ${r ? LATE_TONE[r] || LATE_TONE['기타'] : 'bg-white text-slate-400 border-dashed border-slate-300'}`}>
       <option value="">미납 사유…</option>
       {LATE_REASONS.map((x) => <option key={x} value={x}>{x}</option>)}
     </select>
@@ -179,18 +179,18 @@ function DueCell({ l, noRelease = false }) {
   return (
     <div className="whitespace-nowrap">
       <div className={`font-mono tabular-nums ${tag && d < 0 ? 'text-red-600 font-semibold' : 'text-slate-700'}`}>{l.due_date || '—'}</div>
-      {tag && <span className={`inline-block mt-0.5 px-1.5 py-[1px] rounded text-[10px] font-bold ${tag[0]}`}>{tag[1]}</span>}
+      {tag && <span className={`inline-block mt-0.5 px-1.5 py-[1px] rounded text-[11px] font-bold ${tag[0]}`}>{tag[1]}</span>}
       {/* 실제 납품일 (v4.224.0) — 납기와 따로. 납기보다 먼저 · 늦게 나갔으면 며칠인지 */}
       {l.delivered_at && +l.delivered_qty > 0 && (() => {
         const g = l.due_date ? Math.round((new Date(l.due_date) - new Date(String(l.delivered_at).slice(0, 10))) / 86400000) : null
         return (
-          <div className="text-[10.5px] mt-0.5 font-semibold text-emerald-700" title="실제 납품일 — 납품 표시한 날 (납기와 따로 남음)" data-delivered-date>
+          <div className="text-[11px] mt-0.5 font-semibold text-emerald-700" title="실제 납품일 — 납품 표시한 날 (납기와 따로 남음)" data-delivered-date>
             납품 {md(l.delivered_at)}{g > 0 ? <span className="ml-1 px-1 rounded bg-emerald-50"> {g}일 먼저</span> : g < 0 ? <span className="ml-1 px-1 rounded bg-red-50 text-red-600"> {-g}일 늦게</span> : g === 0 ? ' · 납기일' : ''}
           </div>
         )
       })()}
       {l.release_date && !noRelease && (
-        <div className={`text-[10.5px] mt-0.5 ${live && l.release_date < todayISO() ? 'text-red-500 font-semibold' : 'text-slate-400'}`} title="협력사 불출일 — 협력사에 자재를 내줘야 하는 날" data-release-date>
+        <div className={`text-[11px] mt-0.5 ${live && l.release_date < todayISO() ? 'text-red-500 font-semibold' : 'text-slate-400'}`} title="협력사 불출일 — 협력사에 자재를 내줘야 하는 날" data-release-date>
           불출 {md(l.release_date)}{live && l.release_date < todayISO() ? ' 지남' : ''}
         </div>
       )}
@@ -201,7 +201,7 @@ function DueCell({ l, noRelease = false }) {
 // ── 목록 표 전용 2행 칸 (v4.259.0) — 칸마다 윗줄 · 아랫줄 하나씩만. 잘린 글은 마우스를 올리면 전부, 자세한 것은 PO 상세
 const L1 = 'flex items-center gap-1 h-5 whitespace-nowrap overflow-hidden'
 const L2 = 'flex items-center gap-1 h-[18px] whitespace-nowrap overflow-hidden text-[11px] text-slate-400'
-const CHIP = 'shrink-0 px-1 py-[1px] rounded text-[10px] font-bold whitespace-nowrap'
+const CHIP = 'shrink-0 px-1 py-[1px] rounded text-[11px] font-bold whitespace-nowrap'
 // 올해 날짜는 월/일만, 다른 해는 연도까지
 const ymd = (d) => { const t = String(d || '').slice(0, 10); return !t ? '—' : t.slice(0, 4) === todayISO().slice(0, 4) ? t.slice(5).replace('-', '/') : t.slice(2).replaceAll('-', '/') }
 function Due2({ l }) {
@@ -253,7 +253,7 @@ function StChips({ ps }) {
 function Hogi2({ ps }) {
   const hs = ps?.hogiList || []
   if (!hs.length) return null
-  return <span className={`min-w-0 truncate text-[10.5px] font-bold ${ps.guess ? 'text-amber-600' : 'text-violet-600'}`} data-prod-link={hs.join(',')} data-prod-guess={ps.guess ? '1' : undefined}
+  return <span className={`min-w-0 truncate text-[11px] font-bold ${ps.guess ? 'text-amber-600' : 'text-violet-600'}`} data-prod-link={hs.join(',')} data-prod-guess={ps.guess ? '1' : undefined}
     title={`생산관리 ${ps.n_prod}줄과 연결 — ${hs.join(' ')}${ps.prod_pns ? ` · ${ps.prod_pns}` : ''}${ps.guess ? ' · 「추정」 프로젝트 이름 앞부분만 같음' : ''}${ps.any_open ? '' : ' · 모두 완료'}`}>🏭 {hs[0]}{hs.length > 1 ? ` 외 ${hs.length - 1}` : ''}{ps.guess ? ' (추정)' : ''}</span>
 }
 function Reply2({ l, memo }) {
@@ -276,14 +276,14 @@ function Reply2({ l, memo }) {
 function PackNote({ l }) {
   const n = packOf(l)
   if (!n) return null
-  return <div className="mt-0.5 inline-block px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[10px] font-bold whitespace-nowrap" title={`품명의 PK${n} = 한 개에 ${n}개 묶음 — 실제 ${(+l.qty || 0) * n}개 준비`} data-pack>⚠ PK{n} · 실제 {fmt((+l.qty || 0) * n)}개</div>
+  return <div className="mt-0.5 inline-block px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[11px] font-bold whitespace-nowrap" title={`품명의 PK${n} = 한 개에 ${n}개 묶음 — 실제 ${(+l.qty || 0) * n}개 준비`} data-pack>⚠ PK{n} · 실제 {fmt((+l.qty || 0) * n)}개</div>
 }
 
 // 특이사항 표시 — 바로 앞 PO 와 Rev · 단가가 다름 · 메모에 ⚠ (v4.90.7)
 // onOk — 「✓ 확인」 버튼 (확인하면 특이사항 목록 · 숫자에서 빠진다, v4.101.0) · done — 확인한 특이사항 (PO 상세에서만 회색으로)
 function OddBadges({ odd, onOk, done, onUndo }) {
   if (!odd && done) {
-    return <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-slate-100 text-slate-500 text-[10px] font-bold whitespace-nowrap" data-odd-done
+    return <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-slate-100 text-slate-500 text-[11px] font-bold whitespace-nowrap" data-odd-done
       title={`특이사항(${[done.rev && `Rev ${done.rev.prev}→${done.rev.now}`, done.price && `단가 ${done.price.pct > 0 ? '+' : ''}${done.price.pct.toFixed(0)}%`, done.note && '⚠ 메모'].filter(Boolean).join(' · ')}) 확인함`}>
       ✓ 특이사항 확인{done.ok?.name ? ` · ${done.ok.name}` : ''}{done.ok?.at ? ` ${md(done.ok.at)}` : ''}
       {onUndo && <button type="button" onClick={onUndo} className="ml-0.5 text-slate-400 hover:text-red-500" title="확인 취소 — 다시 특이사항에 나옵니다" data-odd-undo>✕</button>}
@@ -292,20 +292,20 @@ function OddBadges({ odd, onOk, done, onUndo }) {
   if (!odd) return null
   const pct = odd.price ? odd.price.pct : 0
   return <>
-    {odd.rev && <span className="px-1.5 py-[1px] rounded bg-red-50 text-red-600 text-[10px] font-bold whitespace-nowrap" title={`바로 앞 PO ${odd.rev.po} 는 Rev ${odd.rev.prev} — 도면 · 자재 Rev 확인`} data-odd-rev>Rev {odd.rev.prev}→{odd.rev.now}</span>}
-    {odd.price && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[10px] font-bold whitespace-nowrap" title={`바로 앞 PO ${odd.price.po} 단가 ${fmt(odd.price.prev)} → 이번 ${fmt(odd.price.now)}`} data-odd-price>단가 {pct > 0 ? '+' : ''}{pct.toFixed(Math.abs(pct) < 10 ? 1 : 0)}%</span>}
-    {odd.note && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[10px] font-bold whitespace-nowrap" title="메모에 ⚠ — 메모를 확인하세요" data-odd-note>⚠ 메모</span>}
-    {onOk && <button type="button" onClick={onOk} className="px-1.5 py-[1px] rounded border border-amber-300 bg-white text-amber-700 text-[10px] font-bold whitespace-nowrap hover:bg-amber-50" title="확인했으면 누르세요 — 특이사항 목록 · 숫자에서 빠집니다 (Rev · 단가가 또 바뀌면 다시 나옴)" data-odd-ok>✓ 확인</button>}
+    {odd.rev && <span className="px-1.5 py-[1px] rounded bg-red-50 text-red-600 text-[11px] font-bold whitespace-nowrap" title={`바로 앞 PO ${odd.rev.po} 는 Rev ${odd.rev.prev} — 도면 · 자재 Rev 확인`} data-odd-rev>Rev {odd.rev.prev}→{odd.rev.now}</span>}
+    {odd.price && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[11px] font-bold whitespace-nowrap" title={`바로 앞 PO ${odd.price.po} 단가 ${fmt(odd.price.prev)} → 이번 ${fmt(odd.price.now)}`} data-odd-price>단가 {pct > 0 ? '+' : ''}{pct.toFixed(Math.abs(pct) < 10 ? 1 : 0)}%</span>}
+    {odd.note && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[11px] font-bold whitespace-nowrap" title="메모에 ⚠ — 메모를 확인하세요" data-odd-note>⚠ 메모</span>}
+    {onOk && <button type="button" onClick={onOk} className="px-1.5 py-[1px] rounded border border-amber-300 bg-white text-amber-700 text-[11px] font-bold whitespace-nowrap hover:bg-amber-50" title="확인했으면 누르세요 — 특이사항 목록 · 숫자에서 빠집니다 (Rev · 단가가 또 바뀌면 다시 나옴)" data-odd-ok>✓ 확인</button>}
   </>
 }
 
 // Rev — AXCELIS 는 SREV · BREV 두 칸 (v4.101.0). BREV = PO 낼 때 Rev · SREV = 지금 Rev (작업은 BREV 이상이면 됨)
 function RevChip({ l, ax }) {
-  if (!ax) return l.rev ? <span className="px-1.5 py-[1px] rounded bg-slate-100 text-slate-500 text-[10px] font-bold">Rev {l.rev}</span> : null
+  if (!ax) return l.rev ? <span className="px-1.5 py-[1px] rounded bg-slate-100 text-slate-500 text-[11px] font-bold">Rev {l.rev}</span> : null
   if (!l.rev && !l.brev) return null
   const diff = !!(l.rev && l.brev && l.rev !== l.brev)
   return (
-    <span className={`px-1.5 py-[1px] rounded text-[10px] font-bold whitespace-nowrap ${diff ? 'bg-sky-50 text-slate-600' : 'bg-slate-100 text-slate-500'}`} data-rev-chip
+    <span className={`px-1.5 py-[1px] rounded text-[11px] font-bold whitespace-nowrap ${diff ? 'bg-sky-50 text-slate-600' : 'bg-slate-100 text-slate-500'}`} data-rev-chip
       title={`SREV ${l.rev || '—'} (지금 Rev) · BREV ${l.brev || '—'} (PO 낼 때 Rev)${diff ? ' — 서로 다름: 작업은 BREV 이상이면 됨' : ''}`}>
       S {l.rev || '—'}<span className="text-sky-600"> / B {l.brev || '—'}</span>
     </span>
@@ -323,18 +323,18 @@ function ProdLink({ ps }) {
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-1">
       {hs.length > 0 && (
-        <span className={`text-[10.5px] font-bold whitespace-nowrap ${ps.guess ? 'text-amber-600' : 'text-violet-600'}`} data-prod-link={hs.join(',')} data-prod-guess={ps.guess ? '1' : undefined}
+        <span className={`text-[11px] font-bold whitespace-nowrap ${ps.guess ? 'text-amber-600' : 'text-violet-600'}`} data-prod-link={hs.join(',')} data-prod-guess={ps.guess ? '1' : undefined}
           title={`생산관리 ${ps.n_prod}줄과 연결${ps.prod_pns ? ` — ${ps.prod_pns}` : ''}${ps.guess ? ' · 「추정」 프로젝트 이름 앞부분만 같음' : ''}${ps.any_open ? '' : ' · 모두 완료'}`}>
           🏭 {hs.slice(0, 3).join(' ')}{hs.length > 3 ? ` 외 ${hs.length - 3}` : ''}{ps.guess ? ' (추정)' : ''}
         </span>
       )}
       {ps.issued && (
-        <span className="px-1.5 py-[1px] rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold whitespace-nowrap" data-issued={ps.issued_src || '1'}
+        <span className="px-1.5 py-[1px] rounded bg-emerald-50 text-emerald-700 text-[11px] font-bold whitespace-nowrap" data-issued={ps.issued_src || '1'}
           title={`자재불출 끝 — ${ps.issued_src || ''}`}>📦 불출 ✔</span>
       )}
       {mr && (
         <span data-mr-tag={mr.done === mr.n ? 'done' : mr.partial ? 'partial' : 'req'}
-          className={`px-1.5 py-[1px] rounded text-[10px] font-bold whitespace-nowrap ${mr.done === mr.n ? 'bg-emerald-50 text-emerald-700' : mr.partial ? 'bg-amber-50 text-amber-700' : 'bg-violet-50 text-violet-700'}`}
+          className={`px-1.5 py-[1px] rounded text-[11px] font-bold whitespace-nowrap ${mr.done === mr.n ? 'bg-emerald-50 text-emerald-700' : mr.partial ? 'bg-amber-50 text-amber-700' : 'bg-violet-50 text-violet-700'}`}
           title={`이 줄로 자재 요청 ${mr.n}건${mr.reqNos.length ? ` — ${mr.reqNos.join(', ')}` : ''} · 완료 ${mr.done}${mr.partial ? ` · 일부 불출 ${mr.partial}` : ''}`}>
           {mr.done === mr.n ? '🙋 요청 불출완료' : mr.partial ? '🙋 요청 일부 불출' : '🙋 자재요청됨'}{mr.n > 1 ? ` ${mr.n}` : ''}
         </span>
@@ -356,7 +356,7 @@ function PoNote({ o }) {
 function KindBadge({ o }) {
   const k = kindOf(o)
   if (k !== 'verbal' && k !== 'advance') return null
-  return <span className={`ml-1 px-1.5 py-[1px] rounded text-[10px] font-bold align-middle ${KIND_TONE[k]}`} data-kind-badge={k} title={[KINDS[k], o.req_person, o.po_due && `정식 PO 받을 날 ${o.po_due}`].filter(Boolean).join(' · ')}>{KIND_SHORT[k]}</span>
+  return <span className={`ml-1 px-1.5 py-[1px] rounded text-[11px] font-bold align-middle ${KIND_TONE[k]}`} data-kind-badge={k} title={[KINDS[k], o.req_person, o.po_due && `정식 PO 받을 날 ${o.po_due}`].filter(Boolean).join(' · ')}>{KIND_SHORT[k]}</span>
 }
 
 function ReplyCell({ l, memo }) {
@@ -367,8 +367,8 @@ function ReplyCell({ l, memo }) {
       <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${REPLY[l.reply][0]}`}>{REPLY[l.reply][1]}</span>
       {l.reply_date && <span className="ml-1 text-[11px] text-slate-500">준비 {md(l.reply_date)}</span>}
       {risk && l.reply_memo && <div className={`mt-0.5 text-[11.5px] font-semibold leading-snug break-words ${l.reply === '불가' ? 'text-red-600' : 'text-amber-700'}`} data-reply-reason>사유: {l.reply_memo}</div>}
-      {!risk && memo && l.reply_memo && <div className="text-[10.5px] text-slate-400 mt-0.5 truncate">{l.reply_memo}</div>}
-      {risk && (l.replied_name || l.replied_at) && <div className="text-[10px] text-slate-400 mt-0.5">{[l.replied_name, l.replied_at && md(l.replied_at)].filter(Boolean).join(' · ')}</div>}
+      {!risk && memo && l.reply_memo && <div className="text-[11px] text-slate-400 mt-0.5 truncate">{l.reply_memo}</div>}
+      {risk && (l.replied_name || l.replied_at) && <div className="text-[11px] text-slate-400 mt-0.5">{[l.replied_name, l.replied_at && md(l.replied_at)].filter(Boolean).join(' · ')}</div>}
     </div>
   )
 }
@@ -383,12 +383,12 @@ function RiskBanner({ ls }) {
       <div className="mt-1.5 space-y-1">
         {risk.map((l) => (
           <div key={l.id} className="flex flex-wrap items-baseline gap-x-2 text-[12px]" data-risk-line={`${l.line_no}/${l.del_line}`}>
-            <span className={`px-1.5 py-[1px] rounded-full text-[10.5px] font-bold ${REPLY[l.reply][0]}`}>{l.reply}</span>
+            <span className={`px-1.5 py-[1px] rounded-full text-[11px] font-bold ${REPLY[l.reply][0]}`}>{l.reply}</span>
             <span className="font-mono font-bold text-slate-700">{l.items?.std_code || l.raw_pn || '품번 없음'}</span>
             <span className="text-slate-400">Line {l.line_no}{l.del_line !== '1' ? `/${l.del_line}` : ''}</span>
             <span className={`font-semibold ${l.reply === '불가' ? 'text-red-600' : 'text-amber-700'}`}>{l.reply_memo || '사유 없음'}</span>
             {l.reply_date && <span className="text-slate-500">준비 {md(l.reply_date)}</span>}
-            <span className="text-[10.5px] text-slate-400">{[l.replied_name, l.replied_at && md(l.replied_at)].filter(Boolean).join(' · ')}</span>
+            <span className="text-[11px] text-slate-400">{[l.replied_name, l.replied_at && md(l.replied_at)].filter(Boolean).join(' · ')}</span>
           </div>
         ))}
       </div>
@@ -1070,7 +1070,7 @@ export default function OrderIntake() {
         {[['list', '수주 목록'], ['ecount', '이카운트 대조'], ['cleanup', '코드 · BOM 정리']].map(([k, l]) => (
           <button key={k} type="button" onClick={() => goTab(k)} data-oi-tab={k}
             className={`px-4 py-2.5 text-[13.5px] whitespace-nowrap -mb-px border-b-2 ${tab === k ? 'font-extrabold text-violet-700 border-violet-600' : 'font-bold text-slate-500 border-transparent hover:text-slate-700'}`}>
-            {l}{k === 'cleanup' && unregCount > 0 && <span className="ml-1.5 px-1.5 py-[1px] rounded-full bg-red-50 text-red-600 text-[10.5px] font-bold" data-unreg-count>미등록 {unregCount.toLocaleString('ko-KR')}</span>}
+            {l}{k === 'cleanup' && unregCount > 0 && <span className="ml-1.5 px-1.5 py-[1px] rounded-full bg-red-50 text-red-600 text-[11px] font-bold" data-unreg-count>미등록 {unregCount.toLocaleString('ko-KR')}</span>}
           </button>
         ))}
       </nav>
@@ -1155,7 +1155,7 @@ export default function OrderIntake() {
       ) : (
       <div className={`rounded-xl border px-4 md:px-5 py-3 flex flex-wrap items-start gap-x-8 gap-y-3 min-w-0 ${KPI_TONE.green[0]}`} data-kpi="예상 매출">
         <div className="min-w-0 md:min-w-[210px]">
-          <div className="text-[12px] text-slate-500 flex items-center gap-1">{m.yr}년 예상 매출 <span className="text-[10.5px] text-slate-400">· 올해 납기 · 발주 단가</span>
+          <div className="text-[12px] text-slate-500 flex items-center gap-1">{m.yr}년 예상 매출 <span className="text-[11px] text-slate-400">· 올해 납기 · 발주 단가</span>
             <InfoTip text={`납기가 올해인 줄의 「수량 × PO 단가」 합계 (취소 줄 제외). 달러 PO 는 환율 ${fx.toLocaleString('ko-KR')}원으로 바꿔 더합니다. 단가가 없는 품목은 빠지니 아래 「단가 없는 품목」을 채우면 정확해집니다.`} /></div>
           <div className="text-[22px] md:text-[26px] font-extrabold leading-tight tabular-nums text-emerald-700" data-money-total>{m.na ? (m.na === 'err' ? '—' : '…') : won(m.total)}</div>
           {m.na === 'err'
@@ -1192,10 +1192,10 @@ export default function OrderIntake() {
             ))}
           </tbody>
         </table>
-        <div className="w-full md:w-auto md:ml-auto text-[10.5px] text-slate-400 tabular-nums space-y-1 text-right">
+        <div className="w-full md:w-auto md:ml-auto text-[11px] text-slate-400 tabular-nums space-y-1 text-right">
           {m.usd > 0 && (
             <div className="flex items-center justify-end gap-1">달러 ${fmt(Math.round(m.usd))} × 환율
-              <input value={fxIn} onChange={(e) => setFxIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(qcfg?.sellRate || 1400)} title="달러(CCN B) PO 환율 — 비우면 매출견적 기준 판매환율" data-fx className="w-14 px-1 py-0.5 text-[10.5px] border border-emerald-200 rounded bg-white" /></div>
+              <input value={fxIn} onChange={(e) => setFxIn(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={String(qcfg?.sellRate || 1400)} title="달러(CCN B) PO 환율 — 비우면 매출견적 기준 판매환율" data-fx className="w-14 px-1 py-0.5 text-[11px] border border-emerald-200 rounded bg-white" /></div>
           )}
           {m.later > 0 && <div data-money-later>내년 이후 납기 {won(m.later)} 별도</div>}
           {kpis.noPriceN > 0 && (
@@ -1360,7 +1360,7 @@ export default function OrderIntake() {
                         <button type="button" onClick={() => setPoOpen(l.order_id)} title={l.o.po_no} className={`min-w-0 truncate font-mono font-bold hover:underline ${l.o.planned ? 'text-violet-600' : 'text-[#5b6ee8]'}`} data-po-link={l.o.po_no}>{l.o.po_no}</button><span className="shrink-0"><KindBadge o={l.o} /></span>
                         {!l.st.cancelled && (poLineN.get(l.order_id) || 0) > 1 && (
                           <button type="button" onClick={() => pickPo(l.order_id)} data-pick-po={l.o.po_no} title={`이 PO 의 보이는 품목 ${poLineN.get(l.order_id)}줄을 한 번에 고르기 (다시 누르면 풂)`}
-                            className="shrink-0 px-1 rounded border border-slate-300 bg-white text-[10px] font-bold text-slate-500 hover:border-violet-400 hover:text-violet-600">{poLineN.get(l.order_id)}줄</button>
+                            className="shrink-0 px-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-slate-500 hover:border-violet-400 hover:text-violet-600">{poLineN.get(l.order_id)}줄</button>
                         )}
                       </div>
                       {(() => {
@@ -1408,7 +1408,7 @@ export default function OrderIntake() {
                         {l.st.cancelled
                           ? <span className="truncate text-slate-500" title={l.cancel_reason || ''} data-cancel-reason>{l.cancel_reason || ''}</span>
                           : <>
-                            {late && <span className="shrink-0 text-[10.5px] text-red-500" title={`접수하고 ${bizDaysSince(l.o.registered_at)}영업일 동안 회신이 없음`}>{bizDaysSince(l.o.registered_at)}일 미확인</span>}
+                            {late && <span className="shrink-0 text-[11px] text-red-500" title={`접수하고 ${bizDaysSince(l.o.registered_at)}영업일 동안 회신이 없음`}>{bizDaysSince(l.o.registered_at)}일 미확인</span>}
                             {lateMap && KPI_PICK.late(l, today) && <LateCell flat row={lateMap.get(l.id)} editable={editable} busy={lateMut.isPending} onPick={(reason) => lateMut.mutate({ ls: [l], reason, memo: lateMap.get(l.id)?.memo })} />}
                             <Hogi2 ps={linkMap?.get(l.id)} />
                           </>}
@@ -1574,31 +1574,31 @@ function LineCard({ l, isBuy, checked, onToggle, onOpen, onOddOk, prodMap }) {
         {<div className="pt-0.5 w-5 shrink-0">{!l.st.cancelled && <input type="checkbox" className="w-4 h-4" checked={checked} onChange={onToggle} data-check={`${l.o.po_no}|${l.line_no}/${l.del_line}`} />}</div>}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${c.badge}`}>{orderCustName(l.o)}</span>
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${c.badge}`}>{orderCustName(l.o)}</span>
             <button type="button" onClick={onOpen} className={`font-mono font-bold text-[13px] ${l.o.planned ? 'text-violet-600' : 'text-[#5b6ee8]'}`} data-po-link={l.o.po_no}>{l.o.po_no}</button>
-            <span className="text-[10.5px] text-slate-400">{l.o.planned ? (l.plnd_no ? `Plnd ${l.plnd_no}` : '') : `Line ${l.line_no}${l.del_line !== '1' ? `/${l.del_line}` : ''}`}</span>
-            {regBy(l.o) && <span className="text-[10.5px] text-slate-500" title={regTitle(l.o)} data-reg-by>· {regBy(l.o)}</span>}
+            <span className="text-[11px] text-slate-400">{l.o.planned ? (l.plnd_no ? `Plnd ${l.plnd_no}` : '') : `Line ${l.line_no}${l.del_line !== '1' ? `/${l.del_line}` : ''}`}</span>
+            {regBy(l.o) && <span className="text-[11px] text-slate-500" title={regTitle(l.o)} data-reg-by>· {regBy(l.o)}</span>}
           </div>
           <div className="mt-1 flex items-center gap-1.5 flex-wrap">
             {l.items ? <span className="font-mono font-bold text-[12px] text-slate-800 break-all">{l.items.std_code}</span> : <span className="font-mono text-[12px] text-slate-500 break-all">{l.raw_pn || '품번 없음'}</span>}
-            {!l.items && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[10px] font-bold">미등록</span>}
+            {!l.items && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[11px] font-bold">미등록</span>}
             <RevChip l={l} ax={l.o.customer_code === 'AX'} />
             <OddBadges odd={l.odd} onOk={onOddOk && l.odd && !l.st.cancelled ? onOddOk : null} />
           </div>
           <div className="text-[11.5px] text-slate-500 truncate">{l.items?.name || l.raw_desc || '—'}</div>
-          {(l.o.ship_to || mgmtNoOf(l)) && <div className="text-[10.5px] text-slate-400 truncate">{[l.o.ship_to, mgmtNoOf(l)].filter(Boolean).join(' · ')}</div>}
+          {(l.o.ship_to || mgmtNoOf(l)) && <div className="text-[11px] text-slate-400 truncate">{[l.o.ship_to, mgmtNoOf(l)].filter(Boolean).join(' · ')}</div>}
           <PoNote o={l.o} />
         </div>
         <div className="shrink-0 text-right">
-          <span className={`inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold whitespace-nowrap ${stCls}`} data-status>{stLabel}</span>
+          <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${stCls}`} data-status>{stLabel}</span>
           <ProdLink ps={prodMap?.get(l.id)} />
-          {late && <div className="text-[10px] text-red-500 mt-0.5 whitespace-nowrap">{bizDaysSince(l.o.registered_at)}영업일 미확인</div>}
+          {late && <div className="text-[11px] text-red-500 mt-0.5 whitespace-nowrap">{bizDaysSince(l.o.registered_at)}영업일 미확인</div>}
         </div>
       </div>
       <div className={`mt-2 pt-2 border-t border-slate-100 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 text-xs pl-7`}>
-        <div className="min-w-0"><div className="text-[10px] text-slate-400">납기</div><DueCell l={l} /></div>
-        <div className="text-right font-mono tabular-nums min-w-0"><div className="text-[10px] text-slate-400 font-sans">수량</div><div className="text-slate-800">{fmt(l.qty)}</div><PackNote l={l} />{+l.delivered_qty > 0 && <div className="text-[10.5px] text-emerald-600">납품 {fmt(l.delivered_qty)}</div>}</div>
-        <div className="text-right font-mono tabular-nums min-w-0"><div className="text-[10px] text-slate-400 font-sans">금액</div><div className="text-slate-800 whitespace-nowrap">{+l.unit_price ? money(l.o, amountOf(l)) : '—'}</div>{+l.unit_price > 0 && <div className="text-[10px] text-slate-400">@ {isUsd(l.o) ? '$' : ''}{fmt(l.unit_price)}</div>}</div>
+        <div className="min-w-0"><div className="text-[11px] text-slate-400">납기</div><DueCell l={l} /></div>
+        <div className="text-right font-mono tabular-nums min-w-0"><div className="text-[11px] text-slate-400 font-sans">수량</div><div className="text-slate-800">{fmt(l.qty)}</div><PackNote l={l} />{+l.delivered_qty > 0 && <div className="text-[11px] text-emerald-600">납품 {fmt(l.delivered_qty)}</div>}</div>
+        <div className="text-right font-mono tabular-nums min-w-0"><div className="text-[11px] text-slate-400 font-sans">금액</div><div className="text-slate-800 whitespace-nowrap">{+l.unit_price ? money(l.o, amountOf(l)) : '—'}</div>{+l.unit_price > 0 && <div className="text-[11px] text-slate-400">@ {isUsd(l.o) ? '$' : ''}{fmt(l.unit_price)}</div>}</div>
       </div>
       {l.reply && <div className="mt-2 pl-7"><ReplyCell l={l} memo /></div>}
     </div>
@@ -1615,16 +1615,16 @@ function PoCard({ o, ls, amount, onOpen }) {
   return (
     <button type="button" onClick={onOpen} className="w-full text-left bg-white border border-slate-200 rounded-xl p-3" data-order={o.po_no}>
       <div className="flex items-center gap-1.5 flex-wrap">
-        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${c.badge}`}>{orderCustName(o)}</span>
+        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${c.badge}`}>{orderCustName(o)}</span>
         <span className={`font-mono font-bold text-[13px] ${o.planned ? 'text-violet-600' : 'text-[#5b6ee8]'}`}>{o.po_no}</span>
-        {o.ship_to && <span className="text-[10.5px] text-slate-400">{o.ship_to}</span>}
+        {o.ship_to && <span className="text-[11px] text-slate-400">{o.ship_to}</span>}
         <span className="ml-auto text-[11px] text-slate-500">{replied ? `회신 ${replied}/${rp.length}` : '회신 전'}</span>
       </div>
       <PoNote o={o} />
       <div className="mt-1 text-[11px] text-slate-500 truncate"><b className="text-slate-700">{rp.length}품목</b> · {rp.slice(0, 3).map((l) => `${l.items?.std_code || l.raw_pn || l.raw_desc} ×${fmt(l.qty)}`).join(' · ')}</div>
       <div className="mt-2 pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
-        <div><div className="text-[10px] text-slate-400">가장 빠른 납기</div>{liveL.length ? <DueCell l={first} /> : <span className="text-slate-400">납품 완료</span>}</div>
-        <div className="text-right font-mono tabular-nums"><div className="text-[10px] text-slate-400 font-sans">금액</div>{amount ? money(o, amount) : '—'}</div>
+        <div><div className="text-[11px] text-slate-400">가장 빠른 납기</div>{liveL.length ? <DueCell l={first} /> : <span className="text-slate-400">납품 완료</span>}</div>
+        <div className="text-right font-mono tabular-nums"><div className="text-[11px] text-slate-400 font-sans">금액</div>{amount ? money(o, amount) : '—'}</div>
       </div>
     </button>
   )
@@ -1639,13 +1639,13 @@ function RevEdit({ l, ax, busy, onSave }) {
   const start = () => { setRev(l.rev || ''); setBrev(l.brev || ''); setOpen(true) }
   const save = () => { onSave(ax ? { rev, brev } : { rev }); setOpen(false) }
   const inp = 'w-12 h-6 px-1 text-[11px] font-mono uppercase border border-slate-300 rounded focus:border-violet-400 outline-none'
-  if (!open) return <button type="button" onClick={start} data-rev-edit={`${l.line_no}/${l.del_line}`} title="Rev 고치기" className="px-1 text-[10.5px] text-slate-400 hover:text-violet-600 font-bold">✎ Rev</button>
+  if (!open) return <button type="button" onClick={start} data-rev-edit={`${l.line_no}/${l.del_line}`} title="Rev 고치기" className="px-1 text-[11px] text-slate-400 hover:text-violet-600 font-bold">✎ Rev</button>
   return (
     <span className="inline-flex items-center gap-1" data-rev-form={`${l.line_no}/${l.del_line}`} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setOpen(false) }}>
-      <label className="text-[10px] text-slate-500">{ax ? 'SREV' : 'Rev'}<input autoFocus value={rev} onChange={(e) => setRev(e.target.value)} className={`${inp} ml-0.5`} data-rev-input /></label>
-      {ax && <label className="text-[10px] text-slate-500">BREV<input value={brev} onChange={(e) => setBrev(e.target.value)} className={`${inp} ml-0.5`} data-brev-input /></label>}
-      <button type="button" disabled={busy} onClick={save} data-rev-save className="px-1.5 h-6 rounded bg-violet-600 text-white text-[10.5px] font-bold disabled:opacity-50">저장</button>
-      <button type="button" onClick={() => setOpen(false)} className="px-1 h-6 text-[10.5px] text-slate-400">취소</button>
+      <label className="text-[11px] text-slate-500">{ax ? 'SREV' : 'Rev'}<input autoFocus value={rev} onChange={(e) => setRev(e.target.value)} className={`${inp} ml-0.5`} data-rev-input /></label>
+      {ax && <label className="text-[11px] text-slate-500">BREV<input value={brev} onChange={(e) => setBrev(e.target.value)} className={`${inp} ml-0.5`} data-brev-input /></label>}
+      <button type="button" disabled={busy} onClick={save} data-rev-save className="px-1.5 h-6 rounded bg-violet-600 text-white text-[11px] font-bold disabled:opacity-50">저장</button>
+      <button type="button" onClick={() => setOpen(false)} className="px-1 h-6 text-[11px] text-slate-400">취소</button>
     </span>
   )
 }
@@ -1680,7 +1680,7 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
   const live = ls.filter((l) => l.st.live)
   const amount = ls.filter((l) => !l.st.cancelled).reduce((a, l) => a + amountOf(l), 0)
   const usd = isUsd(o)
-  const Info = ({ k: label, children }) => <div><div className="text-[10.5px] text-slate-400">{label}</div><div className="text-xs text-slate-700 font-semibold">{children}</div></div>
+  const Info = ({ k: label, children }) => <div><div className="text-[11px] text-slate-400">{label}</div><div className="text-xs text-slate-700 font-semibold">{children}</div></div>
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/20" data-po-drawer={o.po_no}>
       <div className="w-full max-w-[920px] h-full bg-[#f7f8fb] shadow-2xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -1688,8 +1688,8 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
           <div className="flex items-center gap-2">
             <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${c.badge}`}>{orderCustName(o)}</span>
             <b className="font-mono text-lg text-slate-800">{o.po_no}</b>
-            {o.migrated && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">이관</span>}
-            {k !== 'po' && <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-bold ${KIND_TONE[k]}`} data-drawer-kind={k}>{KINDS[k]}</span>}
+            {o.migrated && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px] font-bold">이관</span>}
+            {k !== 'po' && <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${KIND_TONE[k]}`} data-drawer-kind={k}>{KINDS[k]}</span>}
             {editable && !o.planned && !isTempPo(o) && <button type="button" onClick={() => { setRenOpen((v) => !v); setRenNo('') }} data-po-rename-open title="임시로 적은 번호(예: 발주서 별도 발행 예정)를 새로 받은 PO 번호로 — 줄 · 회신 · 호기 연결은 그대로" className="ml-auto h-7 px-2.5 rounded-lg border border-slate-200 bg-white text-[11.5px] font-bold text-slate-600 hover:bg-slate-50">✎ PO 번호 고치기</button>}
             {editable && <button type="button" onClick={() => onDelete(o)} data-po-del-top title="잘못 넣은 PO 를 통째로 지웁니다 — 생산관리 호기가 연결돼 있으면 지울 수 없습니다" className={`${editable && !o.planned && !isTempPo(o) ? '' : 'ml-auto '}h-7 px-2.5 rounded-lg border border-red-200 bg-white text-[11.5px] font-bold text-red-600 hover:bg-red-50`}>🗑 PO 지우기</button>}
             <button type="button" onClick={onClose} className={`${editable ? '' : 'ml-auto '}text-sm font-bold text-slate-400 hover:text-slate-700`}>✕ 닫기</button>
@@ -1718,21 +1718,21 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
           </div>
           {!o.planned && (
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-              <span className="flex items-center gap-1.5"><span className="text-[10.5px] text-slate-400">이카운트 명세서번호</span>
+              <span className="flex items-center gap-1.5"><span className="text-[11px] text-slate-400">이카운트 명세서번호</span>
                 {editable ? <>
                   <input value={slip} onChange={(e) => setSlip(e.target.value)} placeholder="예: 2026/10/23-4" data-slip-input className="w-36 px-1.5 py-0.5 text-xs font-mono border border-slate-200 rounded" />
                   {slip.trim() !== (o.slip_no || '') && <button type="button" onClick={() => onSlip(o, slip)} data-slip-save className="text-[11px] text-violet-600 font-bold">저장</button>}
                 </> : <b className="font-mono text-slate-700">{o.slip_no || '—'}</b>}
               </span>
-              {(o.req_channel || o.req_person) && <span className="text-slate-600"><span className="text-[10.5px] text-slate-400 mr-1">받은 경로</span>{[o.req_channel, o.req_person].filter(Boolean).join(' · ')}</span>}
-              {o.po_due && <span className={o.po_due < todayISO() && isTempPo(o) ? 'text-red-600 font-bold' : 'text-slate-600'}><span className="text-[10.5px] text-slate-400 mr-1">정식 PO 받을 날</span>{o.po_due}</span>}
+              {(o.req_channel || o.req_person) && <span className="text-slate-600"><span className="text-[11px] text-slate-400 mr-1">받은 경로</span>{[o.req_channel, o.req_person].filter(Boolean).join(' · ')}</span>}
+              {o.po_due && <span className={o.po_due < todayISO() && isTempPo(o) ? 'text-red-600 font-bold' : 'text-slate-600'}><span className="text-[11px] text-slate-400 mr-1">정식 PO 받을 날</span>{o.po_due}</span>}
             </div>
           )}
           {/* 특이사항 메모 — 발주서 적요 · 참고 사항 · 사용처처럼 PO 에 따라붙는 말 (v4.109.0). 영업 · 구매자재 누구나 고칠 수 있다 */}
           <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2" data-po-note>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold text-amber-800">📝 특이사항 메모</span>
-              {o.memo && <span className="text-[10.5px] text-slate-400 truncate" title="프로젝트 · 모델 (발주서 · 매출관리에서 들어온 값)">프로젝트 {o.memo}</span>}
+              {o.memo && <span className="text-[11px] text-slate-400 truncate" title="프로젝트 · 모델 (발주서 · 매출관리에서 들어온 값)">프로젝트 {o.memo}</span>}
               {editable && note.trim() !== (o.note || '').trim() && <button type="button" onClick={() => onNote(o, note)} data-po-note-save className="ml-auto text-[11px] font-bold text-violet-600">저장</button>}
             </div>
             {editable
@@ -1763,7 +1763,7 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
                 {live.some((l) => !l.reply) && <button type="button" disabled={replyBusy} onClick={() => onReply(live.filter((l) => !l.reply), { reply: '가능', date: '', memo: '' })} data-confirm title="회신 없는 줄을 모두 「가능」으로 — 확인은 회신 한 번으로 끝남" className={`${onReplyAsync && live.length > 0 && !o.planned ? '' : 'ml-auto '}px-3 py-1 rounded-lg text-xs font-bold bg-white border border-emerald-300 text-emerald-700 disabled:opacity-40`}>✓ 회신 없는 줄 전부 가능</button>}
               </div>
               <ReplyForm count={live.length} unit="품목" busy={replyBusy} onSave={(form) => onReply(live, form)} />
-              <p className="text-[10.5px] text-slate-400">품번마다 다르게 답하려면 목록(품번별)에서 체크해 회신하세요. 「🔍 자재 점검」은 BOM 을 풀어 부족 · 입고 늦음을 보고 바로 회신합니다.</p>
+              <p className="text-[11px] text-slate-400">품번마다 다르게 답하려면 목록(품번별)에서 체크해 회신하세요. 「🔍 자재 점검」은 BOM 을 풀어 부족 · 입고 늦음을 보고 바로 회신합니다.</p>
             </div>
           )}
           {histLoading && <div className="text-[11px] text-slate-400 px-1" data-dline-loading>납품 끝난 · 취소된 줄까지 불러오는 중…</div>}
@@ -1782,14 +1782,14 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
                 {ls.map((l) => (
                   <tr key={l.id} className={`border-t border-slate-100 align-top ${l.st.cancelled ? 'bg-slate-50/80' : ''}`} data-dline={`${l.line_no}/${l.del_line}`}>
                     {editable && <td className="pl-3 py-2">{cancellable(l) && <input type="checkbox" checked={pick.has(l.id)} onChange={() => togglePick(l.id)} data-pick={`${l.line_no}/${l.del_line}`} />}</td>}
-                    <td className="px-3 py-2 font-mono text-slate-500">{o.planned ? (l.plnd_no ? <span title={`Prod ${l.prod_no || '—'}`}>{l.plnd_no}</span> : '—') : <>{l.line_no}{l.del_line !== '1' ? `/${l.del_line}` : ''}</>}{!o.planned && l.plnd_no && <div className="text-[10px] text-slate-400">Plnd {l.plnd_no}</div>}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500">{o.planned ? (l.plnd_no ? <span title={`Prod ${l.prod_no || '—'}`}>{l.plnd_no}</span> : '—') : <>{l.line_no}{l.del_line !== '1' ? `/${l.del_line}` : ''}</>}{!o.planned && l.plnd_no && <div className="text-[11px] text-slate-400">Plnd {l.plnd_no}</div>}</td>
                     <td className="px-3 py-2">
-                      <div className="flex items-center gap-1.5">{l.items ? <span className="font-mono font-bold text-slate-800">{l.items.std_code}</span> : <><span className="font-mono text-slate-500">{l.raw_pn || '품번 없음'}</span><span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 font-bold text-[10px]">미등록</span></>}<RevChip l={l} ax={o.customer_code === 'AX'} />{editable && onRev && !l.st.cancelled && <RevEdit l={l} ax={o.customer_code === 'AX'} busy={revBusy} onSave={(v) => onRev(l, v)} />}<OddBadges odd={oddMap?.get(l.id)} done={oddMap?.done?.get(l.id)} onOk={editable && oddMap?.get(l.id) && !l.cancelled ? () => onOddOk([{ ...l, odd: oddMap.get(l.id) }], true) : null} onUndo={editable ? () => onOddOk([l], false) : null} />{faMap?.get(l.id) && <Link to={`/quality/fa-progress?fa=${faMap.get(l.id).id}${faMap.get(l.id).kind === 'PPAP' ? '&k=PPAP' : ''}`} title="초도품 진행관리에서 보기" className="px-1.5 py-[1px] rounded bg-violet-600 text-white text-[10px] font-bold">{faMap.get(l.id).kind}</Link>}</div>
+                      <div className="flex items-center gap-1.5">{l.items ? <span className="font-mono font-bold text-slate-800">{l.items.std_code}</span> : <><span className="font-mono text-slate-500">{l.raw_pn || '품번 없음'}</span><span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 font-bold text-[11px]">미등록</span></>}<RevChip l={l} ax={o.customer_code === 'AX'} />{editable && onRev && !l.st.cancelled && <RevEdit l={l} ax={o.customer_code === 'AX'} busy={revBusy} onSave={(v) => onRev(l, v)} />}<OddBadges odd={oddMap?.get(l.id)} done={oddMap?.done?.get(l.id)} onOk={editable && oddMap?.get(l.id) && !l.cancelled ? () => onOddOk([{ ...l, odd: oddMap.get(l.id) }], true) : null} onUndo={editable ? () => onOddOk([l], false) : null} />{faMap?.get(l.id) && <Link to={`/quality/fa-progress?fa=${faMap.get(l.id).id}${faMap.get(l.id).kind === 'PPAP' ? '&k=PPAP' : ''}`} title="초도품 진행관리에서 보기" className="px-1.5 py-[1px] rounded bg-violet-600 text-white text-[11px] font-bold">{faMap.get(l.id).kind}</Link>}</div>
                       <ProdLink ps={prodMap?.get(l.id)} />
                       <div className="text-[11px] text-slate-500">{l.items?.name || l.raw_desc}</div>
-                      {l.note && <div className="text-[10.5px] text-slate-400">{l.note}</div>}
+                      {l.note && <div className="text-[11px] text-slate-400">{l.note}</div>}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(l.qty)}<PackNote l={l} />{+l.delivered_qty > 0 && <div className="text-[10.5px] text-emerald-600">납품 {fmt(l.delivered_qty)}</div>}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(l.qty)}<PackNote l={l} />{+l.delivered_qty > 0 && <div className="text-[11px] text-emerald-600">납품 {fmt(l.delivered_qty)}</div>}</td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums">{l.unit_price != null ? `${usd ? '$' : ''}${fmt(l.unit_price)}` : '—'}</td>
                     <td className="px-3 py-2"><DueCell l={l} noRelease /></td>
                     <td className="px-3 py-2">{isBuy && !l.st.cancelled
@@ -1800,10 +1800,10 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
                     {o.customer_code === 'AX' && <td className="px-3 py-2 text-slate-500">{l.division}</td>}
                     <td className="px-3 py-2">{l.st.cancelled
                       ? <div className="text-[11px] min-w-[140px]" data-dline-cancel>
-                          <span className="px-1.5 py-[1px] rounded-full bg-slate-200 text-slate-600 font-bold text-[10.5px]">취소</span>
+                          <span className="px-1.5 py-[1px] rounded-full bg-slate-200 text-slate-600 font-bold text-[11px]">취소</span>
                           {l.cancel_reason && <div className="text-slate-600 mt-0.5">{l.cancel_reason}</div>}
-                          {(l.cancelled_name || l.cancelled_at) && <div className="text-[10px] text-slate-400">{[l.cancelled_name, l.cancelled_at && md(l.cancelled_at)].filter(Boolean).join(' · ')}</div>}
-                          {editable && <button type="button" onClick={() => onUncancel([l])} data-uncancel={`${l.line_no}/${l.del_line}`} className="mt-0.5 text-[10.5px] text-violet-600 font-bold hover:underline">취소 되돌리기</button>}
+                          {(l.cancelled_name || l.cancelled_at) && <div className="text-[11px] text-slate-400">{[l.cancelled_name, l.cancelled_at && md(l.cancelled_at)].filter(Boolean).join(' · ')}</div>}
+                          {editable && <button type="button" onClick={() => onUncancel([l])} data-uncancel={`${l.line_no}/${l.del_line}`} className="mt-0.5 text-[11px] text-violet-600 font-bold hover:underline">취소 되돌리기</button>}
                         </div>
                       : <ReplyCell l={l} memo />}</td>
                     {(isBuy || editable) && <td className="px-3 py-2 text-center">{!l.st.cancelled && <input type="checkbox" checked={l.st.delivered} disabled={dlvBusy} onChange={(e) => onDlv([l], e.target.checked)} data-dlv={`${l.line_no}/${l.del_line}`} />}</td>}
@@ -1824,7 +1824,7 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
                   onClick={() => onCancel(picked, why, whyMemo, () => { setPick(new Set()); setWhy(''); setWhyMemo('') })}
                   className="h-8 px-3.5 rounded-lg text-xs font-bold bg-red-500 text-white disabled:opacity-40 whitespace-nowrap">{picked.length}품목 취소</button>
               </div>
-              <p className="text-[10.5px] text-slate-400">납품이 있는 줄은 고를 수 없습니다.</p>
+              <p className="text-[11px] text-slate-400">납품이 있는 줄은 고를 수 없습니다.</p>
             </div>
           )}
           <div className="bg-white border border-slate-200 rounded-xl px-4 py-3" data-changes>

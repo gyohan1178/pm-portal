@@ -224,20 +224,20 @@ export default function SalePriceBoard({ custList = [], defaultCode }) {
                 <FragmentRow key={g.key}>
                   <tr className={`border-b border-slate-100 align-top hover:bg-slate-50/60 ${g.used || kind === 'assy' ? '' : 'opacity-60'}`} data-sale-row={showCode(g.key)}>
                     <td className="px-3 py-2">
-                      <div className="font-mono font-semibold text-indigo-600">{showCode(g.key)}{String(g.key).startsWith('MPN:') && <span className="ml-1 text-[10px] text-slate-400">(제조사품번)</span>}</div>
+                      <div className="font-mono font-semibold text-indigo-600">{showCode(g.key)}{String(g.key).startsWith('MPN:') && <span className="ml-1 text-[11px] text-slate-400">(제조사품번)</span>}</div>
                       <div className="text-[11.5px] text-slate-400 truncate max-w-[320px]" title={g.name}>{g.name || '—'}</div>
                     </td>
                     <td className="px-3 py-2 text-right font-mono font-bold text-slate-800">
                       {money(s.unit_price, cur)}
-                      {!g.used && kind === 'use' && <div className="text-[10px] font-normal text-slate-400" title="세부견적을 안 낸 견적의 부품 계산값 — 고객이 본 값이 아니라 견적 화면에서 안 씀">기록만 (안 씀)</div>}
+                      {!g.used && kind === 'use' && <div className="text-[11px] font-normal text-slate-400" title="세부견적을 안 낸 견적의 부품 계산값 — 고객이 본 값이 아니라 견적 화면에서 안 씀">기록만 (안 씀)</div>}
                     </td>
                     <td className="px-3 py-2">
                       <div className="font-mono text-slate-600">{s.quote_no || '—'}</div>
                       <div className="text-[11px] text-slate-400">{s.quote_date || ''}{s.kind === 'part' && s.parent_code ? ` · ${String(s.parent_code).replace(/^(AX|VM|CS|ED)-/, '')} 세부` : ''}</div>
                     </td>
                     <td className="px-3 py-2">
-                      <span className={`px-2 py-[1px] rounded-full text-[10.5px] font-bold ${s.source === 'quote' ? 'bg-indigo-50 text-indigo-600' : s.source === 'order' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{srcLabel(s)}</span>
-                      <span className="ml-1 text-[10.5px] text-slate-400">{kindLabel(s)}</span>
+                      <span className={`px-2 py-[1px] rounded-full text-[11px] font-bold ${s.source === 'quote' ? 'bg-indigo-50 text-indigo-600' : s.source === 'order' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{srcLabel(s)}</span>
+                      <span className="ml-1 text-[11px] text-slate-400">{kindLabel(s)}</span>
                     </td>
                     {kind === 'use' && <td className="px-3 py-2 text-right font-mono text-slate-500">{g.buy == null ? <span className="text-slate-300">—</span> : Math.round(g.buy).toLocaleString('ko-KR')}</td>}
                     {kind === 'use' && <td className="px-3 py-2 text-right" data-sale-margin={g.warn || ''}>
@@ -265,8 +265,8 @@ export default function SalePriceBoard({ custList = [], defaultCode }) {
                               return (
                                 <tr key={h.id} className={`border-t border-slate-100 ${cur0 ? 'font-bold text-emerald-700' : skip ? 'text-slate-400' : 'text-slate-600'}`} data-sale-histrow={h.id}>
                                   <td className="py-1">{h.quote_date || '—'}</td>
-                                  <td className="py-1 font-mono">{h.quote_no || '—'}{cur0 && <span className="ml-1 px-1.5 rounded-full bg-emerald-50 text-[10px]">실적가</span>}</td>
-                                  <td className="py-1">{kindLabel(h)}{skip && <span className="ml-1 text-[10px]" title="세부견적을 안 낸 견적 — 고객이 본 값이 아니라 안 씀">(세부견적 안 냄)</span>}</td>
+                                  <td className="py-1 font-mono">{h.quote_no || '—'}{cur0 && <span className="ml-1 px-1.5 rounded-full bg-emerald-50 text-[11px]">실적가</span>}</td>
+                                  <td className="py-1">{kindLabel(h)}{skip && <span className="ml-1 text-[11px]" title="세부견적을 안 낸 견적 — 고객이 본 값이 아니라 안 씀">(세부견적 안 냄)</span>}</td>
                                   <td className="py-1 font-mono">{h.parent_code || ''}</td>
                                   <td className="py-1 text-right font-mono">{money(h.unit_price, h.currency)}</td>
                                   <td className="py-1 text-right">{h.qty ?? ''}</td>

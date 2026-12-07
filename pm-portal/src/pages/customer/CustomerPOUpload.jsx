@@ -729,7 +729,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
                   <div className="max-h-40 overflow-y-auto divide-y divide-red-100">
                     {[...diff.overdue].sort((a, b) => ((b.plan_exc === 'HOT') - (a.plan_exc === 'HOT')) || a.promise_date.localeCompare(b.promise_date)).map((r, i) => (
                       <div key={i} className="px-3 py-1 text-xs flex items-center gap-2">
-                        {r.plan_exc && <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${planExcOf(r.plan_exc).cls}`}>{r.plan_exc}</span>}
+                        {r.plan_exc && <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${planExcOf(r.plan_exc).cls}`}>{r.plan_exc}</span>}
                         <span className="font-mono text-slate-500">{r.po_number}</span>
                         <span className="text-slate-400">L{r.order_line}/{r.del_line}</span>
                         <span className="font-mono text-indigo-600">AX-{r.pn}</span>
@@ -787,8 +787,8 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
                       <div key={i} className="px-3 py-1.5 text-xs flex items-center gap-2">
                         <span className="font-mono text-blue-600">{u.code}</span>
                         {u.isAsm && (u.hasBom
-                          ? <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-600 text-[10px] font-bold">BOM 있음</span>
-                          : <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-600 text-[10px] font-bold">⚠ BOM 없음</span>)}
+                          ? <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-600 text-[11px] font-bold">BOM 있음</span>
+                          : <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-600 text-[11px] font-bold">⚠ BOM 없음</span>)}
                       </div>
                     ))}
                   </div>
@@ -836,17 +836,17 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
                           <input type="checkbox" checked={disCheck[d.id] !== false}
                             onChange={e => setDisCheck(c => ({ ...c, [d.id]: e.target.checked }))} />
                         )}
-                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${d.kind==='납품'?'bg-emerald-100 text-emerald-600':d.kind==='확인'?'bg-amber-100 text-amber-700':'bg-rose-100 text-rose-600'}`}>{d.kind==='확인'?'확인 필요':d.kind}</span>
-                        {d.tp && <span className="px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[10px] font-bold">{d.tp}</span>}
+                        <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${d.kind==='납품'?'bg-emerald-100 text-emerald-600':d.kind==='확인'?'bg-amber-100 text-amber-700':'bg-rose-100 text-rose-600'}`}>{d.kind==='확인'?'확인 필요':d.kind}</span>
+                        {d.tp && <span className="px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[11px] font-bold">{d.tp}</span>}
                         <span className="font-mono text-slate-500">{d.po_number}</span>
                         <span className="font-mono text-indigo-600">{d.code}</span>
                         {d.order_line && <span className="text-slate-400">L{d.order_line}/{d.del_line}</span>}
                         {/* 왜 그렇게 봤는지 — Received 현황 글자 · 전달사항 · 비고 */}
-                        <span className="text-[10px] text-slate-400 truncate max-w-[280px]" title={[d.stText, d.note].filter(Boolean).join(' · ')}>
+                        <span className="text-[11px] text-slate-400 truncate max-w-[280px]" title={[d.stText, d.note].filter(Boolean).join(' · ')}>
                           {d.src === 'none' ? `${d.tp ? '3rd party 시트에 없음' : 'Received 에 없음'}${d.promise_date ? ` · 납기 ${String(d.promise_date).slice(5).replace('-', '/')}` : ''}` : d.kind === '확인' ? `현황 ${d.stText ? '「' + d.stText + '」' : '빈칸'}${d.note ? ' · ' + d.note : ''}` : d.stText ? `현황 「${d.stText}」` : ''}
                         </span>
                         {d.movedTo?.length > 0 && (
-                          <span data-dis-moved className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-bold" title="이번 파일에 같은 PO · 품번이 새 줄로 들어왔습니다 — 줄 번호가 바뀐 것일 수 있어요 (그대로 두고 새 줄을 보세요)">
+                          <span data-dis-moved className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[11px] font-bold" title="이번 파일에 같은 PO · 품번이 새 줄로 들어왔습니다 — 줄 번호가 바뀐 것일 수 있어요 (그대로 두고 새 줄을 보세요)">
                             새 줄 {d.movedTo.join(' · ')} 로 들어옴?
                           </span>
                         )}
@@ -867,7 +867,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
                   <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
                     {diff.changes.map((c, i) => (
                       <div key={i} className="px-3 py-2 text-xs">
-                        <div className="font-mono text-slate-500 mb-1">{c.third_party && <span className="mr-1 px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[10px] font-bold font-sans">{c.third_party}</span>}{c.po_number} · {c.code} {c.order_line && `· L${c.order_line}`}</div>
+                        <div className="font-mono text-slate-500 mb-1">{c.third_party && <span className="mr-1 px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[11px] font-bold font-sans">{c.third_party}</span>}{c.po_number} · {c.code} {c.order_line && `· L${c.order_line}`}</div>
                         {c.chg.map((x, j) => (
                           <div key={j} className="flex items-center gap-2 ml-2">
                             <span className="text-slate-400 w-16">{x.field === 'promise_date' ? '납기' : x.field === 'item_rev' ? 'SREV' : x.field === 'item_brev' ? 'BREV' : x.field === 'division' ? '구분' : x.field === 'plan_exc' ? 'Plan Exc' : x.field === 'need_date' ? 'need' : x.field === 'unit_price' ? '단가' : x.field === 'item' ? '품번' : x.field === 'qty_ordered' ? '수량' : x.field}</span>

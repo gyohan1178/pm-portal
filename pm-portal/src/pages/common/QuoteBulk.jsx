@@ -100,13 +100,13 @@ export default function QuoteBulk() {
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1">유효기간</label>
             <input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className={box} />
-            <button type="button" onClick={() => setValidUntil(plus30(quoteDate))} className="text-[10px] text-indigo-500 mt-0.5">견적일 + 30일</button>
+            <button type="button" onClick={() => setValidUntil(plus30(quoteDate))} className="text-[11px] text-indigo-500 mt-0.5">견적일 + 30일</button>
           </div>
           <div><label className="block text-xs font-bold text-slate-500 mb-1">견적번호 · 메모</label><input data-bulk-memo value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예) 202610220009" className={box} /></div>
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1">기본 납기</label>
             <input data-bulk-deflead value={defLead} onChange={(e) => setDefLead(e.target.value)} placeholder="예) 2~3주" className={box} />
-            <p className="text-[10px] text-slate-400 mt-0.5">줄에 납기가 없으면 이 값</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">줄에 납기가 없으면 이 값</p>
           </div>
         </div>
       </div>
@@ -157,9 +157,9 @@ export default function QuoteBulk() {
                       <td className="px-2 py-1.5">
                         {it ? (<>
                           <span className="font-mono font-bold text-indigo-600">{it.std_code}</span>
-                          <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${it.how === '품번' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>{it.how || '직접'}</span>
-                          {r.cands.length > 1 && <button type="button" onClick={() => setRow(i, { item: null, on: false, upd: false })} className="ml-1 text-[10px] text-slate-400 underline">다시 고르기</button>}
-                          <div className="text-[10px] text-slate-400 truncate max-w-[320px]">{it.name}{it.manufacturer ? ` · ${it.manufacturer}` : ''} {it.manufacturer_code || ''}</div>
+                          <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-bold ${it.how === '품번' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>{it.how || '직접'}</span>
+                          {r.cands.length > 1 && <button type="button" onClick={() => setRow(i, { item: null, on: false, upd: false })} className="ml-1 text-[11px] text-slate-400 underline">다시 고르기</button>}
+                          <div className="text-[11px] text-slate-400 truncate max-w-[320px]">{it.name}{it.manufacturer ? ` · ${it.manufacturer}` : ''} {it.manufacturer_code || ''}</div>
                         </>) : r.cands.length > 1 ? (
                           <select data-bulk-pick value="" onChange={(e) => { const c = r.cands.find((x) => x.id === e.target.value); if (c) pickItem(i, c) }}
                             className="px-1.5 py-1 text-[11px] border border-amber-300 rounded bg-amber-50 text-amber-700 font-bold max-w-[320px]">
@@ -168,7 +168,7 @@ export default function QuoteBulk() {
                           </select>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-600">못 찾음</span>
+                            <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-600">못 찾음</span>
                             <div className="w-56"><ItemPicker value={r.q || ''} onChange={(v) => setRow(i, { q: v })} onSelect={(x) => pickItem(i, { ...x, how: '직접' })} placeholder="🔍 직접 찾기" /></div>
                           </div>
                         )}
@@ -181,9 +181,9 @@ export default function QuoteBulk() {
                       <td className="px-2 py-1.5"><input value={r.lead} placeholder={defLead || '—'} onChange={(e) => setRow(i, { lead: e.target.value })} className="w-20 px-1.5 py-0.5 border border-slate-200 rounded text-xs" /></td>
                       <td className="px-2 py-1.5 text-right"><input type="number" value={r.moq ?? ''} onChange={(e) => setRow(i, { moq: e.target.value === '' ? null : Number(e.target.value) })} className="w-16 px-1.5 py-0.5 border border-slate-200 rounded text-xs text-right" /></td>
                       <td className="px-2 py-1.5 whitespace-nowrap">
-                        {!it ? '' : same ? <span className="text-[10px] text-slate-400">같음</span> : (
+                        {!it ? '' : same ? <span className="text-[11px] text-slate-400">같음</span> : (
                           <label className="inline-flex items-center gap-1"><input type="checkbox" data-bulk-upd checked={r.upd} onChange={(e) => setRow(i, { upd: e.target.checked })} /> 갱신
-                            {jump && <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-600">{r.price > now ? '3배↑' : '1/5↓'} 확인</span>}
+                            {jump && <span className="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-600">{r.price > now ? '3배↑' : '1/5↓'} 확인</span>}
                           </label>
                         )}
                       </td>

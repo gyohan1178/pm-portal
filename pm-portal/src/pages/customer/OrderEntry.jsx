@@ -208,7 +208,7 @@ function OneEntry({ init, onClose, onSaved, meName }) {
                     <tr key={i} className="border-t border-slate-100" data-entry-line={l.pn}>
                       <td className="px-3 py-2 font-mono text-slate-400">{i + 1}</td>
                       <td className="px-3 py-2 font-mono">{l.pn}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{l.item ? <span className="font-mono text-[#5b6ee8]">{l.item.std_code}</span> : <span className="px-1.5 py-[1px] rounded bg-red-50 text-red-600 text-[10.5px] font-bold" data-unreg>미등록</span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{l.item ? <span className="font-mono text-[#5b6ee8]">{l.item.std_code}</span> : <span className="px-1.5 py-[1px] rounded bg-red-50 text-red-600 text-[11px] font-bold" data-unreg>미등록</span>}</td>
                       <td className="px-3 py-2 text-slate-600">{l.item?.name || l.desc || '—'}</td>
                       {kind === 'planned' && <td className="px-3 py-2 font-mono">{l.plnd || '—'}</td>}
                       <td className="px-2 py-1.5 text-right"><input value={l.qty ?? ''} onChange={(e) => setLine(i, 'qty', e.target.value.replace(/[^0-9.]/g, ''))} data-line-qty={i} className="w-16 h-8 px-2 text-xs text-right font-mono tabular-nums border border-slate-200 rounded" /></td>
@@ -238,7 +238,7 @@ function OneEntry({ init, onClose, onSaved, meName }) {
           <h3 className="text-[14px] font-extrabold mb-2.5">등록 요약</h3>
           <div className="space-y-2">
             <div className="bg-slate-50 rounded-lg px-3 py-2"><div className="text-[11.5px] text-slate-500">구분</div><div className="text-[16px] font-extrabold text-violet-700" data-sum-kind>{KINDS[kind]}</div></div>
-            <div className="bg-slate-50 rounded-lg px-3 py-2"><div className="text-[11.5px] text-slate-500">고객사</div><div className="text-[15px] font-extrabold text-slate-800 truncate" data-sum-cust>{etc ? (f.customer_name.trim() ? `${f.customer_name.trim()}` : <span className="text-slate-400">업체 이름 —</span>) : ORDER_CUSTOMERS[cust]?.name}{etc && <span className="ml-1.5 px-1.5 py-[1px] rounded bg-slate-200 text-slate-600 text-[10.5px] align-middle">기타</span>}</div></div>
+            <div className="bg-slate-50 rounded-lg px-3 py-2"><div className="text-[11.5px] text-slate-500">고객사</div><div className="text-[15px] font-extrabold text-slate-800 truncate" data-sum-cust>{etc ? (f.customer_name.trim() ? `${f.customer_name.trim()}` : <span className="text-slate-400">업체 이름 —</span>) : ORDER_CUSTOMERS[cust]?.name}{etc && <span className="ml-1.5 px-1.5 py-[1px] rounded bg-slate-200 text-slate-600 text-[11px] align-middle">기타</span>}</div></div>
             <div className="bg-slate-50 rounded-lg px-3 py-2"><div className="text-[11.5px] text-slate-500">품목</div><div className="text-[22px] font-extrabold font-mono" data-sum-lines>{lines.length}</div></div>
             <div className="bg-slate-50 rounded-lg px-3 py-2"><div className="text-[11.5px] text-slate-500">미등록 품번</div><div className={`text-[22px] font-extrabold font-mono ${unreg ? 'text-red-500' : 'text-slate-800'}`} data-sum-unreg>{unreg}</div></div>
             {init && <div className="bg-slate-50 rounded-lg px-3 py-2"><div className="text-[11.5px] text-slate-500">납기 안 넣은 품목</div><div className={`text-[22px] font-extrabold font-mono ${noDue ? 'text-amber-600' : 'text-slate-800'}`} data-sum-nodue>{noDue}</div></div>}
@@ -320,7 +320,7 @@ function ExcelEntry({ onClose, onSaved, meName }) {
                 {pv.orders.map((o, i) => (
                   <tr key={i} className="border-t border-slate-100" data-excel-order={o.po_no || `${o.kind}|${o.cust}`}>
                     <td className="px-3 py-2 font-bold">{KINDS[o.kind]}</td>
-                    <td className="px-3 py-2">{o.customer_name ? <>{o.customer_name}<span className="ml-1.5 px-1.5 py-[1px] rounded bg-slate-100 text-slate-500 text-[10.5px]" data-excel-etc>기타</span></> : ORDER_CUSTOMERS[o.cust]?.name}</td>
+                    <td className="px-3 py-2">{o.customer_name ? <>{o.customer_name}<span className="ml-1.5 px-1.5 py-[1px] rounded bg-slate-100 text-slate-500 text-[11px]" data-excel-etc>기타</span></> : ORDER_CUSTOMERS[o.cust]?.name}</td>
                     <td className="px-3 py-2 font-mono">{o.result?.po_no || o.po_no || <span className="text-slate-400">{o.kind === 'planned' ? '발주 예정' : '임시 번호 자동'}</span>}</td>
                     <td className="px-3 py-2 font-mono">{o.slip_no || '—'}</td>
                     <td className="px-3 py-2 text-right font-mono">{o.lines.length}</td>

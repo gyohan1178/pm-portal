@@ -119,11 +119,11 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
             <span className={`text-sm font-semibold ${complete ? 'text-slate-500' : 'text-slate-800'}`}>
               🧾 오늘 순환 실사{showName ? ` — ${name}` : ''} · <b data-cycle-todo-cnt>{plan.done} / {target}칸</b>{complete ? ' ✓' : ''}
             </span>
-            {goalDone && <span data-cycle-goal-done className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">🎉 오늘 끝</span>}
+            {goalDone && <span data-cycle-goal-done className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">🎉 오늘 끝</span>}
             <span className="inline-block w-20 h-1.5 rounded-full bg-indigo-100 overflow-hidden align-middle">
               <span className={`block h-full ${complete ? 'bg-emerald-500' : 'bg-indigo-500'}`} style={{ width: `${pct}%` }} />
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-bold">매일 · 자동</span>
+            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[11px] font-bold">매일 · 자동</span>
           </div>
           <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 flex-wrap">
             {!complete && plan.nextLoc && <span>다음 칸 <b className="font-mono text-indigo-600">{plan.nextLoc}</b></span>}
@@ -136,7 +136,7 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
           </div>
           {/* 이번 주 — 했는지 안 했는지 */}
           <div data-cycle-week className="flex items-center gap-1 mt-1.5">
-            <span className="text-[10px] text-slate-400 mr-0.5">이번 주</span>
+            <span className="text-[11px] text-slate-400 mr-0.5">이번 주</span>
             {week.map((d) => {
               const ok = d.n >= daily
               const cls = d.off ? 'bg-slate-50 text-slate-300 border-slate-100'
@@ -147,7 +147,7 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
                 : 'bg-red-50 text-red-600 border-red-200'
               return (
                 <span key={d.d} data-cycle-day={d.d} title={`${d.d} ${d.off ? '공휴일' : `${d.n}칸`}`}
-                  className={`px-1.5 py-0.5 rounded border text-[10px] font-bold tabular-nums ${cls} ${d.today ? 'ring-1 ring-indigo-300' : ''}`}>
+                  className={`px-1.5 py-0.5 rounded border text-[11px] font-bold tabular-nums ${cls} ${d.today ? 'ring-1 ring-indigo-300' : ''}`}>
                   {d.label} {d.off ? '휴' : d.future ? '·' : `${d.n}${ok ? '✓' : ''}`}
                 </span>
               )
@@ -174,13 +174,13 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
                   <button type="button" data-cycle-cell={c.loc} onClick={() => nav(`/cell/${c.loc}`)}
                     className={`w-full text-left rounded-lg border px-2.5 ${lead ? 'py-2.5' : 'py-1.5'} ${c.done ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-white hover:border-indigo-300'}`}>
                     <p className={`font-mono text-sm font-bold ${c.done ? 'text-emerald-700' : 'text-indigo-600'}`}>{c.loc}</p>
-                    <p className="text-[10px] text-slate-500">{c.done ? '오늘 셈 ✓' : `${byLoc ? (k ? `품목 ${k}` : '빈 칸') : '…'} · ${c.last ? `마지막 ${md(c.last)}` : '처음'}`}
+                    <p className="text-[11px] text-slate-500">{c.done ? '오늘 셈 ✓' : `${byLoc ? (k ? `품목 ${k}` : '빈 칸') : '…'} · ${c.last ? `마지막 ${md(c.last)}` : '처음'}`}
                       {!c.done && ng > 0 && <b className="text-rose-600"> · 음수 {ng}</b>}</p>
                   </button>
                   {!c.done && cyc.holdSetup && (
                     <button type="button" data-cycle-hold={c.loc} title="이 칸 보류 — 못 세는 사정이 있을 때 (음수 정리 대기 등). 오늘 목록에서 빼고 다음 칸으로 채웁니다"
                       onClick={() => setHoldForm({ loc: c.loc, reason: holdReasonDefault(ng) })}
-                      className="absolute right-1.5 top-1.5 px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-[10px] text-slate-500 hover:border-amber-300 hover:text-amber-700">⏸</button>
+                      className="absolute right-1.5 top-1.5 px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-[11px] text-slate-500 hover:border-amber-300 hover:text-amber-700">⏸</button>
                   )}
                 </div>
               )
@@ -207,7 +207,7 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
                     <button type="button" onClick={() => nav(`/cell/${h.location}`)} className="font-mono font-bold text-indigo-600 hover:underline">{h.location}</button>
                     <span className="text-slate-700">{h.reason || '사유 없음'}</span>
                     <span className="text-slate-400">{md(h.held_date)}부터 · {days}일째{h.held_name ? ` · ${h.held_name}` : ''}</span>
-                    {h.neg_cnt > 0 && <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-600 font-bold text-[10px]">음수 남음 {h.neg_cnt}</span>}
+                    {h.neg_cnt > 0 && <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-600 font-bold text-[11px]">음수 남음 {h.neg_cnt}</span>}
                     <button type="button" data-cycle-unhold={h.location} onClick={() => holdApi.release(h.location)} disabled={holdApi.busy}
                       className="ml-auto px-2.5 py-1 rounded-lg border border-slate-200 bg-white font-bold text-slate-600 hover:text-amber-700 disabled:opacity-40">풀기</button>
                   </div>
@@ -225,7 +225,7 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
                     className={`px-2.5 py-0.5 text-[11px] font-bold rounded-md ${daily === n ? 'bg-slate-800 text-white' : 'text-slate-500 hover:text-slate-700'}`}>{n}칸</button>
                 ))}
               </span>
-              <span className="text-[10.5px] text-slate-400">— 사람마다 · 모든 기기에 같이</span>
+              <span className="text-[11px] text-slate-400">— 사람마다 · 모든 기기에 같이</span>
             </div>
           )}
           {isMe && (

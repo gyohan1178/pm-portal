@@ -15,7 +15,7 @@ export default function AnalysisTabs() {
       {tabs.map(t => (
         <NavLink key={t.to} to={t.to} end={t.end}
           className={({ isActive }) =>
-            `px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${isActive ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+            `px-3 py-1.5 text-xs font-semibold rounded-md transition ${isActive ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
           {t.label}
         </NavLink>
       ))}

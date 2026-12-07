@@ -449,7 +449,7 @@ export default function ReqBOM({ csCodeProp = null, embedded = false }) {
       <div className="flex gap-1 bg-slate-100 rounded-lg p-1 w-fit">
         {[['req','📊 소요량 조회'],['explode','🔍 역전개 (상위 찾기)']].map(([k,l])=>(
           <button key={k} onClick={()=>setMainTab(k)}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${mainTab===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
+            className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${mainTab===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
         ))}
       </div>
 
@@ -499,7 +499,7 @@ export default function ReqBOM({ csCodeProp = null, embedded = false }) {
             <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
               {depts.map(d=>(
                 <button key={d} onClick={()=>setDeptFilter(d)}
-                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${deptFilter===d?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{d}</button>
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition ${deptFilter===d?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{d}</button>
               ))}
             </div>
             <div className="flex-1"/>
@@ -513,7 +513,7 @@ export default function ReqBOM({ csCodeProp = null, embedded = false }) {
             {(
               <button data-req-cart onClick={()=>setCartOpen(true)} title="자재요청 · 소요량 조회에서 담아 둔 것 — 구매처별로 묶어 한꺼번에 발주 등록"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border border-indigo-200 text-indigo-600 bg-indigo-50 hover:bg-indigo-100">
-                🛒 담기함{cartRows.length>0 && <span className="px-1.5 rounded-full bg-indigo-600 text-white text-[10px]">{cartRows.length}</span>}
+                🛒 담기함{cartRows.length>0 && <span className="px-1.5 rounded-full bg-indigo-600 text-white text-[11px]">{cartRows.length}</span>}
               </button>
             )}
             <button onClick={resetWidths} className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1.5 border border-slate-200 rounded-lg">열 초기화</button>
@@ -638,7 +638,7 @@ export default function ReqBOM({ csCodeProp = null, embedded = false }) {
                         <td className="px-2 py-2 text-right text-slate-600">{r.stock}</td>
                         <td className="px-2 py-2 text-right">{r.pending>0?<span className="text-emerald-600 font-semibold">+{r.pending}</span>:<span className="text-slate-300">-</span>}</td>
                         <td className="px-2 py-2 text-right font-bold">{r.order_need>0?<span className="text-red-600">{r.order_need} {r.unit}</span>:<span className="text-emerald-600">충족</span>}
-                          {cartQtyOf[r.item_id]>0 && <div data-in-cart className="text-[10px] font-semibold text-indigo-500" title="발주 담기함에 담아 둔 수량 (아직 발주 전 — 발주필요 계산에는 안 들어감)">🛒 {cartQtyOf[r.item_id]} 담김</div>}
+                          {cartQtyOf[r.item_id]>0 && <div data-in-cart className="text-[11px] font-semibold text-indigo-500" title="발주 담기함에 담아 둔 수량 (아직 발주 전 — 발주필요 계산에는 안 들어감)">🛒 {cartQtyOf[r.item_id]} 담김</div>}
                         </td>
                       </tr>
                     ))}
@@ -781,7 +781,7 @@ function CodeAutocomplete({ value, onChange, onPaste, customerId, placeholder })
               className={`w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-indigo-50 ${i===hi?'bg-indigo-50':''}`}>
               <span className="font-mono text-indigo-600 shrink-0">{r.code}</span>
               <span className="text-slate-500 truncate flex-1">{r.name}</span>
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${r.kind==='어셈블리'?'bg-violet-100 text-violet-600':'bg-slate-100 text-slate-500'}`}>{r.kind}</span>
+              <span className={`text-[11px] px-1.5 py-0.5 rounded-full shrink-0 ${r.kind==='어셈블리'?'bg-violet-100 text-violet-600':'bg-slate-100 text-slate-500'}`}>{r.kind}</span>
             </button>
           ))}
         </div>

@@ -583,8 +583,8 @@ export default function HarnessRelease() {
                 <tr key={p.id} data-hr-row={p.id} onClick={() => toggle(p.id)} className={`border-t border-slate-100 cursor-pointer ${sel.has(p.id) ? 'bg-indigo-50/70' : 'hover:bg-slate-50'}`}>
                   <td className="px-2 py-1.5 text-center" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} className="w-4 h-4" /></td>
                   <td className="px-2 py-1.5 font-mono whitespace-nowrap">{p.po_number} <span className="text-slate-400">· {N(p.order_line) || '-'} · {N(p.del_line) || '-'}</span></td>
-                  <td className="px-2 py-1.5 font-mono font-bold text-indigo-600 whitespace-nowrap">{pnOf(p.items?.std_code)}{(divOf(p) !== '하네스' || divOv[pnOf(p.items?.std_code)]) && <span data-hr-div={divOf(p)} className={`ml-1 px-1 py-0.5 rounded text-[10px] font-sans font-bold ${divOf(p) === '하네스' ? 'bg-teal-50 text-teal-700' : 'bg-amber-50 text-amber-600'}`}
-                    title={divOv[pnOf(p.items?.std_code)] ? `이 화면에서 바꾼 구분 (PO 구분: ${p.division || '—'})` : '고객사 PO 구분 — 하네스(16번대)가 아닌 단품'}>{divOf(p)}{divOv[pnOf(p.items?.std_code)] ? ' ✎' : ''}</span>}{needBom(p) && !hasBom(p) && <span data-hr-nobom className="ml-1 px-1 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px] font-sans font-bold" title="고객사 BOM 이 없어 다품목 출고에서 전개되지 않습니다">BOM 없음</span>}</td>
+                  <td className="px-2 py-1.5 font-mono font-bold text-indigo-600 whitespace-nowrap">{pnOf(p.items?.std_code)}{(divOf(p) !== '하네스' || divOv[pnOf(p.items?.std_code)]) && <span data-hr-div={divOf(p)} className={`ml-1 px-1 py-0.5 rounded text-[11px] font-sans font-bold ${divOf(p) === '하네스' ? 'bg-teal-50 text-teal-700' : 'bg-amber-50 text-amber-600'}`}
+                    title={divOv[pnOf(p.items?.std_code)] ? `이 화면에서 바꾼 구분 (PO 구분: ${p.division || '—'})` : '고객사 PO 구분 — 하네스(16번대)가 아닌 단품'}>{divOf(p)}{divOv[pnOf(p.items?.std_code)] ? ' ✎' : ''}</span>}{needBom(p) && !hasBom(p) && <span data-hr-nobom className="ml-1 px-1 py-0.5 rounded bg-slate-100 text-slate-400 text-[11px] font-sans font-bold" title="고객사 BOM 이 없어 다품목 출고에서 전개되지 않습니다">BOM 없음</span>}</td>
                   <td className="px-2 py-1.5"><div className="truncate max-w-[300px]" title={p.items?.name}>{p.items?.name || '—'}</div>
                     {divOf(p) === '구매품' && (p.items?.manufacturer || p.items?.manufacturer_code) && <div className="text-[11px] text-slate-500 truncate max-w-[300px]" data-hr-maker>{p.items?.manufacturer || '—'} · <span className="font-mono">{p.items?.manufacturer_code || '—'}</span></div>}
                     {p.ccn && <div className="text-[11px] text-slate-400">CCN {P(p.ccn)}</div>}</td>
@@ -676,11 +676,11 @@ function PasteIssueModal({ onClose, onIssue, busy }) {
                     return (
                       <tr key={i} className={`border-t border-slate-100 ${x.state === 'ok' ? '' : 'text-slate-400'}`} data-hr-paste-row={x.state}>
                         <td className="px-2 py-1.5 font-mono whitespace-nowrap">{x.po} · {x.ol || '-'} · {x.dl}</td>
-                        <td className="px-2 py-1.5 font-mono">{x.dwg || '—'}{x.proc && x.proc !== '출도' && <span className="ml-1 text-[10px] text-amber-600">{x.proc}</span>}</td>
+                        <td className="px-2 py-1.5 font-mono">{x.dwg || '—'}{x.proc && x.proc !== '출도' && <span className="ml-1 text-[11px] text-amber-600">{x.proc}</span>}</td>
                         <td className="px-2 py-1.5 text-right font-mono">{x.qty ?? '—'}</td>
                         <td className="px-2 py-1.5">{x.p ? <><span className="font-mono font-bold text-indigo-600">{pnOf(x.p.items?.std_code)}</span> <span className="text-slate-400">{x.p.items?.name || ''}</span>
-                          {x.dwgDiff && <span className="ml-1 px-1 rounded bg-amber-50 text-amber-700 text-[10px] font-bold" title="공정관리 도면번호와 수주대장 품번이 다릅니다">⚠ 도번 다름</span>}
-                          {x.how === 'dwg' && <span className="ml-1 text-[10px] text-slate-400">PO+도번으로 찾음</span>}</> : '—'}</td>
+                          {x.dwgDiff && <span className="ml-1 px-1 rounded bg-amber-50 text-amber-700 text-[11px] font-bold" title="공정관리 도면번호와 수주대장 품번이 다릅니다">⚠ 도번 다름</span>}
+                          {x.how === 'dwg' && <span className="ml-1 text-[11px] text-slate-400">PO+도번으로 찾음</span>}</> : '—'}</td>
                         <td className={`px-2 py-1.5 text-right font-mono ${x.p && x.qty != null && leftOf(x.p) !== x.qty && x.state === 'ok' ? 'text-amber-600 font-bold' : ''}`}>{x.p ? n(leftOf(x.p)) : '—'}</td>
                         <td className="px-2 py-1.5"><Badge tone={tone}>{label}</Badge></td>
                       </tr>

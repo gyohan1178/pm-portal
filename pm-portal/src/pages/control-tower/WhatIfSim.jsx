@@ -30,7 +30,7 @@ function Slider({ label, value, onChange, min, max, step, unit, hint }) {
       </div>
       <input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))}
         className="w-full accent-indigo-600" />
-      {hint && <p className="text-[10px] text-slate-400 mt-0.5">{hint}</p>}
+      {hint && <p className="text-[11px] text-slate-400 mt-0.5">{hint}</p>}
     </div>
   )
 }

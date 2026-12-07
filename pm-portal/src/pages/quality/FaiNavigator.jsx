@@ -491,7 +491,7 @@ export default function FaiNavigator() {
             desc={<>Axcelis Part Report 를 올리거나 포털 BOM 에서 불러오면 품목마다 <b className="text-slate-500">등록된 제조사</b>와 <b className="text-slate-500">실제로 구매한 제조사</b>를 맞대어 판정합니다. 초도품 제출 전에 구매팀이 먼저 점검하는 용도입니다.</>} />
         </div>
         <DocRequestButton preset={{ kind: '사양서', customer_code: 'AX', source: 'fai', reason: '초도품 자재 매칭 — 등록 제조사 확인' }} />
-        <p className="text-[10px] text-slate-400 text-right leading-relaxed">
+        <p className="text-[11px] text-slate-400 text-right leading-relaxed">
           FAI Navigator {APP_VER}<br />Developed by 김교한 (Gyohan Kim) · © 2026 진선테크 구매자재팀<br />무단 수정·재배포 금지
         </p>
       </div>
@@ -674,7 +674,7 @@ export default function FaiNavigator() {
                   <div className="text-[12px] font-semibold text-slate-400">{k.t}</div>
                   {judging ? <div className="py-1.5" data-skeleton><SkelBar w={48} h={22} /></div>
                     : <div className={`text-2xl font-extrabold tabular-nums ${KPI_NUM[k.s]}`}>{typeof k.v === 'number' ? k.v.toLocaleString('ko-KR') : k.v}</div>}
-                  <div className="text-[10.5px] text-slate-400 leading-snug">{k.n}</div>
+                  <div className="text-[11px] text-slate-400 leading-snug">{k.n}</div>
                 </button>
               )
             })}
@@ -744,7 +744,7 @@ export default function FaiNavigator() {
             <div className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 flex items-center gap-3 text-xs">
               <span className="font-bold text-orange-700 whitespace-nowrap">PPT 만드는 중 <span className="font-normal text-orange-500">— 창을 닫지 마세요</span></span>
               <div className="flex-1 h-2 rounded-full bg-orange-100 overflow-hidden">
-                <div className="h-full bg-orange-400 transition-all" style={{ width: `${ppt.n ? Math.round((ppt.i / ppt.n) * 100) : 0}%` }} />
+                <div className="h-full bg-orange-400 transition-[width]" style={{ width: `${ppt.n ? Math.round((ppt.i / ppt.n) * 100) : 0}%` }} />
               </div>
               <span className="tabular-nums text-orange-700 whitespace-nowrap">{ppt.i.toLocaleString('ko-KR')} / {ppt.n.toLocaleString('ko-KR')} · {ppt.txt}</span>
               <button onClick={() => { stopRef.current = true; setPpt((p) => p && { ...p, txt: '멈추는 중…' }) }}
@@ -767,24 +767,24 @@ export default function FaiNavigator() {
                         <td className="px-3 py-2">
                           {r.excl
                             ? <button data-no-select onClick={() => saveEx(exArr.filter((k) => k !== r.pk))} title="되살리기"
-                                className="px-1 rounded border border-slate-300 bg-white text-[10px] text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">↩</button>
+                                className="px-1 rounded border border-slate-300 bg-white text-[11px] text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">↩</button>
                             : <input type="checkbox" checked={on} onChange={() => setSel((s) => ({ ...s, [r.key]: !on }))} />}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums text-slate-400">{r.no}</td>
                         <td className="px-3 py-2 overflow-hidden" style={opt.mode === 'tree' ? { paddingLeft: 12 + Math.max(0, r.lv - 2) * 14 } : undefined}>
                           <button data-no-select onClick={() => setOpen((o) => ({ ...o, [r.key]: !o[r.key] }))}
                             className="font-mono font-semibold text-indigo-600 hover:underline whitespace-nowrap">
-                            {isOpen ? '▾' : '▸'} {opt.mode === 'tree' && <span className="mr-1 px-1 rounded bg-slate-100 text-[9px] font-bold text-slate-500 align-middle" title="BOM 레벨">L{r.lv}</span>}
+                            {isOpen ? '▾' : '▸'} {opt.mode === 'tree' && <span className="mr-1 px-1 rounded bg-slate-100 text-[11px] font-bold text-slate-500 align-middle" title="BOM 레벨">L{r.lv}</span>}
                             <span className={r.excl ? 'line-through' : ''}>{P.pn}</span>
                           </button>
-                          {r.excl && <span className="ml-1 text-[10px] font-bold text-rose-500">뺌{r.under ? ` · 하위 ${r.under}줄 포함` : ''}</span>}
+                          {r.excl && <span className="ml-1 text-[11px] font-bold text-rose-500">뺌{r.under ? ` · 하위 ${r.under}줄 포함` : ''}</span>}
                           <div className="text-[11px] text-slate-400 truncate" title={P.name}>{P.name}</div>
                         </td>
                         <td className="px-3 py-2 text-slate-500">{P.rev || '—'}</td>
-                        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{qtyText(r)}{r.occ > 1 && <div className="text-[10px] text-slate-400">{r.occ}곳</div>}</td>
+                        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{qtyText(r)}{r.occ > 1 && <div className="text-[11px] text-slate-400">{r.occ}곳</div>}</td>
                         <td className="px-3 py-2"><Badge b={CLS_BADGE[r.ck]}>{CLS_LABEL[r.ck]}</Badge></td>
                         <td className="px-3 py-2"><Badge b={V[r.e.v].b}>{V[r.e.v].t}</Badge>
-                          {r.e.note && <div className="text-[10px] text-slate-400 mt-0.5">{r.e.note}</div>}</td>
+                          {r.e.note && <div className="text-[11px] text-slate-400 mt-0.5">{r.e.note}</div>}</td>
                         <td className="px-3 py-2 overflow-hidden">
                           {assy || !P.mfrs.length ? <span className="text-slate-300">—</span> : (
                             <div className="text-[11px] leading-snug">
@@ -806,7 +806,7 @@ export default function FaiNavigator() {
                               <span className="text-slate-500">{a.mfr}</span> <b className="font-mono">{a.mpn}</b>
                             </div>
                           ) : <span className="text-slate-300">—</span>}
-                          {r.e.recs.length > 1 && <div className="text-[10px] text-slate-400">발주 {r.e.recs.length}건</div>}
+                          {r.e.recs.length > 1 && <div className="text-[11px] text-slate-400">발주 {r.e.recs.length}건</div>}
                         </td>
                         <td className="px-3 py-2 truncate text-slate-600">{assy ? '' : a.vendor || <span className="text-slate-300">—</span>}</td>
                         <td className="px-3 py-2 tabular-nums text-slate-500">{assy ? '' : a.date || <span className="text-slate-300">—</span>}</td>

@@ -129,7 +129,7 @@ export default function Login() {
 
             <button type="submit" disabled={loading || !email || !password || (mode==='signup' && !name)}
               className="w-full py-2.5 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 transition-colors mt-2">
-              {loading ? '처리 중...' : (mode==='login' ? '로그인' : '가입 신청')}
+              {loading ? '처리 중…' : (mode==='login' ? '로그인' : '가입 신청')}
             </button>
           </form>
 

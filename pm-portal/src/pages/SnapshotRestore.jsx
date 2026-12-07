@@ -155,13 +155,13 @@ export default function SnapshotRestore() {
               <div className="flex items-start gap-3 flex-wrap">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${k.cls}`}>
+                    <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${k.cls}`}>
                       {k.label}
                     </span>
                     <span className="text-sm font-semibold text-slate-800">{s.label}</span>
                     <span className="text-xs font-bold text-slate-500">{n(s.cnt)}건</span>
                     {s.restored && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-[10px] font-bold text-slate-500">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-[11px] font-bold text-slate-500">
                         복구됨
                       </span>
                     )}

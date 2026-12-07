@@ -494,12 +494,12 @@ export default function MissingParts() {
                     <td className="px-3 py-2 text-[11px] font-bold text-slate-500">{CS_LABEL[g.cs] || g.cs}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{g.hogiN}대</td>
                     <td className="px-3 py-2 text-right tabular-nums font-bold">{g.need}</td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${g.stock <= 0 ? 'text-red-500' : 'text-slate-600'}`} title={g.stock < 0 ? '재고가 마이너스 — 입고 처리 누락 확인' : undefined}>{g.stock}{g.stock < 0 && <span className="ml-0.5 text-[10px] font-bold">⚠ 입고 누락?</span>}</td>
+                    <td className={`px-3 py-2 text-right tabular-nums ${g.stock <= 0 ? 'text-red-500' : 'text-slate-600'}`} title={g.stock < 0 ? '재고가 마이너스 — 입고 처리 누락 확인' : undefined}>{g.stock}{g.stock < 0 && <span className="ml-0.5 text-[11px] font-bold">⚠ 입고 누락?</span>}</td>
                     <td className="px-3 py-2 whitespace-nowrap max-w-[280px]" data-mp-po><PoCell used={g.pos} open={g.openPos} /></td>
                     <td className="px-3 py-2 tabular-nums">{g.eta ? md(g.eta) : g.vc.tbd ? <span className="text-amber-600">미정</span> : g.openPos[0]?.promise_date ? <span className="text-slate-400">{md(g.openPos[0].promise_date)}</span> : <span className="text-slate-300">—</span>}</td>
                     <td className="px-3 py-2 tabular-nums">{g.due ? md(g.due) : '—'}</td>
                     <td className="px-3 py-2 whitespace-nowrap"><span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${v.cls || ''}`}>{v.label}</span>
-                      {Object.keys(g.vc).length > 1 && <span className="ml-1 text-[10.5px] text-slate-400">{Object.entries(g.vc).sort((a, b) => (VERDICT[a[0]]?.order ?? 9) - (VERDICT[b[0]]?.order ?? 9)).map(([k, n]) => `${VERDICT[k]?.label.replace('⚠ ', '')} ${n}`).join(' · ')}</span>}</td>
+                      {Object.keys(g.vc).length > 1 && <span className="ml-1 text-[11px] text-slate-400">{Object.entries(g.vc).sort((a, b) => (VERDICT[a[0]]?.order ?? 9) - (VERDICT[b[0]]?.order ?? 9)).map(([k, n]) => `${VERDICT[k]?.label.replace('⚠ ', '')} ${n}`).join(' · ')}</span>}</td>
                     <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {canEdit && g.multi.map((pn) => <button key={pn} data-mp-consol={pn} disabled={busyG === g.k + pn} onClick={() => consolidate(g, pn)}
                         title={`${pn} 안에서 부족분을 불출한 호기 중 납품요청일 늦은 호기부터 잡습니다 (대당 수량은 BOM) — 미리 보고 저장`}
@@ -542,7 +542,7 @@ export default function MissingParts() {
                   <td className="px-3 py-2 tabular-nums text-slate-600">{ymd(r.reqDate) ? md(r.reqDate) : <span className="text-slate-300">—</span>}</td>
                   <td className="px-3 py-2 overflow-hidden truncate" title={r.name}><ItemLink code={r.std_code} className="font-mono font-semibold text-slate-700" /> <span className="text-slate-500">{r.name}</span></td>
                   <td className="px-3 py-2 text-right tabular-nums font-semibold">{r.need}</td>
-                  <td className={`px-3 py-2 text-right tabular-nums ${r.stock <= 0 ? 'text-red-500' : 'text-slate-600'}`} title={r.stock < 0 ? '재고가 마이너스 — 출고가 입고보다 많습니다. 들어온 자재의 입고 처리가 빠졌는지 확인하세요' : undefined}>{r.stock}{r.stock < 0 && <span className="ml-0.5 text-[10px] font-bold" data-mp-neg>⚠</span>}</td>
+                  <td className={`px-3 py-2 text-right tabular-nums ${r.stock <= 0 ? 'text-red-500' : 'text-slate-600'}`} title={r.stock < 0 ? '재고가 마이너스 — 출고가 입고보다 많습니다. 들어온 자재의 입고 처리가 빠졌는지 확인하세요' : undefined}>{r.stock}{r.stock < 0 && <span className="ml-0.5 text-[11px] font-bold" data-mp-neg>⚠</span>}</td>
                   <td className="px-3 py-2 overflow-hidden" data-mp-po><PoCell used={r.poUsed} open={r.openPos} short={r.verdict === 'nopo' ? r.short : 0} /></td>
                   <td className={`px-3 py-2 tabular-nums ${r.verdict === 'late' ? 'text-rose-600 font-bold' : 'text-slate-600'}`}>{r.eta ? md(r.eta) : r.verdict === 'tbd' ? <span className="text-amber-600">미정</span> : r.openPos?.[0]?.promise_date ? <span className="text-slate-400">{md(r.openPos[0].promise_date)}</span> : <span className="text-slate-300">—</span>}</td>
                   <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${v.cls || ''}`}>

@@ -110,22 +110,22 @@ export default function DefectStatus() {
                     <tr key={r.id} className="border-t border-slate-100 align-top" data-defect-row={r.req_no}>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <div className="font-mono font-bold text-slate-700">{r.req_no}</div>
-                        <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${r.ex_type === '파손' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'}`}>{r.ex_type === '파손' ? '💥 파손' : '🔁 불량'}</span>
-                        <span className="ml-1 text-[10px] text-slate-400">{ymd(r.created_at)} · {r.requester || '-'}</span>
+                        <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[11px] font-bold ${r.ex_type === '파손' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'}`}>{r.ex_type === '파손' ? '💥 파손' : '🔁 불량'}</span>
+                        <span className="ml-1 text-[11px] text-slate-400">{ymd(r.created_at)} · {r.requester || '-'}</span>
                       </td>
                       <td className="px-2 py-2"><span className={`px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${STATE_CLS[r.st.label] || ''}`} data-defect-state>{r.st.label}</span>
-                        <div className="text-[10px] text-slate-400 mt-0.5">요청 {r.status}</div></td>
+                        <div className="text-[11px] text-slate-400 mt-0.5">요청 {r.status}</div></td>
                       <td className="px-2 py-2 max-w-[260px]">
                         <div className="font-mono text-indigo-600">{r.std_code || '-'}</div>
                         <div className="text-slate-700 truncate" title={r.item_name}>{r.item_name}</div>
-                        <div className="text-[10px] text-slate-400 truncate" title={r.purpose}>{r.purpose}</div>
+                        <div className="text-[11px] text-slate-400 truncate" title={r.purpose}>{r.purpose}</div>
                       </td>
                       <td className="px-2 py-2 text-right whitespace-nowrap font-bold">{n(r.qty)} <span className="font-normal text-slate-400">{r.unit}</span></td>
                       <td className="px-2 py-2 text-right whitespace-nowrap">{n(r.st.issued)}</td>
                       <td className="px-2 py-2 whitespace-nowrap">{r.ex_result ? <><b>{r.ex_result}</b> {n(r.st.done)}{r.ex_done_date ? <span className="text-slate-400"> · {r.ex_done_date.slice(5)}</span> : ''}</> : <span className="text-slate-300">-</span>}
-                        {r.ex_memo && <div className="text-[10px] text-slate-400 max-w-[160px] truncate" title={r.ex_memo}>{r.ex_memo}</div>}</td>
+                        {r.ex_memo && <div className="text-[11px] text-slate-400 max-w-[160px] truncate" title={r.ex_memo}>{r.ex_memo}</div>}</td>
                       <td className={`px-2 py-2 text-right whitespace-nowrap font-bold ${r.st.open ? 'text-rose-600' : 'text-slate-300'}`} data-defect-open>{n(r.st.open)}</td>
-                      <td className="px-2 py-2 max-w-[140px] truncate" title={r.vendor_name || ''}>{r.vendor_name || <span className="text-slate-300">미정</span>}{!r.vendor_is_set && r.vendor_name && <div className="text-[10px] text-slate-400">기준코드 구매처</div>}</td>
+                      <td className="px-2 py-2 max-w-[140px] truncate" title={r.vendor_name || ''}>{r.vendor_name || <span className="text-slate-300">미정</span>}{!r.vendor_is_set && r.vendor_name && <div className="text-[11px] text-slate-400">기준코드 구매처</div>}</td>
                       <td className="px-2 py-2 whitespace-nowrap">{(r.ex_photos || []).length
                         ? <button onClick={() => showPhotos(r)} className="text-indigo-600 font-bold hover:underline" data-defect-photo>📷 {(r.ex_photos || []).length}장</button>
                         : <span className="text-rose-500">없음</span>}</td>

@@ -25,10 +25,10 @@ const md = (ymd) => `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8))}`
 // 줄 옆 작은 표시 — 누가 보는 줄인지
 export function ScopeBadge({ r, myDept }) {
   const s = scopeOf(r)
-  if (s === 'all') return <span data-todo-scope="all" className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">전사 공유{r.room ? ' · 대회의실' : ''}</span>
+  if (s === 'all') return <span data-todo-scope="all" className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] font-bold">전사 공유{r.room ? ' · 대회의실' : ''}</span>
   if (s === 'req') {
     const got = r.to_dept === myDept
-    return <span data-todo-scope="req" className="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px] font-bold">{got ? `요청 받음 · ${r.dept || ''}` : `요청 보냄 → ${r.to_dept || ''}`}</span>
+    return <span data-todo-scope="req" className="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[11px] font-bold">{got ? `요청 받음 · ${r.dept || ''}` : `요청 보냄 → ${r.to_dept || ''}`}</span>
   }
   return null
 }
@@ -100,10 +100,10 @@ export function SchedCalendar({ rows, today, myDept, onOpen, onAdd, cycOn }) {
               {it.slice(0, max).map(({ r, kind }) => (
                 <button key={r.id} type="button" onClick={() => onOpen(r.ghost ? r.head : r)} data-cal-item={kind}
                   title={r.ghost ? `${r.title} — 반복 예정 · 그 날이 되면 할 일로 생깁니다` : r.title}
-                  className={`h-[18px] shrink-0 rounded border px-1 text-left text-[10.5px] font-bold leading-4 truncate ${CHIP[kind]}`}>{chipText(r, myDept)}</button>
+                  className={`h-[18px] shrink-0 rounded border px-1 text-left text-[11px] font-bold leading-4 truncate ${CHIP[kind]}`}>{chipText(r, myDept)}</button>
               ))}
-              {it.length > max && <span className="text-[10px] text-slate-500 px-1">외 {it.length - max}건</span>}
-              {cy && it.length < max && <span data-cal-cyc className="h-[18px] shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1 text-[10.5px] font-bold leading-4 text-emerald-700 truncate">{cy}</span>}
+              {it.length > max && <span className="text-[11px] text-slate-500 px-1">외 {it.length - max}건</span>}
+              {cy && it.length < max && <span data-cal-cyc className="h-[18px] shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1 text-[11px] font-bold leading-4 text-emerald-700 truncate">{cy}</span>}
             </div>
           )
         })}
@@ -129,7 +129,7 @@ export function SchedFields({ draft, setDraft, rows, myDept, remind, repeatAuto 
               onClick={() => set({ scope: o.key, ...(o.key === 'req' ? { kind: 'todo', room: false } : {}), ...(o.key !== 'all' ? { room: false } : {}), ...(o.key !== 'req' ? { to_dept: '' } : {}) })}
               className={`rounded-lg border px-2 py-1.5 text-left ${s === o.key ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500' : 'border-slate-200 bg-white'}`}>
               <span className={`block text-xs font-bold ${s === o.key ? 'text-indigo-700' : 'text-slate-700'}`}>{o.label}</span>
-              <span className="block text-[10.5px] text-slate-500">{o.key === 'dept' ? `${myDept}만 (기본)` : o.note}</span>
+              <span className="block text-[11px] text-slate-500">{o.key === 'dept' ? `${myDept}만 (기본)` : o.note}</span>
             </button>
           ))}
         </div>
@@ -150,7 +150,7 @@ export function SchedFields({ draft, setDraft, rows, myDept, remind, repeatAuto 
             {[['todo', '할 일', '담당자 · 기한이 있는 일'], ['note', s === 'all' ? '일정 · 공지' : '부서 특이사항', '그 날에 보이기만 함']].map(([k, l, n]) => (
               <button key={k} type="button" data-kind={k} onClick={() => set({ kind: k, ...(k === 'todo' ? { room: false, end_date: '' } : {}) })}
                 className={`rounded-lg border px-2 py-1.5 text-left ${(draft.kind || 'todo') === k ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500' : 'border-slate-200 bg-white'}`}>
-                <span className="block text-xs font-bold text-slate-700">{l}</span><span className="block text-[10.5px] text-slate-500">{n}</span>
+                <span className="block text-xs font-bold text-slate-700">{l}</span><span className="block text-[11px] text-slate-500">{n}</span>
               </button>
             ))}
           </div>
@@ -232,14 +232,14 @@ export function NotesList({ rows, today, myDept, canEdit, onEdit, onDelete }) {
           <span className="text-xs font-bold text-slate-500 w-[72px] shrink-0">{next === today ? '오늘' : md(next)}{r.end_date && r.end_date > r.due_date ? ` ~ ${md(r.end_date)}` : ''}</span>
           <span className="text-sm font-semibold text-slate-800 flex-1 min-w-[160px]">{r.title}{timeText(r) ? <span className="font-normal text-slate-500"> · {timeText(r)}</span> : null}</span>
           <ScopeBadge r={r} myDept={myDept} />
-          {scopeOf(r) === 'dept' && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold">{r.dept || myDept}</span>}
-          {r.repeat && <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">↻ {REPEAT_LABEL[r.repeat]}</span>}
+          {scopeOf(r) === 'dept' && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-bold">{r.dept || myDept}</span>}
+          {r.repeat && <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold">↻ {REPEAT_LABEL[r.repeat]}</span>}
           {canEdit(r) ? (
             <>
               <button type="button" onClick={() => onEdit(r)} title="수정" className="text-slate-300 hover:text-indigo-500 px-1">✎</button>
               <button type="button" onClick={() => onDelete(r)} title="삭제" data-note-del className="text-slate-300 hover:text-rose-500 px-1">✕</button>
             </>
-          ) : <span className="text-[10px] text-slate-300 px-1" title="다른 부서가 적은 일정입니다">🔒</span>}
+          ) : <span className="text-[11px] text-slate-300 px-1" title="다른 부서가 적은 일정입니다">🔒</span>}
         </div>
       ))}
     </div>

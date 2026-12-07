@@ -182,7 +182,7 @@ export default function SalesUpload() {
         {targetRows.length > 0 && (
           <button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}
             className="w-full py-2.5 text-sm font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50">
-            {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중...</span> : `💾 ${targetRows.length}건 매출 반영 (4키 중복은 자동 갱신)`}
+            {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : `💾 ${targetRows.length}건 매출 반영 (4키 중복은 자동 갱신)`}
           </button>
         )}
       </div>

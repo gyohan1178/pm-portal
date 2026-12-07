@@ -337,7 +337,7 @@ export default function WeeklyUpload() {
       {/* 주차 선택 */}
       <div className="flex items-center flex-wrap gap-2 [&>button]:whitespace-nowrap">
         <button onClick={()=>setWeekOffset(v=>v-1)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">← 전주</button>
-        <button onClick={()=>setWeekOffset(0)} className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${weekOffset===0?'border-indigo-500 bg-indigo-50 text-indigo-700':'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>이번 주</button>
+        <button onClick={()=>setWeekOffset(0)} className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${weekOffset===0?'border-indigo-500 bg-indigo-50 text-indigo-700':'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>이번 주</button>
         <button onClick={()=>setWeekOffset(v=>v+1)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">다음 주 →</button>
         <span className="text-xs text-slate-400 font-mono ml-1">{week.label}</span>
       </div>
@@ -404,7 +404,7 @@ export default function WeeklyUpload() {
                 <span className="text-xs text-slate-500 font-semibold">전체 일괄:</span>
                 {['', ...CUSTOMERS].map(c=>(
                   <button key={c} onClick={()=>setPreview(v=>v.map(r=>({...r,customer:c})))}
-                    className={`px-2 py-1 text-xs font-bold rounded border transition-all
+                    className={`px-2 py-1 text-xs font-bold rounded border transition
                       ${c===''?'border-slate-200 text-slate-400 hover:bg-slate-50':'border-indigo-200 text-indigo-600 bg-indigo-50 hover:bg-indigo-100'}`}>
                     {c||'초기화'}
                   </button>
@@ -416,7 +416,7 @@ export default function WeeklyUpload() {
               <span className="text-xs text-slate-500">필터:</span>
               {['전체', ...CUSTOMERS, '미분류'].map(f=>(
                 <button key={f} onClick={()=>setCsFilter(f)}
-                  className={`px-2 py-0.5 text-xs font-semibold rounded-full border transition-all
+                  className={`px-2 py-0.5 text-xs font-semibold rounded-full border transition
                     ${csFilter===f?'bg-slate-700 text-white border-slate-700':'border-slate-200 text-slate-500 hover:bg-slate-50'}`}>
                   {f}
                   {f==='미분류'&&<span className="ml-1 text-amber-400">{preview.filter(r=>!r.customer).length}</span>}
@@ -505,7 +505,7 @@ export default function WeeklyUpload() {
         <button onClick={()=>submitMut.mutate()}
           disabled={submitMut.isPending||!submitter||(!preview&&outbounds.every(o=>!o.qty))}
           className="w-full py-2.5 text-sm font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-          {submitMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />제출 중...</span>:'📤 주간보고 제출'}
+          {submitMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />제출 중…</span>:'📤 주간보고 제출'}
         </button>
       </div>
       </>)}

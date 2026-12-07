@@ -1106,7 +1106,7 @@ export default function PurchasePage() {
         <div className={`flex gap-1 bg-slate-100 rounded-xl p-1 ${narrow ? 'hidden' : ''}`}>
           {[['po','📋 구매발주'],['history','📊 구매현황'],['proposal','📝 품의서']].map(([k,l])=>(
             <button key={k} onClick={()=>setTab(k)}
-              className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${tab===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
+              className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${tab===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
           ))}
         </div>
       </div>
@@ -1543,7 +1543,7 @@ export default function PurchasePage() {
                 <button onClick={()=>{setShowForm(false);setEditId(null);setLines([]);setShowBom(false)}} className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">취소</button>
                 <button onClick={submitForm} disabled={saveMut.isPending||saveMultiMut.isPending||(editId?!form.qty_ordered:(lines.length===0&&(!selItem||!form.qty_ordered)))}
                   className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-                  {saveMut.isPending||saveMultiMut.isPending?'저장 중...':editId?'수정 완료':(()=>{const n=lines.length+((selItem&&form.qty_ordered)?1:0);return n>1?`발주 등록 (${n}건)`:'발주 등록'})()}
+                  {saveMut.isPending||saveMultiMut.isPending?'저장 중…':editId?'수정 완료':(()=>{const n=lines.length+((selItem&&form.qty_ordered)?1:0);return n>1?`발주 등록 (${n}건)`:'발주 등록'})()}
                 </button>
               </div>
             </div>
@@ -1586,7 +1586,7 @@ export default function PurchasePage() {
           <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
             {['전체','가공','자재'].map(t=>(
               <button key={t} onClick={()=>setTypeTab(t)}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${typeTab===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${typeTab===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
             ))}
           </div>
           {/* 납기 필터 — 임박 건을 골라 일괄 이월할 때 */}

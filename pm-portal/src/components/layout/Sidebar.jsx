@@ -287,7 +287,7 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
       <span className="text-sm w-4 text-center flex-shrink-0">{icon}</span>
       <span className="flex-1 min-w-0 truncate">{children}</span>
       {badge > 0 && (
-        <span key={badge} data-menu-badge={to} className="pm-pop flex-shrink-0 min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold text-center leading-tight">
+        <span key={badge} data-menu-badge={to} className="pm-pop flex-shrink-0 min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold text-center leading-tight">
           {badge > 99 ? '99+' : badge}
         </span>
       )}
@@ -331,7 +331,7 @@ function CollapseSection({ label, sKey, defaultOpen = true, children, mover = nu
     <div>
       <div className="flex items-center">
         <button onClick={toggle}
-          className="flex-1 flex items-center justify-between px-4 pt-3 pb-1.5 md:pt-2 md:pb-0.5 text-[12px] md:text-[10px] font-bold text-slate-400 uppercase tracking-wider hover:text-slate-600 transition-colors">
+          className="flex-1 flex items-center justify-between px-4 pt-3 pb-1.5 md:pt-2 md:pb-0.5 text-[12px] md:text-[11px] font-bold text-slate-400 uppercase tracking-wider hover:text-slate-600 transition-colors">
           {label}
           <span className={`text-slate-300 transition-transform duration-200 ${open ? '' : '-rotate-90'}`}>▾</span>
         </button>
@@ -500,7 +500,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     if (!editing) return null
     const vis = orderedGroups.filter((g) => groupVisible[g])
     const at = vis.indexOf(k)
-    const btn = 'w-5 h-5 text-[10px] rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 disabled:opacity-20 disabled:hover:bg-transparent'
+    const btn = 'w-5 h-5 text-[11px] rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 disabled:opacity-20 disabled:hover:bg-transparent'
     return (
       <span className="flex pr-2 pt-1.5">
         <button className={btn} disabled={at <= 0} onClick={() => moveGroup(k, -1)} title="위로">▲</button>
@@ -641,7 +641,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
             <BrandMark />
             {/* 버전 — 배포 반영 확인을 맨 아래까지 안 내려도 되게 로고 옆에 (v4.240.0) */}
             <button data-ver-top onClick={() => setShowChangelog(true)} title="업데이트 이력 보기"
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-slate-200 bg-white text-[10.5px] font-semibold text-slate-500 hover:text-indigo-600 hover:border-indigo-200 whitespace-nowrap">
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-500 hover:text-indigo-600 hover:border-indigo-200 whitespace-nowrap">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0"></span>{APP_VERSION}
             </button>
           </div>
@@ -689,7 +689,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         {/* ★ 즐겨찾기 — 자주 쓰는 메뉴를 위로 */}
         {!editing && favorites.length > 0 && (
           <div className="py-1 border-b border-slate-200">
-            <p className="px-4 py-1 text-[10px] font-bold text-amber-600 uppercase tracking-wide">★ 즐겨찾기</p>
+            <p className="px-4 py-1 text-[11px] font-bold text-amber-600 uppercase tracking-wide">★ 즐겨찾기</p>
             {favorites.map(to => {
               const [ic, label] = MENU_META[to] || ['📌', to]
               return <MenuItem key={to} to={to} icon={ic} onNavigate={onNavigate}>{label}</MenuItem>
@@ -700,16 +700,16 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         {/* 메뉴 정리 */}
         <div className="px-4 py-1.5 flex items-center gap-2">
           <button onClick={() => setEditing(v => !v)}
-            className={`text-[10px] font-bold px-2 py-0.5 rounded ${editing
+            className={`text-[11px] font-bold px-2 py-0.5 rounded ${editing
               ? 'bg-indigo-100 text-indigo-700' : 'text-slate-400 hover:text-slate-600'}`}>
             {editing ? '✓ 정리 완료' : '⚙ 메뉴 정리'}
           </button>
           {editing && (favorites.length > 0 || hidden.length > 0 || groupOrder.length > 0) && (
-            <button onClick={resetPrefs} className="text-[10px] text-slate-400 hover:text-rose-500">초기화</button>
+            <button onClick={resetPrefs} className="text-[11px] text-slate-400 hover:text-rose-500">초기화</button>
           )}
         </div>
         {editing && (
-          <p className="px-4 pb-2 text-[10px] text-slate-400 leading-relaxed">
+          <p className="px-4 pb-2 text-[11px] text-slate-400 leading-relaxed">
             ★ 자주 쓰는 메뉴 · ✕ 안 쓰는 메뉴 숨기기<br/>
             ▲▼ 그룹 순서 바꾸기<br/>
             설정은 계정에 저장됩니다.
@@ -734,7 +734,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
                 <span>👥</span> 회원 관리
                 {signupN > 0 && (
                   <span data-menu-badge="/users" title={`승인 대기 가입 신청 ${signupN}명`}
-                    className="pm-pop ml-auto min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold text-center leading-tight">{signupN > 99 ? '99+' : signupN}</span>
+                    className="pm-pop ml-auto min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold text-center leading-tight">{signupN > 99 ? '99+' : signupN}</span>
                 )}
               </NavLink>
             )}

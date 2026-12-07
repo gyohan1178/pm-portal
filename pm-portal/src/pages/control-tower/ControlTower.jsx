@@ -29,10 +29,10 @@ function KpiCard({ tone, label, value, sub, onClick }) {
   }
   return (
     <button onClick={onClick}
-      className={`text-left rounded-xl border p-3 transition-all hover:shadow-sm ${tones[tone]} ${value > 0 && tone === 'red' ? 'ring-1 ring-red-300' : ''}`}>
+      className={`text-left rounded-xl border p-3 transition hover:shadow-sm ${tones[tone]} ${value > 0 && tone === 'red' ? 'ring-1 ring-red-300' : ''}`}>
       <p className="text-[11px] font-bold opacity-70 mb-1">{label}</p>
       <p className="text-2xl font-bold leading-none">{value}</p>
-      {sub && <p className="text-[10px] opacity-50 mt-1">{sub}</p>}
+      {sub && <p className="text-[11px] opacity-50 mt-1">{sub}</p>}
     </button>
   )
 }
@@ -202,11 +202,11 @@ export default function ControlTower({ scope = 'ax' }) {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {byCust.map((c, i) => (
             <button key={c.code} onClick={() => nav(`/control-tower/${c.code}`)}
-              className={`text-left rounded-xl border p-3 transition-all hover:shadow-md ${i === 0 && c.score > 0 ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-white'}`}>
+              className={`text-left rounded-xl border p-3 transition hover:shadow-md ${i === 0 && c.score > 0 ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-white'}`}>
               <div className="flex items-center gap-1.5 mb-2">
                 <span className="w-2 h-2 rounded-full" style={{ background: c.color }} />
                 <span className="text-sm font-bold text-slate-800">{c.name}</span>
-                {i === 0 && c.score > 0 && <span className="ml-auto text-[10px] font-bold text-red-500 bg-red-100 px-1.5 py-0.5 rounded-full">최우선</span>}
+                {i === 0 && c.score > 0 && <span className="ml-auto text-[11px] font-bold text-red-500 bg-red-100 px-1.5 py-0.5 rounded-full">최우선</span>}
               </div>
               {c.kpi ? (
                 <div className="text-[11px] text-slate-500 space-y-0.5">
@@ -239,10 +239,10 @@ export default function ControlTower({ scope = 'ax' }) {
             : 'border-emerald-200 bg-emerald-50 text-emerald-700'
           return (
             <button key={i} onClick={() => goLink({ link: x.link })} data-ct-kpi={x.l}
-              className={`rounded-xl border-2 p-2.5 text-left transition-all hover:shadow-md ${tone}`}>
-              <p className="text-[10px] font-bold leading-tight flex items-center gap-1"><span className="opacity-70">{x.l}</span>{x.tip && <InfoTip text={x.tip} align={i >= 3 ? 'right' : 'left'} />}</p>
+              className={`rounded-xl border-2 p-2.5 text-left transition hover:shadow-md ${tone}`}>
+              <p className="text-[11px] font-bold leading-tight flex items-center gap-1"><span className="opacity-70">{x.l}</span>{x.tip && <InfoTip text={x.tip} align={i >= 3 ? 'right' : 'left'} />}</p>
               <p className="text-2xl font-bold leading-none mt-0.5">{x.v}</p>
-              {x.s && <p className="text-[9px] opacity-60 mt-0.5 leading-tight">{x.s}</p>}
+              {x.s && <p className="text-[11px] opacity-60 mt-0.5 leading-tight">{x.s}</p>}
             </button>
           )
         })}
@@ -262,7 +262,7 @@ export default function ControlTower({ scope = 'ax' }) {
               <div key={i} onClick={() => goLink(item)}
                 className="flex items-center gap-2.5 px-3 py-2 border-b border-slate-50 last:border-0 hover:bg-slate-50 cursor-pointer text-xs">
                 <span className="text-xs font-bold text-slate-300 w-5">{i + 1}</span>
-                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                   item.kind === 'inboundLate' ? 'bg-red-100 text-red-700'
                   : item.kind === 'order' ? 'bg-red-100 text-red-600'
                   : item.kind === 'prodDelay' ? 'bg-orange-100 text-orange-600'
@@ -275,12 +275,12 @@ export default function ControlTower({ scope = 'ax' }) {
                 </span>
                 {/* 어느 고객사 건인지 — 담당자가 자기 것을 바로 찾는다 */}
                 {item.csName && (
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold flex-shrink-0"
+                  <span className="px-1.5 py-0.5 rounded text-[11px] font-bold flex-shrink-0"
                     style={{ background: `${item.csColor}18`, color: item.csColor }}>
                     {item.csName}
                   </span>
                 )}
-                {item.hot && <span data-ct-hot title="고객사 PO HOT — 고객사 긴급 요청" className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 flex-shrink-0">HOT</span>}
+                {item.hot && <span data-ct-hot title="고객사 PO HOT — 고객사 긴급 요청" className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700 flex-shrink-0">HOT</span>}
                 <span className="font-mono text-xs text-indigo-600 flex-shrink-0">{item.std_code}</span>
                 <span className="text-xs text-slate-500 flex-1 truncate">{item.name} · {item.detail}</span>
                 <span className="text-slate-300 text-xs">→</span>

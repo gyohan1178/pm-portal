@@ -11,8 +11,8 @@ export default function PlanBadge({ plan, changes, since = true, className = '' 
   const tip = pe.title + (ps ? '\n' + planSinceTitle(p, ps) : '')
   return (
     <span data-plan-badge={pe.label} className={`inline-flex items-center gap-0.5 align-middle whitespace-nowrap ${className}`} title={tip}>
-      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold font-sans ${pe.cls}`}>{pe.label}</span>
-      {since && ps && <span data-plan-since className={`text-[10px] font-sans ${ps.known ? 'text-red-500 font-bold' : 'text-slate-400'}`}>{planSinceText(ps)}</span>}
+      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-bold font-sans ${pe.cls}`}>{pe.label}</span>
+      {since && ps && <span data-plan-since className={`text-[11px] font-sans ${ps.known ? 'text-red-500 font-bold' : 'text-slate-400'}`}>{planSinceText(ps)}</span>}
     </span>
   )
 }

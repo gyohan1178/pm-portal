@@ -117,7 +117,7 @@ const MENU_GUIDE = [
 function SysBadge({ sys }) {
   const isErp = sys === '이카운트'
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold flex-shrink-0
       ${isErp ? 'bg-blue-50 text-blue-600' : 'bg-indigo-50 text-indigo-600'}`}>{sys}</span>
   )
 }
@@ -134,7 +134,7 @@ export default function Help() {
         <ol className="space-y-2">
           {START_STEPS.map((s, i) => (
             <li key={i} className="flex items-start gap-2.5 text-xs text-slate-700">
-              <span className="flex-shrink-0 w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px]">{i+1}</span>
+              <span className="flex-shrink-0 w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[11px]">{i+1}</span>
               <span className="leading-relaxed">{s}</span>
             </li>
           ))}
@@ -211,7 +211,7 @@ export default function Help() {
         <div className="space-y-1.5">
           {LOT_FLOW.map((f, i) => (
             <div key={i} className="rounded-lg border border-teal-100 bg-white p-2.5 flex items-start gap-2.5">
-              <span className="flex-shrink-0 w-5 h-5 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center text-[10px]">{i+1}</span>
+              <span className="flex-shrink-0 w-5 h-5 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center text-[11px]">{i+1}</span>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-800">{f.title}</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">{f.desc}</p>

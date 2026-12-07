@@ -66,14 +66,14 @@ function IssueBadge({ r }) {
   return (
     <>
       {(cust > 0 || r.inquiry_open) && (
-        <span title={title} className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">문의{cust > 1 ? ` ${cust}` : ''}</span>
+        <span title={title} className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-700">문의{cust > 1 ? ` ${cust}` : ''}</span>
       )}
-      {other > 0 && <span title={title} className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">이슈 {other}</span>}
+      {other > 0 && <span title={title} className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800">이슈 {other}</span>}
     </>
   )
 }
 const RevTag = ({ r }) => (revUp(r)
-  ? <span title={`PO 발행 Rev(BREV) ${r.brev} · 지금 고객사 Rev(SREV) ${r.srev} — 제작은 최소 BREV 까지`} className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-300">Rev {r.brev}→{r.srev}</span>
+  ? <span title={`PO 발행 Rev(BREV) ${r.brev} · 지금 고객사 Rev(SREV) ${r.srev} — 제작은 최소 BREV 까지`} className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-300">Rev {r.brev}→{r.srev}</span>
   : null)
 
 function ProgressBar({ pct }) {
@@ -417,7 +417,7 @@ export default function FaProgress() {
               tone === 'warn' ? 'border-rose-200 bg-rose-50/60' : tone === 'ok' ? 'border-emerald-200 bg-emerald-50/50' : tone === 'pr' ? 'border-violet-200 bg-violet-50/60' : 'border-slate-200 bg-white'}`} data-fa-kpi={key || 'open'}>
             <div className="text-[12px] font-semibold text-slate-400">{t}</div>
             <div className={`text-2xl font-extrabold tabular-nums ${tone === 'warn' ? 'text-rose-600' : tone === 'ok' ? 'text-emerald-700' : tone === 'pr' ? 'text-violet-700' : 'text-slate-800'}`}>{typeof v === 'string' ? v : n(v)}</div>
-            <div className="text-[10.5px] text-slate-400 leading-snug">{s}</div>
+            <div className="text-[11px] text-slate-400 leading-snug">{s}</div>
           </button>
         ))}
       </div>
@@ -625,25 +625,25 @@ function Board({ columns, today, canEdit, onOpen, onPass, showDone }) {
                   className={`rounded-lg bg-white p-2 cursor-pointer hover:shadow-sm border ${r._late ? 'border-rose-500 border-2' : r.hold ? 'border-dashed border-slate-400' : 'border-slate-200'}`}>
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="font-mono text-[13px] font-bold text-indigo-700">{r.item_code}</span>
-                    <span className="text-[10px] text-slate-400 whitespace-nowrap" title="이 단계에 들어온 뒤 지난 날">{r._days != null ? `${r._days}일째` : ''}</span>
+                    <span className="text-[11px] text-slate-400 whitespace-nowrap" title="이 단계에 들어온 뒤 지난 날">{r._days != null ? `${r._days}일째` : ''}</span>
                   </div>
                   <div className="text-[11px] text-slate-600 truncate" title={r.item_desc || ''}>{r.item_desc}</div>
                   <div className="mt-1 flex items-center gap-1 text-[11px] whitespace-nowrap overflow-hidden">
-                    <span className={`text-[10px] font-bold px-1.5 rounded ${faTypeTone(r.fa_type).badge}`}>{faTypeLabel(r.fa_type)}</span>
+                    <span className={`text-[11px] font-bold px-1.5 rounded ${faTypeTone(r.fa_type).badge}`}>{faTypeLabel(r.fa_type)}</span>
                     <span className={`truncate ${r._cur?.late ? 'font-bold text-rose-600' : 'text-slate-500'}`}>
                       {r._cur?.late ? `${md(p)} +${r._cur.diff}일 늦음` : p ? `예정 ${md(p)}` : '예정 없음'}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center gap-1 flex-wrap">
-                    {r.hold && <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-700 text-white">보류</span>}
+                    {r.hold && <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-700 text-white">보류</span>}
                     <IssueBadge r={r} />
                     <RevTag r={r} />
                     {!r._cur?.late && r._readyLate &&
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">FA 가능일 지남</span>}
-                    {r._cur?.subs > 0 && <span className="text-[10px] text-slate-400">세부 {r._cur.subDone}/{r._cur.subs}</span>}
+                      <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-700">FA 가능일 지남</span>}
+                    {r._cur?.subs > 0 && <span className="text-[11px] text-slate-400">세부 {r._cur.subDone}/{r._cur.subs}</span>}
                     {canEdit && (
                       <button onClick={(e) => { e.stopPropagation(); onPass(r) }} title={`「${r._stage.l}」 실적을 오늘로 — 다음 단계로 넘깁니다`}
-                        className="ml-auto px-1.5 py-0.5 rounded text-[10px] font-bold border border-indigo-200 text-indigo-700 hover:bg-indigo-50">▶ 넘기기</button>
+                        className="ml-auto px-1.5 py-0.5 rounded text-[11px] font-bold border border-indigo-200 text-indigo-700 hover:bg-indigo-50">▶ 넘기기</button>
                     )}
                   </div>
                 </div>
@@ -703,11 +703,11 @@ function FaGrid({ cols = FA_GATES, groups, fold, setFold, canEdit, today, onOpen
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-separate border-spacing-0 min-w-[1500px]">
           <thead>
-            <tr className="text-[10.5px] text-slate-500">
+            <tr className="text-[11px] text-slate-500">
               <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left font-bold border-b border-slate-200 w-[230px]">품번 · 품명</th>
               <th className="bg-slate-50 px-2 py-2 text-left font-bold border-b border-slate-200 w-[64px]">Rev</th>
               <th className="bg-slate-50 px-2 py-2 text-left font-bold border-b border-slate-200 w-[86px]">FA PO</th>
-              {cols.map((g) => <th key={g.k} className="bg-slate-50 px-0.5 py-2 text-center font-bold border-b border-slate-200 w-[70px] leading-tight" title={g.owner}>{g.l}<div className="text-[9px] font-normal text-slate-400">{g.owner}</div></th>)}
+              {cols.map((g) => <th key={g.k} className="bg-slate-50 px-0.5 py-2 text-center font-bold border-b border-slate-200 w-[70px] leading-tight" title={g.owner}>{g.l}<div className="text-[11px] font-normal text-slate-400">{g.owner}</div></th>)}
               <th className="bg-slate-50 px-2 py-2 text-left font-bold border-b border-slate-200 w-[110px]">입회 요청 일정</th>
               <th className="bg-slate-50 px-2 py-2 text-left font-bold border-b border-slate-200 w-[220px]">이슈 · 비고</th>
             </tr>
@@ -736,11 +736,11 @@ function FaGrid({ cols = FA_GATES, groups, fold, setFold, canEdit, today, onOpen
                           {r._late && <span className="px-1 rounded text-[9.5px] font-bold bg-rose-100 text-rose-700">지연</span>}
                           {r._new && <span className="px-1 rounded text-[9.5px] font-bold bg-violet-600 text-white" title={`수주대장에서 영업이 지정 · ${dayOf(r.created_at)}${r.created_name ? ` ${r.created_name}` : ''}`}>NEW</span>}
                         </div>
-                        <div className="text-[10.5px] text-slate-500 truncate max-w-[210px]" title={r.item_desc || ''}>{r.item_desc}</div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-[210px]" title={r.item_desc || ''}>{r.item_desc}</div>
                       </button>
                     </td>
                     <td className={`px-2 py-1.5 border-b border-slate-100 font-mono whitespace-nowrap ${revUp(r) ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>{r.srev || '-'}/{r.brev || '-'}</td>
-                    <td className="px-2 py-1.5 border-b border-slate-100 font-mono text-[10.5px] text-slate-500 whitespace-nowrap">{r.po_number}</td>
+                    <td className="px-2 py-1.5 border-b border-slate-100 font-mono text-[11px] text-slate-500 whitespace-nowrap">{r.po_number}</td>
                     {cols.map((g) => <GateCell key={g.k} r={r} g={g} canEdit={canEdit && !r._closed} onStep={onStep} today={today} />)}
                     <td className="px-2 py-1.5 border-b border-slate-100 text-[11px] text-slate-600 whitespace-nowrap">
                       {r.steps?.g_submit?.p ? md(r.steps.g_submit.p) : r.fa_ready_date ? md(r.fa_ready_date) : <span className="text-slate-400">{r.fa_ready_text || '일정 미확정'}</span>}
@@ -748,7 +748,7 @@ function FaGrid({ cols = FA_GATES, groups, fold, setFold, canEdit, today, onOpen
                     <td className="px-2 py-1.5 border-b border-slate-100">
                       <div className="flex items-center gap-1 overflow-hidden max-w-[220px]">
                         <IssueBadge r={r} />
-                        <span className="text-[10.5px] text-slate-500 truncate" title={r.close_note || r._issues[0]?.body || r.note || ''}>{r.close_note || r._issues[0]?.body || (r.inquiry_open && r.inquiry) || r.note}</span>
+                        <span className="text-[11px] text-slate-500 truncate" title={r.close_note || r._issues[0]?.body || r.note || ''}>{r.close_note || r._issues[0]?.body || (r.inquiry_open && r.inquiry) || r.note}</span>
                       </div>
                     </td>
                   </tr>
@@ -813,7 +813,7 @@ function FaGroupRows({ g, folded, colSpan, onFold, onOpen }) {
             <button onClick={(e) => { e.stopPropagation(); onOpen(r.id) }} className="text-left w-full">
               <div className="whitespace-nowrap">
                 <span className="font-mono font-bold text-indigo-600 hover:underline">{r.item_code}</span>
-                {r.ccn ? <span className="ml-1.5 text-[10px] text-slate-400">CCN {r.ccn}</span> : null}
+                {r.ccn ? <span className="ml-1.5 text-[11px] text-slate-400">CCN {r.ccn}</span> : null}
               </div>
               <div className="text-[11px] text-slate-500 whitespace-nowrap overflow-hidden text-ellipsis">{r.item_desc}</div>
             </button>
@@ -826,7 +826,7 @@ function FaGroupRows({ g, folded, colSpan, onFold, onOpen }) {
           </td>
           <td className="px-3 py-2 whitespace-nowrap overflow-hidden">
             <span className="font-bold text-slate-700">{r._stage.l}</span>
-            {r._stage.owner && <span className="ml-1 text-[10px] text-slate-400">{r._stage.owner}</span>}
+            {r._stage.owner && <span className="ml-1 text-[11px] text-slate-400">{r._stage.owner}</span>}
           </td>
           <td className={`px-3 py-2 whitespace-nowrap ${r._cur?.late ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>
             {r._cur?.v?.p ? md(r._cur.v.p) : '-'}{r._cur?.late ? ` (+${r._cur.diff}일)` : ''}
@@ -834,7 +834,7 @@ function FaGroupRows({ g, folded, colSpan, onFold, onOpen }) {
           <td className="px-3 py-2"><ProgressBar pct={r._pct} /></td>
           <td className="px-3 py-2 overflow-hidden">
             <div className="flex items-center gap-1 whitespace-nowrap overflow-hidden">
-              {r.hold && <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-700 text-white">보류</span>}
+              {r.hold && <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-700 text-white">보류</span>}
               <IssueBadge r={r} />
               <span className="text-[11px] text-slate-500 overflow-hidden text-ellipsis">{r._issues[0]?.body || (r.inquiry_open && r.inquiry) || r.note}</span>
             </div>
@@ -892,13 +892,13 @@ function Meeting({ rows, logs, today, in7, canEdit, onOpen, onLog }) {
             <div key={r.id} className="rounded-xl border border-slate-200 p-2.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <button onClick={() => onOpen(r.id)} className="font-mono text-sm font-bold text-indigo-700 hover:underline">{r.item_code}</button>
-                <div className="flex gap-1 flex-wrap justify-end">{why.map(([t, c]) => <span key={t} className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${c}`}>{t}</span>)}</div>
+                <div className="flex gap-1 flex-wrap justify-end">{why.map(([t, c]) => <span key={t} className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${c}`}>{t}</span>)}</div>
               </div>
               <div className="text-[11px] text-slate-500 truncate">{r.item_desc}</div>
               <div className="text-[11px] text-slate-600">지금 <b>{r._stage.l}</b> · 담당 <b>{r._stage.owner || '-'}</b></div>
               {r._issues.map((i) => (
                 <div key={i.id} className="flex items-start gap-1.5 text-[11px]">
-                  <span className={`shrink-0 px-1 rounded text-[10px] font-bold ${issueTone(i.cat)}`}>{i.cat || '기타'}</span>
+                  <span className={`shrink-0 px-1 rounded text-[11px] font-bold ${issueTone(i.cat)}`}>{i.cat || '기타'}</span>
                   <span className="text-slate-700">{i.body}{i.replies.length ? <span className="text-slate-400"> — {i.replies[i.replies.length - 1].body}</span> : null}</span>
                 </div>
               ))}
@@ -1127,7 +1127,7 @@ function FaSheet({ fa, today, canEdit, logs, pos, prev, next, backLabel, onGo, o
                       {/* 상태 (v4.202.0) — 날짜 없이도: 진행 중 · 확인필요 · 보류 · 해당없음. 완료 = 실적일 */}
                       <select disabled={!canEdit} value={g.st} aria-label={`${g.l} 상태`} data-gate-st={g.k}
                         onChange={(e) => { const k = e.target.value; onStep(fa, g.k, k === 'done' ? { ...g.v, s: 'done', d: g.v.d || today } : { ...g.v, s: k, d: '' }) }}
-                        className={`px-1 py-0 rounded border text-[10.5px] font-bold ${gateStatus(g.st).cell}`}>
+                        className={`px-1 py-0 rounded border text-[11px] font-bold ${gateStatus(g.st).cell}`}>
                         {GATE_STATUS.map((x) => <option key={x.k} value={x.k}>{x.l}</option>)}
                       </select>
                     </div>
@@ -1149,7 +1149,7 @@ function FaSheet({ fa, today, canEdit, logs, pos, prev, next, backLabel, onGo, o
                       className="w-full px-1.5 py-1 border border-slate-200 rounded text-xs text-slate-700" />
                     {canEdit && !g.done && (
                       <button onClick={() => onStep(fa, g.k, { ...g.v, d: today })} title="실적을 오늘로"
-                        className="px-1.5 py-1 text-[10px] font-bold rounded border border-indigo-200 text-indigo-700 hover:bg-indigo-50 whitespace-nowrap">오늘</button>
+                        className="px-1.5 py-1 text-[11px] font-bold rounded border border-indigo-200 text-indigo-700 hover:bg-indigo-50 whitespace-nowrap">오늘</button>
                     )}
                   </div>
                   <div className={`text-right text-xs font-bold tabular-nums ${g.diff > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
@@ -1230,7 +1230,7 @@ function FaSheet({ fa, today, canEdit, logs, pos, prev, next, backLabel, onGo, o
                 <button onClick={() => onDelete(fa)} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-300">삭제</button>
               </div>
             )}
-            <div className="text-[10.5px] text-slate-400">등록 {fa.created_name || '-'} · {kstYmd(fa.created_at)}</div>
+            <div className="text-[11px] text-slate-400">등록 {fa.created_name || '-'} · {kstYmd(fa.created_at)}</div>
           </div>
         </div>
       </div>
@@ -1363,8 +1363,8 @@ function IssuePanel({ fa, logs, today, canEdit, onLog, onIssue }) {
           {notes.map((l) => (
             <div key={l.id} className="py-1.5 text-xs">
               <div className="flex items-center gap-1.5">
-                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${LOG_TONE[l.kind] || LOG_TONE.기록}`}>{l.kind}</span>
-                <span className="text-[10px] text-slate-400">{dayOf(l.created_at)} · {l.created_name || ''}</span>
+                <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${LOG_TONE[l.kind] || LOG_TONE.기록}`}>{l.kind}</span>
+                <span className="text-[11px] text-slate-400">{dayOf(l.created_at)} · {l.created_name || ''}</span>
               </div>
               <div className="mt-0.5 text-slate-700 whitespace-pre-line">{l.body}</div>
             </div>
@@ -1389,19 +1389,19 @@ function IssueCard({ fa, i, today, canEdit, onLog, onIssue }) {
   return (
     <div className={`rounded-xl border p-2 ${i.open ? 'border-slate-200 bg-white' : 'border-slate-100 bg-slate-50'}`} data-issue={i.id}>
       <div className="flex items-start gap-1.5">
-        <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${issueTone(i.cat)}`}>{i.cat || '기타'}</span>
+        <span className={`shrink-0 px-1.5 py-0.5 rounded text-[11px] font-bold ${issueTone(i.cat)}`}>{i.cat || '기타'}</span>
         <div className={`flex-1 text-xs whitespace-pre-line ${i.open ? 'text-slate-800 font-semibold' : 'text-slate-500'}`}>{i.body}</div>
-        {!i.open && <span className="shrink-0 text-[10px] font-bold text-emerald-700">✔ 해결</span>}
+        {!i.open && <span className="shrink-0 text-[11px] font-bold text-emerald-700">✔ 해결</span>}
       </div>
-      <div className="mt-0.5 text-[10px] text-slate-400">
+      <div className="mt-0.5 text-[11px] text-slate-400">
         {dayOf(i.created_at)} · {i.created_name || ''}
         {i.open ? (age != null && age > 0 ? <span className={age >= 7 ? 'text-rose-500 font-bold' : ''}> · {age}일째</span> : null)
           : ` · 해결 ${dayOf(i.closed_at)} ${i.closed_name || ''}`}
       </div>
       {i.replies.map((r) => (
         <div key={r.id} className="mt-1 ml-2 pl-2 border-l-2 border-slate-200 text-[11px]">
-          <span className={`px-1 rounded text-[10px] font-bold ${LOG_TONE[r.kind] || LOG_TONE.기록}`}>{r.kind}</span>
-          <span className="ml-1 text-[10px] text-slate-400">{dayOf(r.created_at)} · {r.created_name || ''}</span>
+          <span className={`px-1 rounded text-[11px] font-bold ${LOG_TONE[r.kind] || LOG_TONE.기록}`}>{r.kind}</span>
+          <span className="ml-1 text-[11px] text-slate-400">{dayOf(r.created_at)} · {r.created_name || ''}</span>
           <div className="text-slate-700 whitespace-pre-line">{r.body}</div>
         </div>
       ))}
@@ -1419,7 +1419,7 @@ function IssueCard({ fa, i, today, canEdit, onLog, onIssue }) {
           ) : (
             <button onClick={() => onIssue(i, 'reopen')} className="text-[11px] font-semibold text-indigo-600 hover:underline">다시 열기</button>
           )}
-          <button onClick={() => onIssue(i, 'delete')} title="잘못 등록한 이슈 지우기" className="ml-auto text-[10px] text-slate-300 hover:text-rose-600">지우기</button>
+          <button onClick={() => onIssue(i, 'delete')} title="잘못 등록한 이슈 지우기" className="ml-auto text-[11px] text-slate-300 hover:text-rose-600">지우기</button>
         </div>
       )}
     </div>
@@ -1465,7 +1465,7 @@ function StepRow({ fa, step, canEdit, onStep }) {
         onChange={(e) => setMemo(e.target.value)}
         onBlur={() => { if (memo !== (v.m || '')) put({ m: memo.trim() }) }}
         className="flex-1 min-w-[120px] px-2 py-1 border border-slate-200 rounded" />
-      <span className="w-24 text-right text-[10px] text-slate-400 whitespace-nowrap">
+      <span className="w-24 text-right text-[11px] text-slate-400 whitespace-nowrap">
         {v.by ? `${v.by} · ${kst(v.at).slice(5, 10).replace('-', '/')}` : ''}
       </span>
       {step.link === 'fai' && (
@@ -1701,7 +1701,7 @@ function QualityImport({ rows, csId, me, onClose, onDone }) {
                 <tbody>
                   {plan.map(({ x, kind, m }) => (
                     <tr key={`${x.po_number}|${x.item_code}`} className="border-t border-slate-100" data-qi-row={x.item_code} data-qi-kind={kind}>
-                      <td className="px-2 py-1 font-mono"><span className={x.parent ? 'pl-3 text-slate-500' : 'font-bold text-slate-800'}>{x.parent ? '↳ ' : ''}{x.item_code}</span><div className="text-[10px] text-slate-400 truncate max-w-[220px]">{x.item_desc}</div></td>
+                      <td className="px-2 py-1 font-mono"><span className={x.parent ? 'pl-3 text-slate-500' : 'font-bold text-slate-800'}>{x.parent ? '↳ ' : ''}{x.item_code}</span><div className="text-[11px] text-slate-400 truncate max-w-[220px]">{x.item_desc}</div></td>
                       <td className="px-2 py-1 font-mono text-slate-500">{x.po_number}</td>
                       <td className="px-2 py-1">{faTypeLabel(x.fa_type)}</td>
                       <td className="px-2 py-1 text-slate-600">{stTxt(x)}</td>

@@ -191,3 +191,13 @@ tr.pm-row-done > td, div.pm-row-done { animation: pm-row-done .9s ease-out both;
   :where(.overflow-x-auto:has(> table):not(.pm-noclamp)) { max-height: calc(100vh - 150px); overflow-y: auto; }
   :where(.overflow-x-auto:has(> table):not(.pm-noclamp) > table > thead) { position: sticky; top: 0; z-index: 4; background: #fff; }
 }
+
+/* v4.308.0 버튼을 누르는 동안 살짝 눌림 (jinsuntech-ui 11-3 · emil-design-eng)
+   scale 속성이라 기존 transform(가운데 맞춤 · 회전)과 겹치지 않는다. 단축키 · Enter 에는 안 걸린다 (스페이스로 누르면 걸림 — 무해).
+   빼고 싶은 버튼은 data-no-press */
+@media screen {
+  button:not(:disabled):not([data-no-press]):active { scale: .97; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active { scale: none !important; }
+}

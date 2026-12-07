@@ -195,7 +195,7 @@ export default function Vendors() {
 
   async function handleFile(e) {
     const file = e.target.files?.[0]; if (!file) return
-    setImportMsg('읽는 중...')
+    setImportMsg('읽는 중…')
     try {
       const buf = await file.arrayBuffer()
       const wb = XLSX.read(buf, { type:'array' })
@@ -277,11 +277,11 @@ export default function Vendors() {
         <div className="flex-1" />
         {impProg && impProg.total > 100
           ? <div className="w-56" data-vendor-import-progress><ProgressBar done={impProg.done} total={impProg.total} label="거래처 반영 중" unit="곳" /></div>
-          : importMsg && <span className="text-xs font-semibold text-slate-500 inline-flex items-center gap-1.5">{importMsg === '읽는 중...' && <Spin />}{importMsg}</span>}
+          : importMsg && <span className="text-xs font-semibold text-slate-500 inline-flex items-center gap-1.5">{importMsg === '읽는 중…' && <Spin />}{importMsg}</span>}
         <input ref={fileRef} type="file" accept=".xlsx,.xls" onChange={handleFile} className="hidden" />
         <button onClick={()=>fileRef.current?.click()} disabled={importMut.isPending}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-40">
-          {importMut.isPending ? <><Spin />반영 중...</> : '📤 거래처정보 업로드'}
+          {importMut.isPending ? <><Spin />반영 중…</> : '📤 거래처정보 업로드'}
         </button>
         {vendors.length > 0 && (
           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-500 bg-white cursor-pointer hover:bg-slate-50">
@@ -319,13 +319,13 @@ export default function Vendors() {
             }}
             disabled={!checkedIds.length || bulkDeleteMut.isPending}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border border-rose-300 text-rose-600 bg-rose-50 hover:bg-rose-100 disabled:opacity-40">
-            {bulkDeleteMut.isPending ? <><Spin />삭제 중...</> : '🗑 선택 삭제'}
+            {bulkDeleteMut.isPending ? <><Spin />삭제 중…</> : '🗑 선택 삭제'}
           </button>
         )}
         <button onClick={async () => { if (await ask({ title: '어디에도 연결 안 된 미사용 협력사를 모두 삭제할까요?', desc: '발주 · 견적 · 이슈에 쓰인 협력사는 안 지워집니다. 지운 협력사는 되돌릴 수 없습니다.', okText: '정리', danger: true })) cleanupMut.mutate() }}
           disabled={cleanupMut.isPending}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-500 bg-white hover:border-red-300 hover:text-red-500 disabled:opacity-40">
-          {cleanupMut.isPending ? <><Spin />정리 중...</> : '🧹 미사용 정리'}
+          {cleanupMut.isPending ? <><Spin />정리 중…</> : '🧹 미사용 정리'}
         </button>
         <button onClick={() => { setForm(EMPTY); setEditId(null); setShowForm(!showForm) }}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">
@@ -409,7 +409,7 @@ export default function Vendors() {
               className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">취소</button>
             <button onClick={() => saveMut.mutate(form)} disabled={!form.name.trim() || saveMut.isPending}
               className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-              {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중...</span> : editId ? '수정 완료' : '저장'}
+              {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : editId ? '수정 완료' : '저장'}
             </button>
           </div>
         </div>

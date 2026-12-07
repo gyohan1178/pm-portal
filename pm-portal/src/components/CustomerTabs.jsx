@@ -24,7 +24,7 @@ export default function CustomerTabs({ active, onPick, flush = false } = {}) {
       <div className="flex items-center gap-1.5 flex-wrap" data-customer-tabs>
         {customers.map(c => (
           <button key={c.id} onClick={() => (onPick ? onPick(c.id) : nav(`/customer/${c.id}/${work}`))} data-customer-tab={c.id} aria-pressed={customerId === c.id}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-full transition-all ${customerId === c.id ? 'bg-slate-800 text-white shadow-sm' : 'bg-white text-slate-600 shadow-[0_1px_2px_rgba(20,30,50,.06)] hover:text-slate-900'}`}>
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-full transition ${customerId === c.id ? 'bg-slate-800 text-white shadow-sm' : 'bg-white text-slate-600 shadow-[0_1px_2px_rgba(20,30,50,.06)] hover:text-slate-900'}`}>
             <span className="w-2 h-2 rounded-full" style={{ background: c.color }} />
             {c.name}
           </button>

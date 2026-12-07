@@ -151,14 +151,14 @@ export default function App() {
   // 세션 확인 중
   if (session === undefined) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-      <div className="text-slate-400 text-sm">로딩 중...</div>
+      <div className="text-slate-400 text-sm">로딩 중…</div>
     </div>
   )
 
   // 로그인했지만 프로필 로딩 중
   if (session && profileLoading) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-      <div className="text-slate-400 text-sm">계정 확인 중...</div>
+      <div className="text-slate-400 text-sm">계정 확인 중…</div>
     </div>
   )
 
@@ -189,7 +189,7 @@ export default function App() {
   }
 
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center"><div className="text-slate-400 text-sm">불러오는 중...</div></div>}>
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center"><div className="text-slate-400 text-sm">불러오는 중…</div></div>}>
     <Routes>
       <Route path="/login" element={session ? <Navigate to={pendingConsentPath() || '/'} replace /> : <Login />} />
       {/* AI 연결 허용 (v4.278.0) — 로그인 전이면 화면이 로그인으로 보냈다가 다시 데려온다 */}

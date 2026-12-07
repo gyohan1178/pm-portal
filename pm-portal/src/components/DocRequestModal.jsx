@@ -84,7 +84,7 @@ export default function DocRequestModal({ preset = {}, onClose }) {
           {f.kind === '기타' && (
             <div className="mt-1.5 min-w-0" data-doc-label-box>
               <input value={f.kind_label} onChange={set('kind_label')} autoFocus placeholder="어떤 자료인가요 — 예: CN 내역 · 성적서 · 인증서" className={`${inp} block`} data-doc-label />
-              <p className="text-[10.5px] text-slate-400 mt-1">적은 이름이 목록 · 고객사 요청 메일에 그대로 나갑니다. 품번이 없는 자료면 품번은 비워도 됩니다.</p>
+              <p className="text-[11px] text-slate-400 mt-1">적은 이름이 목록 · 고객사 요청 메일에 그대로 나갑니다. 품번이 없는 자료면 품번은 비워도 됩니다.</p>
             </div>
           )}
         </div>
@@ -99,7 +99,7 @@ export default function DocRequestModal({ preset = {}, onClose }) {
             {DOC_CUSTOMERS.map((c) => <button key={c.code} type="button" onClick={() => set('customer_code')(c.code)} data-doc-cust={c.code}
               className={`px-2.5 py-1 rounded-lg border text-[12px] font-bold ${f.customer_code === c.code ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-slate-200 text-slate-500'}`}>{c.name}</button>)}
           </div>
-          <p className="text-[10.5px] text-slate-400 mt-1">품번으로 자동 선택 · 여러 고객사가 쓰는 품번은 직접 고름 → 받는 사람은 그 고객사 담당 영업</p>
+          <p className="text-[11px] text-slate-400 mt-1">품번으로 자동 선택 · 여러 고객사가 쓰는 품번은 직접 고름 → 받는 사람은 그 고객사 담당 영업</p>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {f.kind === '도면' && <div>

@@ -229,12 +229,12 @@ export default function InternalDist() {
               const late = (x) => !x.received_at && r.dist_at && (Date.now() - new Date(r.dist_at)) / 86400000 > 2
               return (
                 <tr key={r.id} className={`border-t border-slate-100 align-top ${r.st === 'cancel' ? 'opacity-40' : ''}`} data-dwg-row={`${r.drawing_no}|${r.rev || ''}`}>
-                  <td className="px-3 py-3 font-mono text-slate-600 whitespace-nowrap">{md(r.dist_at || r.shared_at || r.created_at)}<div className="text-[10.5px] text-slate-400">#{r.seq}</div></td>
+                  <td className="px-3 py-3 font-mono text-slate-600 whitespace-nowrap">{md(r.dist_at || r.shared_at || r.created_at)}<div className="text-[11px] text-slate-400">#{r.seq}</div></td>
                   <td className="px-3 py-3">
                     <button type="button" onClick={() => setLook(r.drawing_no)} title="도면별 현황 보기" className="font-mono font-bold text-[#5b6ee8] hover:underline" data-dwg-look={r.drawing_no}>{r.drawing_no}</button>
                     <div className="text-[11px] text-slate-500">{[csName(r.customer_code), r.item_name].filter(Boolean).join(' · ')}</div>
                     {r.share_memo && <div className="text-[11px] text-sky-700 truncate max-w-[240px]" title={r.share_memo}>💬 {r.share_memo}</div>}
-                    {r.file_ref && <div className="text-[10.5px] text-slate-400 truncate max-w-[240px]" title={r.file_ref}>📁 {r.file_ref}</div>}
+                    {r.file_ref && <div className="text-[11px] text-slate-400 truncate max-w-[240px]" title={r.file_ref}>📁 {r.file_ref}</div>}
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">{r.prev_rev && <><span className="text-slate-400 line-through">{r.prev_rev}</span> → </>}<span className="px-1.5 py-[1px] rounded bg-violet-50 text-violet-700 font-bold">{r.rev || '—'}</span></td>
                   <td className="px-3 py-3"><div className="font-bold text-slate-700">{r.status === '공유됨' ? '새 Rev (영업)' : r.reason}</div>{r.cn_no && <div className="text-[11px] text-slate-500">CN {r.cn_no}</div>}</td>
@@ -291,7 +291,7 @@ export default function InternalDist() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {rm.list.map((v) => (
               <div key={v.rev} className={`rounded-lg border p-3 ${v.current ? 'border-violet-200 bg-violet-50/40' : 'border-red-100 bg-red-50/30'}`} data-dwg-rev={v.rev}>
-                <div className="text-[12.5px] font-extrabold mb-1">Rev {v.rev} {v.current ? <span className="ml-1 px-1.5 py-[1px] rounded-full bg-violet-100 text-violet-700 text-[10.5px]">현재</span> : <span className="ml-1 px-1.5 py-[1px] rounded-full bg-red-100 text-red-600 text-[10.5px]">옛 도면</span>}</div>
+                <div className="text-[12.5px] font-extrabold mb-1">Rev {v.rev} {v.current ? <span className="ml-1 px-1.5 py-[1px] rounded-full bg-violet-100 text-violet-700 text-[11px]">현재</span> : <span className="ml-1 px-1.5 py-[1px] rounded-full bg-red-100 text-red-600 text-[11px]">옛 도면</span>}</div>
                 <div className="text-[12px] leading-relaxed">
                   🏢 사내 — {v.int.length ? v.int.map((x, i) => <span key={i} className={!v.current && !x.returned_at ? 'text-red-600 font-bold' : ''}>{i ? ' · ' : ''}{x.dept} {x.received_at ? (v.current ? '✓' : x.returned_at ? '반납' : '회수 대기') : '수령 전'}</span>) : <span className="text-slate-400">없음</span>}
                   <br />🏭 외주 — {v.ext.length ? v.ext.map((x, i) => <span key={x.id} className={!v.current && !x.scrap_notified_at ? 'text-red-600 font-bold' : ''}>{i ? ' · ' : ''}{x.vendor_name} {md(x.dist_date)}{!v.current ? (x.scrap_notified_at ? ' 폐기통보' : ' 폐기통보 안 함') : ''}</span>) : <span className="text-slate-400">없음</span>}

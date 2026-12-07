@@ -403,7 +403,7 @@ export default function LotManage() {
             <p className={`text-xl font-extrabold tabular-nums ${v > 0
               ? { rose: 'text-rose-600', amber: 'text-amber-600', indigo: 'text-indigo-600', slate: 'text-slate-600' }[tone]
               : 'text-slate-300'}`}>{n(v)}<span className="text-xs font-bold">건</span></p>
-            <p className="text-[10px] text-slate-400">{v > 0 ? s : '없음'}</p>
+            <p className="text-[11px] text-slate-400">{v > 0 ? s : '없음'}</p>
           </button>
         ))}
       </div>
@@ -503,7 +503,7 @@ export default function LotManage() {
                     <span className="text-sm font-bold text-slate-800 truncate" style={{ fontFamily: MONO }}>
                       {s.maker_code || s.std_code}
                     </span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap flex-shrink-0 ${makerTone(s.maker)}`}>
+                    <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap flex-shrink-0 ${makerTone(s.maker)}`}>
                       {s.maker || '기타'}
                     </span>
                   </div>
@@ -515,7 +515,7 @@ export default function LotManage() {
                   {s.next_serial ? (
                     <div className={`rounded-lg px-2.5 py-1.5 flex items-center gap-2 flex-wrap ${
                       urgent ? 'bg-rose-600' : soon ? 'bg-amber-500' : 'bg-slate-50 border border-slate-200'}`}>
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                      <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${
                         urgent || soon ? 'bg-white/20 text-white' : 'bg-white text-slate-400 border border-slate-200'}`}>
                         {urgent ? '기한 초과' : '먼저 사용'}
                       </span>
@@ -537,17 +537,17 @@ export default function LotManage() {
                 {/* 잔량 — 소진·재고차이까지 여기 모은다 (버튼 폭이 흔들리지 않게) */}
                 <div className="text-right w-[104px] flex-shrink-0">
                   <p className="text-base font-bold text-slate-800 tabular-nums leading-tight">{n(s.total_left)}</p>
-                  <p className="text-[10px] text-slate-400 whitespace-nowrap">
+                  <p className="text-[11px] text-slate-400 whitespace-nowrap">
                     로트 {s.lot_cnt}
                     {Number(s.done_cnt) > 0 && <span className="text-slate-300"> · 소진 {s.done_cnt}</span>}
                   </p>
                   {owedQty(s, owedBy) > 0 && (
-                    <p className="text-[10px] font-bold text-amber-700 whitespace-nowrap" data-lot-owed title="출고 때 남은 로트가 모자라 못 뺀 수량 — 다음에 이 품목 로트를 등록하면 거기서 먼저 빠집니다">
+                    <p className="text-[11px] font-bold text-amber-700 whitespace-nowrap" data-lot-owed title="출고 때 남은 로트가 모자라 못 뺀 수량 — 다음에 이 품목 로트를 등록하면 거기서 먼저 빠집니다">
                       ⏳ 로트 없이 나감 {n(owedQty(s, owedBy))}
                     </p>
                   )}
                   {Number(s.gap) !== 0 && (
-                    <p className="text-[10px] font-bold text-rose-600 whitespace-nowrap" title={`재고 ${n(s.stock_qty)} · 로트 ${n(s.total_left)}${owedQty(s, owedBy) ? ` · 로트 없이 나감 ${n(owedQty(s, owedBy))}` : ''} — 원인 모르는 차이, 실사로 확인`}>
+                    <p className="text-[11px] font-bold text-rose-600 whitespace-nowrap" title={`재고 ${n(s.stock_qty)} · 로트 ${n(s.total_left)}${owedQty(s, owedBy) ? ` · 로트 없이 나감 ${n(owedQty(s, owedBy))}` : ''} — 원인 모르는 차이, 실사로 확인`}>
                       ⚠ 재고와 {Number(s.gap) > 0 ? '+' : ''}{n(s.gap)}
                     </p>
                   )}
@@ -557,13 +557,13 @@ export default function LotManage() {
                 <div className="w-[96px] flex-shrink-0 text-center">
                   {canEdit ? (
                     <button onClick={() => setShelfFor(s)} title="보증기간 수정"
-                      className={`w-full px-1.5 py-1 rounded text-[10px] font-bold whitespace-nowrap ${
+                      className={`w-full px-1.5 py-1 rounded text-[11px] font-bold whitespace-nowrap ${
                         s.shelf_months ? 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                                        : 'bg-amber-100 text-amber-700 hover:bg-amber-200'}`}>
                       {s.shelf_months ? `보증 ${s.shelf_months}개월` : '⚠ 보증 미설정'}
                     </button>
                   ) : (
-                    <span className="block w-full px-1.5 py-1 rounded bg-slate-100 text-[10px] font-bold text-slate-500 whitespace-nowrap">
+                    <span className="block w-full px-1.5 py-1 rounded bg-slate-100 text-[11px] font-bold text-slate-500 whitespace-nowrap">
                       {s.shelf_months ? `보증 ${s.shelf_months}개월` : '보증 미설정'}
                     </span>
                   )}
@@ -637,11 +637,11 @@ export default function LotManage() {
                                 </div>
                               </td>
                               <td className={`px-3 py-2 whitespace-nowrap tabular-nums ${done ? '' : l.expired ? 'text-rose-600 font-bold' : l.days_left <= 90 ? 'text-amber-600 font-bold' : ''}`}>
-                                {l.expire_date || '—'}{!done && l.days_left != null && <span className="ml-1 text-[10px]">({l.days_left < 0 ? `${-l.days_left}일 지남` : `${l.days_left}일`})</span>}
+                                {l.expire_date || '—'}{!done && l.days_left != null && <span className="ml-1 text-[11px]">({l.days_left < 0 ? `${-l.days_left}일 지남` : `${l.days_left}일`})</span>}
                               </td>
                               <td className="px-3 py-2 whitespace-nowrap text-slate-500">
                                 {md(l.in_date)} ~ {done ? (dates.length ? `${md(dates[dates.length - 1])} (${monthsBetween(l.in_date, dates[dates.length - 1])})` : '') : ''}
-                                {usedLogged < used && <span className="text-[10px] text-slate-400" title={`사용 ${n(used)}개 중 ${n(used - usedLogged)}개는 자동 차감 전(9/15 이전)이라 내역이 없습니다`}> · 내역 일부 없음</span>}
+                                {usedLogged < used && <span className="text-[11px] text-slate-400" title={`사용 ${n(used)}개 중 ${n(used - usedLogged)}개는 자동 차감 전(9/15 이전)이라 내역이 없습니다`}> · 내역 일부 없음</span>}
                               </td>
                               <td className="px-3 py-2 text-right">
                                 {us.length > 0
@@ -659,7 +659,7 @@ export default function LotManage() {
                                       <span className="w-20 text-slate-500 tabular-nums">{u.used_date || '—'}</span>
                                       <b className="w-10 text-right tabular-nums">{n(u.qty)}</b>
                                       <span className="text-slate-700">{lotWhere(u)}</span>
-                                      {u.pn && <span className="px-1.5 py-[1px] rounded bg-white border border-slate-200 text-slate-500 text-[10px]">{u.pn}</span>}
+                                      {u.pn && <span className="px-1.5 py-[1px] rounded bg-white border border-slate-200 text-slate-500 text-[11px]">{u.pn}</span>}
                                       {/로트 등록 후 차감/.test(u.memo || '') && <span className="text-amber-600">그때 로트 없이 나감 → 이 로트에서 뺌</span>}
                                     </div>
                                   ))}
@@ -919,7 +919,7 @@ function LotAdd({ preset, onClose, onDone }) {
                     className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 hover:bg-indigo-50">
                     <p className="text-sm font-bold text-indigo-600" style={{ fontFamily: MONO }}>
                       {it.manufacturer_code || it.std_code}
-                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-500">
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[11px] text-slate-500">
                         {it.shelf_months}개월
                       </span>
                     </p>
@@ -956,7 +956,7 @@ function LotAdd({ preset, onClose, onDone }) {
                   <label className="block text-[11px] font-bold text-slate-500 mb-1">입고일</label>
                   <input type="date" value={inDate} onChange={e => setInDate(e.target.value)}
                     className="w-full px-2 py-3 text-sm border-2 border-slate-200 rounded-lg" />
-                  <p className="text-[10px] text-slate-400 mt-0.5">보증 시작 기준</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">보증 시작 기준</p>
                 </div>
               </div>
 
@@ -1067,7 +1067,7 @@ function LotEdit({ lot, onClose, onDone }) {
               <input type="number" min="0" value={qty}
                 onChange={e => setQty(e.target.value)}
                 className="w-full px-3 py-3 text-lg text-right font-bold border-2 border-indigo-200 rounded-lg" />
-              <p className="text-[10px] text-slate-400 mt-0.5">입고 {n(lot.qty_in)}</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">입고 {n(lot.qty_in)}</p>
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-500 mb-1">시리얼</label>
@@ -1082,7 +1082,7 @@ function LotEdit({ lot, onClose, onDone }) {
               <label className="block text-[11px] font-bold text-slate-500 mb-1">입고일</label>
               <input type="date" value={inDate} onChange={e => setInDate(e.target.value)}
                 className="w-full px-2 py-2 text-sm border border-slate-200 rounded-lg" />
-              <p className="text-[10px] text-slate-400 mt-0.5">보증 시작 기준</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">보증 시작 기준</p>
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-500 mb-1">제조</label>

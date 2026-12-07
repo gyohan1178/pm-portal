@@ -1063,7 +1063,7 @@ function RackBox({ r, onPick, wide, tall }) {
   return (
     <button onClick={() => onPick(r.code)}
       title={`${r.code} · ${r.side} ${r.rows_cnt}칸 ${r.levels_cnt}층 · ${u}/${t} 사용 (${pct}%)${r.memo ? `\n${r.memo}` : ''}`}
-      className={`border-2 rounded transition-all hover:shadow-md hover:scale-[1.03] flex flex-col items-center justify-center ${cls}`}
+      className={`border-2 rounded transition hover:shadow-md hover:scale-[1.03] flex flex-col items-center justify-center ${cls}`}
       style={size}>
       <span className="font-mono text-xs font-bold leading-none">{r.code}</span>
       <span className="text-[9px] opacity-70 leading-tight mt-0.5">{r.rows_cnt}×{r.levels_cnt}</span>

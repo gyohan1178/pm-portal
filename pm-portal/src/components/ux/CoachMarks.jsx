@@ -40,7 +40,7 @@ export function useCoach(id, steps, enabled = true) {
     const left = Math.max(12, Math.min(box.x, vw - 292))
     el = createPortal(
       <div className="fixed inset-0 z-[90]" data-coach>
-        <div className="absolute rounded-lg transition-all duration-200 pointer-events-none" style={{ left: box.x - pad, top: box.y - pad, width: box.w + pad * 2, height: box.h + pad * 2, boxShadow: '0 0 0 3px #fff, 0 0 0 9999px rgba(31,36,48,.55)' }} />
+        <div className="absolute rounded-lg transition-[left,top,width,height] duration-200 pointer-events-none" style={{ left: box.x - pad, top: box.y - pad, width: box.w + pad * 2, height: box.h + pad * 2, boxShadow: '0 0 0 3px #fff, 0 0 0 9999px rgba(31,36,48,.55)' }} />
         <div className="absolute w-[280px] rounded-xl bg-white shadow-xl p-3.5" style={below ? { left, top: box.y + box.h + 14 } : { left, top: Math.max(12, box.y - 150) }} data-coach-box>
           <div className="text-[13px] font-extrabold text-slate-800">{step.title}</div>
           <p className="text-[12px] text-slate-600 mt-1 leading-relaxed">{step.body}</p>

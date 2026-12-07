@@ -82,8 +82,8 @@ export default function WorkFlow({ hero = false }) {
   const stepFresh = (s) => (s.other ? 0 : s.badges.reduce((a, b) => a + freshB(b.t), 0))
   const pop = (k) => (snap && bm && bm[k] !== undefined && bm[k] !== snap[k] ? 'pm-pop' : '')
   const zeroed = (s) => flash && !s.other && bm && (bm['st:' + s.name] || 0) > 0 && snap && snap['st:' + s.name] === 0
-  const freshChip = (n, small) => n > 0 ? <span data-flow-fresh={n} className={`pm-chip-in shrink-0 inline-flex items-center rounded-full bg-[#6c5ce7] text-white font-bold whitespace-nowrap ${small ? 'px-1.5 text-[10px] leading-[16px]' : 'px-2 py-[1px] text-[11px]'}`}>신규 {nf(n)}</span> : null
-  const zeroChip = (small) => <span data-flow-zero className={`pm-flash-out shrink-0 inline-flex items-center rounded-full bg-[#12a05f] text-white font-bold whitespace-nowrap ${small ? 'px-1.5 text-[10px] leading-[16px]' : 'px-2 py-[1px] text-[11px]'}`}>모두 처리</span>
+  const freshChip = (n, small) => n > 0 ? <span data-flow-fresh={n} className={`pm-chip-in shrink-0 inline-flex items-center rounded-full bg-[#6c5ce7] text-white font-bold whitespace-nowrap ${small ? 'px-1.5 text-[11px] leading-[16px]' : 'px-2 py-[1px] text-[11px]'}`}>신규 {nf(n)}</span> : null
+  const zeroChip = (small) => <span data-flow-zero className={`pm-flash-out shrink-0 inline-flex items-center rounded-full bg-[#12a05f] text-white font-bold whitespace-nowrap ${small ? 'px-1.5 text-[11px] leading-[16px]' : 'px-2 py-[1px] text-[11px]'}`}>모두 처리</span>
 
   const hand = ({ title, sub, rows, empty, kind }) => (
     <section className="bg-white sm:border border-slate-200 rounded-2xl sm:rounded-xl shadow-[0_1px_3px_rgba(20,30,50,.05)] sm:shadow-none px-3 sm:px-4 py-3 sm:py-3.5 min-w-0">
@@ -153,7 +153,7 @@ export default function WorkFlow({ hero = false }) {
           <button key={d} type="button" role="tab" aria-selected={d === cur} onClick={() => setDept(d)} data-flow-tab={d}
             className={`shrink-0 sm:shrink whitespace-nowrap flex-1 sm:flex-none min-w-fit px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-[9px] sm:rounded-full text-[12.5px] sm:text-[13px] font-bold border ${d === cur ? 'bg-white text-[#6c5ce7] border-transparent shadow-[0_1px_3px_rgba(20,30,50,.08)] sm:bg-slate-800 sm:text-white sm:border-slate-800 sm:shadow-none' : 'bg-transparent text-slate-500 border-transparent sm:bg-white sm:text-slate-600 sm:border-slate-200 sm:hover:border-slate-300'}`}>
             {DEPT_LABEL[d]}
-            {d === profile.dept && <span className={`ml-1.5 px-1.5 py-[1px] rounded-full text-[10px] font-bold ${d === cur ? 'bg-violet-50 text-violet-700 sm:bg-white/20 sm:text-white' : 'bg-violet-50 text-violet-700'}`}>내 부서</span>}
+            {d === profile.dept && <span className={`ml-1.5 px-1.5 py-[1px] rounded-full text-[11px] font-bold ${d === cur ? 'bg-violet-50 text-violet-700 sm:bg-white/20 sm:text-white' : 'bg-violet-50 text-violet-700'}`}>내 부서</span>}
           </button>
         ))}
         <span className="hidden sm:inline text-[11px] text-slate-400 ml-1" data-flow-scope>
@@ -303,7 +303,7 @@ export default function WorkFlow({ hero = false }) {
                     <span className="text-[12.5px] sm:text-[13px] font-bold text-slate-700 whitespace-nowrap">{s.name}</span>
                     {s.menu !== s.name && <span className="hidden sm:inline text-[11.5px] text-slate-400 whitespace-nowrap" data-flow-sub-menu>{s.menu}</span>}
                     {s.badges.map((b) => (
-                      <span key={b.t} className={`px-1.5 py-[1px] rounded-full border text-[10.5px] font-bold whitespace-nowrap ${TONE[b.tone]}`} data-flow-badge={b.t}>{b.t} <b key={b.n} className={`font-mono ${pop('b:' + b.t)}`}>{nf(b.n)}</b></span>
+                      <span key={b.t} className={`px-1.5 py-[1px] rounded-full border text-[11px] font-bold whitespace-nowrap ${TONE[b.tone]}`} data-flow-badge={b.t}>{b.t} <b key={b.n} className={`font-mono ${pop('b:' + b.t)}`}>{nf(b.n)}</b></span>
                     ))}
                     {freshChip(s.badges.reduce((a, b) => a + freshB(b.t), 0), true)}
                     <span className={`text-[12px] font-bold ${ok ? 'text-[#5b6ee8]' : 'text-slate-400'}`}>{ok ? '→' : '권한 없음'}</span>

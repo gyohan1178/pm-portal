@@ -105,7 +105,7 @@ export default function SalesQuote() {
               title={`기준 환율(매입 ${baseBuy} · 판매 ${baseSell})로 되돌립니다 — 기준은 견적서의 ⚙ 마진구간에서 고정`}
               className="self-end mb-0.5 px-2 py-1.5 text-[11px] font-bold rounded-lg border border-amber-300 text-amber-700 bg-amber-50">↺ 기준 {Number(baseBuy).toLocaleString()} · {Number(baseSell).toLocaleString()}</button>
           ) : (
-            <span data-rate-base className="self-end mb-1.5 text-[10px] text-slate-400" title="기준 환율은 견적서의 ⚙ 마진구간에서 고정합니다 (모든 PC 공통)">📌 기준 환율</span>
+            <span data-rate-base className="self-end mb-1.5 text-[11px] text-slate-400" title="기준 환율은 견적서의 ⚙ 마진구간에서 고정합니다 (모든 PC 공통)">📌 기준 환율</span>
           ))}
         </div>
       </PageHead>

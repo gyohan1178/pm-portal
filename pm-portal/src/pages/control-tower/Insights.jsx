@@ -72,12 +72,12 @@ export default function Insights() {
                 <div className={`rounded-xl border p-4 ${ns.shortageRiskItems === 0 ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
                   <p className="text-xs font-bold text-slate-400 mb-1 flex items-center gap-1">쇼티지 위험 품목<InfoTip text="부족 예측(계산해 둔 결과)에서 이번 달 이후 어느 달이든 예상 재고가 0 아래로 내려가는 품목 수. 같은 품목은 한 번만 셉니다." /></p>
                   <p className={`text-3xl font-bold ${ns.shortageRiskItems === 0 ? 'text-emerald-600' : 'text-amber-700'}`}>{ns.shortageRiskItems}</p>
-                  <p className="text-[10px] text-slate-400 mt-1">{ns.shortageRiskItems === 0 ? '✓ 부족 없음 — 건강' : '부족 예정 품목'}</p>
+                  <p className="text-[11px] text-slate-400 mt-1">{ns.shortageRiskItems === 0 ? '✓ 부족 없음 — 건강' : '부족 예정 품목'}</p>
                 </div>
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4">
                   <p className="text-xs font-bold text-slate-400 mb-1 flex items-center gap-1">진행 중 PO<InfoTip align="right" text="발주 표에서 상태가 「완료」가 아닌 줄 수 (취소 · 고객사 PO 줄도 함께 셉니다)." /></p>
                   <p className="text-3xl font-bold text-indigo-700">{(data.pos || []).filter(p => p.status !== '완료').length}</p>
-                  <p className="text-[10px] text-slate-400 mt-1">관리 중인 발주</p>
+                  <p className="text-[11px] text-slate-400 mt-1">관리 중인 발주</p>
                 </div>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-500">
@@ -94,7 +94,7 @@ export default function Insights() {
                 <div className="rounded-xl border border-slate-200 overflow-hidden">
                   {ppv.slice(0, 30).map((a, i) => (
                     <div key={i} className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-50 last:border-0">
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${a.type === 'price_up' ? 'bg-red-100 text-red-600' : a.type === 'price_down' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-700'}`}>
+                      <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${a.type === 'price_up' ? 'bg-red-100 text-red-600' : a.type === 'price_down' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-700'}`}>
                         {a.type === 'price_up' ? `▲${a.pct}%` : a.type === 'price_down' ? `▼${-a.pct}%` : `격차${a.pct}%`}
                       </span>
                       <span className="font-mono text-xs text-indigo-600">{a.std_code}</span>
@@ -123,10 +123,10 @@ export default function Insights() {
                       <span className={`px-2.5 py-0.5 rounded-full text-sm font-bold flex-shrink-0 ${v.score >= 80 ? 'bg-emerald-100 text-emerald-700' : v.score >= 60 ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-600'}`}>{v.score}점</span>
                     </div>
                     <div className="grid grid-cols-4 gap-1 text-center">
-                      <div><p className="text-[10px] text-slate-400">납기준수</p><p className="text-xs font-semibold text-slate-700">{v.onTimeRate != null ? `${v.onTimeRate}%` : '—'}</p></div>
-                      <div><p className="text-[10px] text-slate-400">평균지연</p><p className="text-xs font-semibold">{v.avgDelay > 0 ? <span className="text-red-500">{v.avgDelay}일</span> : '-'}</p></div>
-                      <div><p className="text-[10px] text-slate-400">단가변동</p><p className="text-xs font-semibold">{v.priceVar > 0 ? <span className="text-amber-600">{v.priceVar}회</span> : <span className="text-emerald-500">안정</span>}</p></div>
-                      <div><p className="text-[10px] text-slate-400">PO수</p><p className="text-xs font-semibold text-slate-500">{v.total}</p></div>
+                      <div><p className="text-[11px] text-slate-400">납기준수</p><p className="text-xs font-semibold text-slate-700">{v.onTimeRate != null ? `${v.onTimeRate}%` : '—'}</p></div>
+                      <div><p className="text-[11px] text-slate-400">평균지연</p><p className="text-xs font-semibold">{v.avgDelay > 0 ? <span className="text-red-500">{v.avgDelay}일</span> : '-'}</p></div>
+                      <div><p className="text-[11px] text-slate-400">단가변동</p><p className="text-xs font-semibold">{v.priceVar > 0 ? <span className="text-amber-600">{v.priceVar}회</span> : <span className="text-emerald-500">안정</span>}</p></div>
+                      <div><p className="text-[11px] text-slate-400">PO수</p><p className="text-xs font-semibold text-slate-500">{v.total}</p></div>
                     </div>
                   </div>
                 ))}
@@ -154,7 +154,7 @@ export default function Insights() {
                   )}
                 </ResizableTable>
               </div>
-              <p className="text-[10px] text-slate-400">※ 점수 = 납기준수 50% + 단가안정 30% + 거래량 20%. 실입고일 데이터가 쌓이면 정밀도 향상.</p>
+              <p className="text-[11px] text-slate-400">※ 점수 = 납기준수 50% + 단가안정 30% + 거래량 20%. 실입고일 데이터가 쌓이면 정밀도 향상.</p>
             </div>
           )}
 

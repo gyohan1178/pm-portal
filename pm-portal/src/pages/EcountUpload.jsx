@@ -115,7 +115,7 @@ export default function EcountUpload() {
                 <div className="font-bold text-slate-700">{c.year}.{String(c.month).padStart(2, '0')}</div>
                 <div className="text-[11px] text-slate-500">{c.cnt}건 · {eok(c.supply_amt)}억</div>
                 {c.unclassified > 0 && (
-                  <div className="text-[10px] text-amber-600 font-bold">미분류 {c.unclassified}</div>
+                  <div className="text-[11px] text-amber-600 font-bold">미분류 {c.unclassified}</div>
                 )}
               </div>
             ))}
@@ -190,12 +190,12 @@ export default function EcountUpload() {
                       {k}{fc && <span className="ml-1 text-indigo-400" title="예상매입 관리 대상">◆</span>}
                     </div>
                     <div className="text-sm font-bold text-slate-800">{eok(v.supply)}억</div>
-                    <div className="text-[10px] text-slate-400">{v.cnt}건</div>
+                    <div className="text-[11px] text-slate-400">{v.cnt}건</div>
                   </div>
                 )
               })}
             </div>
-            <p className="mt-1.5 text-[10px] text-slate-400">
+            <p className="mt-1.5 text-[11px] text-slate-400">
               ◆ 표시는 담당자 엑셀로 <b>예상매입</b>까지 관리하는 고객사입니다. 하네스·기타는 확정만 집계됩니다.
             </p>
           </div>
@@ -241,7 +241,7 @@ export default function EcountUpload() {
                           <div className="flex flex-wrap gap-0.5">
                             {CUSTOMERS.map((c) => (
                               <button key={c} onClick={() => bulkAssign('vendor', v, c)}
-                                className="px-1.5 py-0.5 rounded border border-slate-200 text-[10px] text-slate-500 hover:border-indigo-300 hover:text-indigo-600">
+                                className="px-1.5 py-0.5 rounded border border-slate-200 text-[11px] text-slate-500 hover:border-indigo-300 hover:text-indigo-600">
                                 {c}
                               </button>
                             ))}

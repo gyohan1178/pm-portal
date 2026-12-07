@@ -166,9 +166,9 @@ export default function BulkMissingModal({ rows, csCode, by, onClose, onDone }) 
             <p className="text-[11px] text-slate-400">고른 호기 {n}대에 같은 품목을 한 번에 {tab === 'add' ? '넣습니다' : '지웁니다'}</p>
             <div className="flex flex-wrap gap-1 mt-1.5">
               {hogiChips.map((r) => (
-                <span key={r.id} className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-100">{r.pn} {r.hogi || '-'}</span>
+                <span key={r.id} className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-100">{r.pn} {r.hogi || '-'}</span>
               ))}
-              {n > hogiChips.length && <span className="text-[10px] text-slate-400 self-center">외 {n - hogiChips.length}대</span>}
+              {n > hogiChips.length && <span className="text-[11px] text-slate-400 self-center">외 {n - hogiChips.length}대</span>}
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600">✕</button>
@@ -244,7 +244,7 @@ export default function BulkMissingModal({ rows, csCode, by, onClose, onDone }) 
                           <td className="px-2 py-1.5 text-right whitespace-nowrap" data-bulk-missing-short={p.key}>
                             <span className={`font-bold tabular-nums ${sumShort(p.key) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{sumShort(p.key)}</span>
                             {p.have !== '' && Number(p.qty) > 0 && (
-                              <div className="text-[10px] text-slate-400 font-normal">
+                              <div className="text-[11px] text-slate-400 font-normal">
                                 {ordered.filter((r) => (dist[p.key]?.[r.id] || 0) > 0).map((r) => `${hogiById[r.id]} ${dist[p.key][r.id]}`).join(' · ') || '모두 불출'}
                               </div>)}
                           </td>
@@ -254,10 +254,10 @@ export default function BulkMissingModal({ rows, csCode, by, onClose, onDone }) 
                           </td>
                           <td className="px-2 py-1.5 whitespace-nowrap">
                             {p.have !== '' && Number(p.qty) > 0
-                              ? <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-600">{rows.filter((r) => (dist[p.key]?.[r.id] || 0) > 0).length}대에 넣음{mode === 'set' && rows.some((r) => (dist[p.key]?.[r.id] || 0) === 0 && has.includes(r)) ? ' · 다 받은 호기는 지움' : ''}</span>
+                              ? <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600">{rows.filter((r) => (dist[p.key]?.[r.id] || 0) > 0).length}대에 넣음{mode === 'set' && rows.some((r) => (dist[p.key]?.[r.id] || 0) === 0 && has.includes(r)) ? ' · 다 받은 호기는 지움' : ''}</span>
                               : has.length === 0
-                              ? <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600">{n}대 새로</span>
-                              : <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700" title={has.map((r) => r.hogi).join(', ')}>
+                              ? <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-600">{n}대 새로</span>
+                              : <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700" title={has.map((r) => r.hogi).join(', ')}>
                                   {has.length}대 있음 → {mode === 'add' ? '더함' : '바꿈'}{has.length < n ? ` · ${n - has.length}대 새로` : ''}</span>}
                           </td>
                         </tr>
@@ -303,7 +303,7 @@ export default function BulkMissingModal({ rows, csCode, by, onClose, onDone }) 
                               onChange={(e) => { const v = e.target.value === '' ? '' : Math.max(0, Number(e.target.value)); setClearQty((s) => ({ ...s, [b.key]: v }))
                                 if (v !== '' && v > 0) setClearSel((s) => new Set(s).add(b.key)) }}
                               className="w-20 px-1 py-0.5 text-right border border-slate-200 rounded placeholder:text-slate-300" />
-                            {Number(clearQty[b.key]) > 0 && Number(clearQty[b.key]) < b.total && <div className="text-[10px] text-rose-500">남는 미불출 {b.total - Number(clearQty[b.key])}</div>}
+                            {Number(clearQty[b.key]) > 0 && Number(clearQty[b.key]) < b.total && <div className="text-[11px] text-rose-500">남는 미불출 {b.total - Number(clearQty[b.key])}</div>}
                           </td>
                         </tr>
                       ))}

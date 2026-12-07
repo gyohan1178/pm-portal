@@ -214,7 +214,7 @@ function ProductionCustomerInner() {
             }} data-sync-po
             disabled={syncMut.isPending}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border border-indigo-200 text-indigo-600 bg-white hover:bg-indigo-50 disabled:opacity-40">
-            {syncMut.isPending ? <><Spin />연동 중...</> : '↻ PO 연동'}
+            {syncMut.isPending ? <><Spin />연동 중…</> : '↻ PO 연동'}
           </button>
           )}
           <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
@@ -230,7 +230,7 @@ function ProductionCustomerInner() {
       <div className="flex items-center gap-1">
         {[['AX','AXCELIS','#8b5cf6'],['CSK','CSK','#f59e0b'],['ED','Edwards','#3b82f6'],['VM','VM','#10b981']].map(([code,name,color])=>(
           <button key={code} onClick={()=>nav(`/production/${code}`)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${cs===code?'bg-indigo-600 text-white':'bg-slate-100 text-slate-500 hover:text-slate-700'}`}>
+            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition ${cs===code?'bg-indigo-600 text-white':'bg-slate-100 text-slate-500 hover:text-slate-700'}`}>
             <span className="w-1.5 h-1.5 rounded-full" style={{background:cs===code?'#fff':color}} />{name}
           </button>
         ))}

@@ -78,7 +78,7 @@ export async function moveBomCustomer({ projects, from, to, remapItems = true, d
   const ids = movable.map(p => p.id)
 
   // 2) 하위 품번 접두 바꾸기 대상
-  onProgress?.('BOM 확인 중...')
+  onProgress?.('BOM 확인 중…')
   const rows = ids.length ? await bomRowsOf(ids) : []
   const map = new Map()   // old item id → { from, to }
   if (remapItems) {
@@ -105,7 +105,7 @@ export async function moveBomCustomer({ projects, from, to, remapItems = true, d
 
   // 3) 없는 품목은 원래 품목을 복사해서 만든다
   if (toCreate.length) {
-    onProgress?.(`새 품번 ${toCreate.length}개 만드는 중...`)
+    onProgress?.(`새 품번 ${toCreate.length}개 만드는 중…`)
     const srcIds = [...map.values()].filter(m => toCreate.includes(m.to)).map(m => m.oldId)
     const src = {}
     for (const part of chunks(srcIds, 200)) {
@@ -139,7 +139,7 @@ export async function moveBomCustomer({ projects, from, to, remapItems = true, d
   }
 
   // 5) 고객사 바꾸기 — BOM 줄 → 구버전 보관 → 어셈블리
-  onProgress?.('고객사 바꾸는 중...')
+  onProgress?.('고객사 바꾸는 중…')
   for (const part of chunks(ids, 200)) {
     const { error } = await supabase.from('bom').update({ customer_id: to.id }).in('project_id', part)
     if (error) throw new Error('BOM 줄 옮기기 실패: ' + error.message)

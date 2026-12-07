@@ -235,7 +235,7 @@ export default function Layout({ profile }) {
         })()}
         <NetBanner />
         <main className="pm-main flex-1 overflow-y-auto p-4 lg:p-5">
-          <Suspense fallback={<div className="flex items-center justify-center py-20 text-sm text-slate-400">불러오는 중...</div>}>
+          <Suspense fallback={<div className="flex items-center justify-center py-20 text-sm text-slate-400">불러오는 중…</div>}>
             <MenuTabs />
             {/* 화면 하나가 죽어도 메뉴는 살아 있게 — 다른 메뉴로 가면 다시 정상 (v4.196.0) */}
             <ErrorBoundary key={location.pathname} page={location.pathname}>

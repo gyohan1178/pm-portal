@@ -96,7 +96,7 @@ export default function ProdTargets() {
           <button key={c.code} type="button" onClick={() => setCust(c.code)} data-pt-cust={c.code}
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold border ${cust === c.code ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
             <span className="inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle" style={{ background: c.dot }} />{c.name}
-            {c.mode === 'hold' && <span className="ml-1 text-[10px] opacity-70">보류</span>}
+            {c.mode === 'hold' && <span className="ml-1 text-[11px] opacity-70">보류</span>}
           </button>
         ))}
       </div>
@@ -156,7 +156,7 @@ export default function ProdTargets() {
                     const pos = String(k.pos || '').split(', ').filter(Boolean)
                     return (
                       <tr key={p.id} className="border-t border-slate-100" data-pt-linked-row={p.hogi}>
-                        <td className="px-3 py-1.5 font-mono font-bold">{p.hogi}{k.guess && <span className="ml-1 px-1.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold font-sans" title="프로젝트 이름 앞부분만 같아서 이은 것 — 맞는지 확인하세요" data-pt-guess>추정</span>}</td>
+                        <td className="px-3 py-1.5 font-mono font-bold">{p.hogi}{k.guess && <span className="ml-1 px-1.5 rounded bg-amber-50 text-amber-700 text-[11px] font-bold font-sans" title="프로젝트 이름 앞부분만 같아서 이은 것 — 맞는지 확인하세요" data-pt-guess>추정</span>}</td>
                         <td className="px-3 py-1.5 font-mono text-slate-600">{p.pn}</td>
                         <td className="px-3 py-1.5">{p.status}</td>
                         <td className="px-3 py-1.5 font-mono">{md(p.req_date)}</td>
@@ -246,8 +246,8 @@ export default function ProdTargets() {
                       return (
                         <tr key={t.id} className={`border-t border-slate-100 ${t.active ? '' : 'opacity-50'}`} data-pt-row={t.pn}>
                           <td className="px-3 py-2"><div className="font-mono font-bold text-[#5b6ee8]">{t.pn}</div><div className="text-[11px] text-slate-400 truncate max-w-[300px]">{t.items?.name || po?.name || '—'}</div></td>
-                          {cust === 'AX' && <td className="px-3 py-2 text-right font-mono tabular-nums">{po ? <>{fmt(po.q)}<span className="text-[10.5px] text-slate-400"> · {po.n}줄</span></> : <span className="text-slate-300">—</span>}</td>}
-                          <td className="px-3 py-2 text-right font-mono tabular-nums">{pr ? <>{fmt(pr.open)}{pr.linked < pr.open && <span className="text-[10.5px] text-amber-600" title="수주와 연결 안 된 호기"> · 미연결 {pr.open - pr.linked}</span>}</> : <span className="text-slate-300">—</span>}</td>
+                          {cust === 'AX' && <td className="px-3 py-2 text-right font-mono tabular-nums">{po ? <>{fmt(po.q)}<span className="text-[11px] text-slate-400"> · {po.n}줄</span></> : <span className="text-slate-300">—</span>}</td>}
+                          <td className="px-3 py-2 text-right font-mono tabular-nums">{pr ? <>{fmt(pr.open)}{pr.linked < pr.open && <span className="text-[11px] text-amber-600" title="수주와 연결 안 된 호기"> · 미연결 {pr.open - pr.linked}</span>}</> : <span className="text-slate-300">—</span>}</td>
                           <td className="px-3 py-2">
                             <select value={t.group_id || ''} disabled={!editable} onChange={(e) => { const g = groups.find((x) => String(x.id) === e.target.value); run(() => updatePtTarget(t.id, { group_id: g ? g.id : null }), '그룹을 옮겼습니다') }}
                               className="px-2 py-1 text-[11.5px] border border-slate-200 rounded bg-white" data-pt-row-group>

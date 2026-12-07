@@ -437,7 +437,7 @@ export default function OutboundHistory() {
                         <td className="px-3 py-2 text-slate-500 whitespace-nowrap">
                           {sub ? '' : <>
                             {custName(r._custId) || r.purchase_orders?.customers?.name || '-'}
-                            {r._custGuess && <span className="ml-1 text-[10px] text-amber-500" title="예전 기록이라 고객사가 저장돼 있지 않아 기준코드 앞자리로 추정했습니다">추정</span>}
+                            {r._custGuess && <span className="ml-1 text-[11px] text-amber-500" title="예전 기록이라 고객사가 저장돼 있지 않아 기준코드 앞자리로 추정했습니다">추정</span>}
                           </>}
                         </td>
                         <td className="px-3 py-2 text-slate-500 whitespace-nowrap" title={r._projName||''}>
@@ -447,7 +447,7 @@ export default function OutboundHistory() {
                             </span>
                           ) : <>
                             {r._projCode||'-'}
-                            {r._projGuess && <span className="ml-1 text-[10px] text-amber-500" title="예전 기록이라 프로젝트가 저장돼 있지 않아, 출고된 부품을 전부 가진 BOM으로 찾았습니다">추정</span>}
+                            {r._projGuess && <span className="ml-1 text-[11px] text-amber-500" title="예전 기록이라 프로젝트가 저장돼 있지 않아, 출고된 부품을 전부 가진 BOM으로 찾았습니다">추정</span>}
                           </>}
                         </td>
                         <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{sub ? '' : (r._who||'-')}</td>

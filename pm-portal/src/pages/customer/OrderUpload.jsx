@@ -383,7 +383,7 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
                     {fillOf(cur)?.any && !cur.saved && (
                       <div className="mt-2 px-3 py-2 rounded-lg bg-violet-50 text-violet-700" data-fill>
                         <b>빈 칸 채우기</b> — {fillOf(cur).labels.join(' · ')}
-                        <div className="text-[10.5px] text-violet-500 mt-0.5">비어 있던 칸만 발주서 값으로 채웁니다. 이미 있는 값(구매자재가 고친 납품처 등)은 그대로 둡니다. 회신은 다시 받지 않습니다.</div>
+                        <div className="text-[11px] text-violet-500 mt-0.5">비어 있던 칸만 발주서 값으로 채웁니다. 이미 있는 값(구매자재가 고친 납품처 등)은 그대로 둡니다. 회신은 다시 받지 않습니다.</div>
                       </div>
                     )}
                   </div>
@@ -393,12 +393,12 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
                   <div className="px-4 py-3 border-b border-slate-100" data-head-note>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-slate-600">📝 특이사항 메모</span>
-                      <span className="text-[10.5px] text-slate-400">발주서의 참고 사항 · 사용처 · 전달 사항을 읽어 넣습니다. 고쳐도 됩니다 — 수주대장 · PO 상세에 보입니다</span>
+                      <span className="text-[11px] text-slate-400">발주서의 참고 사항 · 사용처 · 전달 사항을 읽어 넣습니다. 고쳐도 됩니다 — 수주대장 · PO 상세에 보입니다</span>
                     </div>
                     {cur.existing && String(cur.existing.note || '').trim() ? (
                       <div className="mt-1.5 text-xs text-slate-700" data-head-note-saved>
-                        <span className="text-[10.5px] text-slate-400 mr-1">등록된 메모</span>{cur.existing.note}
-                        {cur.po.headNote && cur.po.headNote !== cur.existing.note && <div className="text-[10.5px] text-slate-400 mt-0.5">이 발주서: {cur.po.headNote} — 등록된 메모는 PO 상세에서 고칩니다</div>}
+                        <span className="text-[11px] text-slate-400 mr-1">등록된 메모</span>{cur.existing.note}
+                        {cur.po.headNote && cur.po.headNote !== cur.existing.note && <div className="text-[11px] text-slate-400 mt-0.5">이 발주서: {cur.po.headNote} — 등록된 메모는 PO 상세에서 고칩니다</div>}
                       </div>
                     ) : (
                       <textarea value={cur.po.headNote || ''} rows={2} disabled={!!cur.saved} data-head-note-input
@@ -424,14 +424,14 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
                         {cur.lines.map((l, i) => (
                           <tr key={i} className={`border-t border-slate-100 ${!l.item ? 'bg-amber-50/50' : ''}`} data-line={lineKey(l)}>
                             <td className="px-2 py-1.5 font-mono whitespace-nowrap">{l.line_no}{l.del_line !== '1' ? `/${l.del_line}` : ''}</td>
-                            <td className="px-2 py-1.5"><div className="font-mono">{l.pn || <span className="text-slate-400">품번 없음</span>}</div><div className="text-[10.5px] text-slate-400">{l.desc}{l.spec ? ` · ${l.spec}` : ''}</div></td>
+                            <td className="px-2 py-1.5"><div className="font-mono">{l.pn || <span className="text-slate-400">품번 없음</span>}</div><div className="text-[11px] text-slate-400">{l.desc}{l.spec ? ` · ${l.spec}` : ''}</div></td>
                             <td className="px-2 py-1.5 min-w-[220px]">
                               {l.item && !l.editing ? (
                                 <div className="flex items-center gap-1.5">
-                                  <div><span className="font-mono font-bold text-indigo-600">{l.item.std_code}</span><div className="text-[10.5px] text-slate-400">{l.item.name}</div></div>
-                                  {l.otherCust && <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold text-[10px]">⚠ 다른 고객사 품목</span>}
-                                  {l.how === '기억' && <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-600 font-bold text-[10px]">기억</span>}
-                                  {!cur.saved && <button type="button" onClick={() => setLine(i, { editing: true, q: '' })} className="text-[10.5px] text-slate-400 hover:text-indigo-600">바꾸기</button>}
+                                  <div><span className="font-mono font-bold text-indigo-600">{l.item.std_code}</span><div className="text-[11px] text-slate-400">{l.item.name}</div></div>
+                                  {l.otherCust && <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold text-[11px]">⚠ 다른 고객사 품목</span>}
+                                  {l.how === '기억' && <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-600 font-bold text-[11px]">기억</span>}
+                                  {!cur.saved && <button type="button" onClick={() => setLine(i, { editing: true, q: '' })} className="text-[11px] text-slate-400 hover:text-indigo-600">바꾸기</button>}
                                 </div>
                               ) : cur.saved ? <span className="text-amber-700 font-bold">품목 미등록</span> : (
                                 <div data-pick={i}>
@@ -441,7 +441,7 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
                               )}
                             </td>
                             <td className="px-2 py-1.5">{l.rev || '—'}</td>
-                            <td className="px-2 py-1.5 text-right font-mono">{fmt(l.qty)}{packOf(l) && <div className="text-[10px] font-bold text-amber-700 whitespace-nowrap" data-pack>⚠ PK{packOf(l)} · 실제 {fmt((+l.qty || 0) * packOf(l))}개</div>}{l.delivered > 0 ? <div className="text-[10px] text-emerald-600">납품 {fmt(l.delivered)}</div> : null}</td>
+                            <td className="px-2 py-1.5 text-right font-mono">{fmt(l.qty)}{packOf(l) && <div className="text-[11px] font-bold text-amber-700 whitespace-nowrap" data-pack>⚠ PK{packOf(l)} · 실제 {fmt((+l.qty || 0) * packOf(l))}개</div>}{l.delivered > 0 ? <div className="text-[11px] text-emerald-600">납품 {fmt(l.delivered)}</div> : null}</td>
                             <td className="px-2 py-1.5 text-right font-mono">{fmt(l.price)}</td>
                             <td className="px-2 py-1.5 whitespace-nowrap">{l.due || '—'}</td>
                             {cur.po.customer === 'AX' && <td className="px-2 py-1.5">{l.division}</td>}
@@ -456,12 +456,12 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
                                   {l.plan && !planOpts(l).some((p) => p.id === l.plan.id) && <option value={l.plan.id}>{planLabel(l.plan)}</option>}
                                   {planOpts(l).map((p) => <option key={p.id} value={p.id}>{planLabel(p)}</option>)}
                                 </select>
-                                {l.plan && <div className="text-[10px] text-violet-500 mt-0.5">{l.planHow === '자동' ? 'Plnd 번호로 자동 연결' : '직접 연결'}</div>}
+                                {l.plan && <div className="text-[11px] text-violet-500 mt-0.5">{l.planHow === '자동' ? 'Plnd 번호로 자동 연결' : '직접 연결'}</div>}
                                 </>}
                               </td>
                             )}
                             {!cur.existing && <td className="px-2 py-1.5 text-center"><input type="checkbox" disabled={!!cur.saved} checked={!!(l.deliveredAll || cur.allDelivered)} onChange={(e) => setLine(i, { deliveredAll: e.target.checked })} data-delivered={i} /></td>}
-                            {!cur.saved && <td className="px-2 py-1.5 text-center"><button type="button" disabled={busy} onClick={() => skipLine(l, true)} data-skip-line={lineKey(l)} title="이 줄을 수주대장에 넣지 않습니다" className="px-1.5 py-0.5 rounded border border-slate-200 text-[10.5px] text-slate-400 hover:text-rose-600 hover:border-rose-300 disabled:opacity-40">빼기</button></td>}
+                            {!cur.saved && <td className="px-2 py-1.5 text-center"><button type="button" disabled={busy} onClick={() => skipLine(l, true)} data-skip-line={lineKey(l)} title="이 줄을 수주대장에 넣지 않습니다" className="px-1.5 py-0.5 rounded border border-slate-200 text-[11px] text-slate-400 hover:text-rose-600 hover:border-rose-300 disabled:opacity-40">빼기</button></td>}
                           </tr>
                         ))}
                       </tbody>
@@ -486,16 +486,16 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
                                 <span className="font-mono line-through">{l.pn || '품번 없음'}</span>
                                 <span className="line-through">{l.desc}{l.spec ? ` · ${l.spec}` : ''}</span>
                                 <span className="font-mono">×{fmt(l.qty)}</span>
-                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${v.by === 'rule' ? 'bg-slate-200 text-slate-600' : 'bg-amber-50 text-amber-700'}`}>{v.by === 'rule' ? `규칙 · ${ruleLabel(v.rule)}` : '이번만'}</span>
-                                {!cur.saved && <button type="button" disabled={busy} onClick={() => skipLine(l, false)} data-unskip={lineKey(l)} className="text-[10.5px] text-indigo-500 hover:underline disabled:opacity-40">되살리기</button>}
-                                {!cur.saved && v.by === 'manual' && <button type="button" disabled={busy} onClick={() => addRule(l)} data-skip-rule-add={lineKey(l)} className="text-[10.5px] font-bold text-rose-600 hover:underline disabled:opacity-40">다음에도 빼기</button>}
+                                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${v.by === 'rule' ? 'bg-slate-200 text-slate-600' : 'bg-amber-50 text-amber-700'}`}>{v.by === 'rule' ? `규칙 · ${ruleLabel(v.rule)}` : '이번만'}</span>
+                                {!cur.saved && <button type="button" disabled={busy} onClick={() => skipLine(l, false)} data-unskip={lineKey(l)} className="text-[11px] text-indigo-500 hover:underline disabled:opacity-40">되살리기</button>}
+                                {!cur.saved && v.by === 'manual' && <button type="button" disabled={busy} onClick={() => addRule(l)} data-skip-rule-add={lineKey(l)} className="text-[11px] font-bold text-rose-600 hover:underline disabled:opacity-40">다음에도 빼기</button>}
                               </div>
                             )
                           })}
                         </>
                       )}
                       {rs.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-400" data-skip-rules>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400" data-skip-rules>
                           <span>{etcOf(cur.po) ? String(cur.po.customer_name || '').trim() || '이 업체' : cust?.name} PDF 에서 늘 빼는 품목:</span>
                           {rs.map((r) => (
                             <span key={r.id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-500" title={[r.memo, r.by && `${r.by} ${r.at || ''}`].filter(Boolean).join(' · ')} data-skip-rule={r.id}>

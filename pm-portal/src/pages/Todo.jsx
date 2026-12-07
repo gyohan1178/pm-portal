@@ -383,20 +383,20 @@ export default function Todo() {
                 {r.title}
               </button>
               {isNew && (
-                <span data-todo-new className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-bold">
+                <span data-todo-new className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[11px] font-bold">
                   새로 받음{nameOf(r.created_by) ? ` · ${nameOf(r.created_by)}` : ''}
                 </span>
               )}
               {sched && <ScopeBadge r={r} myDept={myDept} />}
-              {sched && r.repeat && <span data-todo-repeat className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold">↻ {REPEAT_LABEL[r.repeat]}{nextOf.get(String(r.id)) ? ` · 다음 ${Number(nextOf.get(String(r.id)).slice(5, 7))}/${Number(nextOf.get(String(r.id)).slice(8))}` : ''}</span>}
+              {sched && r.repeat && <span data-todo-repeat className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold">↻ {REPEAT_LABEL[r.repeat]}{nextOf.get(String(r.id)) ? ` · 다음 ${Number(nextOf.get(String(r.id)).slice(5, 7))}/${Number(nextOf.get(String(r.id)).slice(8))}` : ''}</span>}
               {r.agenda && (
-                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[10px] font-bold">주간회의</span>
+                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[11px] font-bold">주간회의</span>
               )}
               {r.priority !== '보통' && (
-                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${PR_CLS[r.priority]}`}>{r.priority}</span>
+                <span className={`px-1.5 py-0.5 rounded border text-[11px] font-bold ${PR_CLS[r.priority]}`}>{r.priority}</span>
               )}
               {r.tag && (
-                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">{r.tag}</span>
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px] font-bold">{r.tag}</span>
               )}
             </div>
             <div className="flex items-center gap-2.5 mt-1 text-[11px] flex-wrap">
@@ -438,7 +438,7 @@ export default function Todo() {
                 className="text-slate-300 hover:text-rose-500 px-1" title="삭제">✕</button>
             </>
           ) : (
-            <span className="text-[10px] text-slate-300 px-1" title="다른 사람의 일입니다">🔒</span>
+            <span className="text-[11px] text-slate-300 px-1" title="다른 사람의 일입니다">🔒</span>
           )}
         </div>
 
@@ -457,7 +457,7 @@ export default function Todo() {
               <div key={c.id} className="flex items-baseline gap-2 text-xs">
                 <span className="font-semibold text-slate-600 flex-shrink-0">{c.author || '—'}</span>
                 <span className="text-slate-600 flex-1">{c.body}</span>
-                <span className="text-[10px] text-slate-300 flex-shrink-0">{kst(c.created_at).slice(5, 10)}</span>
+                <span className="text-[11px] text-slate-300 flex-shrink-0">{kst(c.created_at).slice(5, 10)}</span>
               </div>
             ))}
             {!comments.length && <p className="text-[11px] text-slate-400">아직 댓글이 없습니다</p>}
@@ -611,9 +611,9 @@ export default function Todo() {
             <div className="px-5 py-3 border-b border-slate-100 flex items-center gap-2">
               {!isNote(r) && <span className={`px-2 py-1 text-[11px] font-bold rounded-md ${ST_CLS[r.status]}`}>{r.status}</span>}
               {sched && <ScopeBadge r={r} myDept={myDept} />}
-              {isNote(r) && scopeOf(r) === 'dept' && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold">부서 특이사항 · {r.dept || ''}</span>}
+              {isNote(r) && scopeOf(r) === 'dept' && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-bold">부서 특이사항 · {r.dept || ''}</span>}
               {r.agenda && (
-                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[10px] font-bold">주간회의</span>
+                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[11px] font-bold">주간회의</span>
               )}
               {/* 바로 완료 (v4.223.1) — 수정 창에 들어가지 않고 끝낸다 · 6초 되돌리기는 목록 체크와 같음 */}
               {(!isNote(r) || canEditNote(r)) && (
@@ -645,12 +645,12 @@ export default function Todo() {
                     </span>
                   )}
                   {r.priority !== '보통' && (
-                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${PR_CLS[r.priority]}`}>
+                    <span className={`px-1.5 py-0.5 rounded border text-[11px] font-bold ${PR_CLS[r.priority]}`}>
                       {r.priority}
                     </span>
                   )}
                   {r.tag && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">{r.tag}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px] font-bold">{r.tag}</span>
                   )}
                   {done && r.done_at && (
                     <span className="text-emerald-600">{kstYmd(r.done_at)} 완료</span>
@@ -687,7 +687,7 @@ export default function Todo() {
                     <div key={c.id} className="rounded-lg bg-slate-50 px-3 py-2">
                       <div className="flex items-baseline gap-2">
                         <span className="text-xs font-bold text-slate-700">{c.author || '—'}</span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[11px] text-slate-400">
                           {kst(c.created_at).slice(5, 16)}
                         </span>
                       </div>

@@ -46,7 +46,7 @@ export default function RackSpot({ loc, rack }) {
       <div className="space-y-1">
         {Array.from({ length: levels }, (_, i) => levels - i).map(lv => (
           <div key={lv} className="flex items-center gap-1">
-            <span className="w-6 text-[10px] text-slate-400 text-right flex-shrink-0">{lv}층</span>
+            <span className="w-6 text-[11px] text-slate-400 text-right flex-shrink-0">{lv}층</span>
             <div className="flex gap-0.5 flex-1">
               {Array.from({ length: rows }, (_, i) => i + 1).map(row => {
                 const hit = row === p.row && lv === p.level
@@ -66,7 +66,7 @@ export default function RackSpot({ loc, rack }) {
         ))}
       </div>
 
-      <p className="text-[10px] text-slate-400 mt-1.5 text-center">
+      <p className="text-[11px] text-slate-400 mt-1.5 text-center">
         {rows}칸 × {levels}층
       </p>
     </div>

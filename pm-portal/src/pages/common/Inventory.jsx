@@ -561,7 +561,7 @@ export default function Inventory() {
         <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
           {['전체','가공','자재'].map(t=>(
             <button key={t} onClick={()=>setTypeFilter(t)}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${typeFilter===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition ${typeFilter===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
           ))}
         </div>
         <select value={brandFilter} onChange={e=>setBrandFilter(e.target.value)}
@@ -570,7 +570,7 @@ export default function Inventory() {
           {brands.map(b=><option key={b} value={b}>{b} ({brandCounts[b]})</option>)}
         </select>
         <button onClick={()=>setHideExcluded(v=>!v)}
-          className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${hideExcluded?'border-slate-200 text-slate-500 bg-white hover:bg-slate-50':'border-amber-300 text-amber-700 bg-amber-50'}`}>
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${hideExcluded?'border-slate-200 text-slate-500 bg-white hover:bg-slate-50':'border-amber-300 text-amber-700 bg-amber-50'}`}>
           {hideExcluded?'관리대상만':'제외 포함'}
         </button>
         <div className="flex-1"/>
@@ -613,7 +613,7 @@ export default function Inventory() {
                   }}
                   disabled={!auditRows.length || auditMut.isPending}
                   className="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-                  {auditMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />반영 중...</span> : `${auditRows.length}건 덮어쓰기`}
+                  {auditMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />반영 중…</span> : `${auditRows.length}건 덮어쓰기`}
                 </button>
               </div>
             </div>
@@ -631,7 +631,7 @@ export default function Inventory() {
                     const cur = curMap[r.std_code]; const known = cur !== undefined; const diff = known && !r.bad ? r.qty - cur : null
                     return (
                       <tr key={i} className="border-t border-slate-50">
-                        <td className="px-3 py-1.5 font-mono font-semibold text-slate-700">{r.std_code}{!known && <span className="ml-1 text-[10px] text-amber-500">신규/미매칭</span>}</td>
+                        <td className="px-3 py-1.5 font-mono font-semibold text-slate-700">{r.std_code}{!known && <span className="ml-1 text-[11px] text-amber-500">신규/미매칭</span>}</td>
                         <td className="px-3 py-1.5 font-mono text-slate-500">{r.location || <span className="text-slate-300">유지</span>}</td>
                         <td className="px-3 py-1.5 text-right tabular-nums text-slate-400">{known ? cur : '-'}</td>
                         <td className="px-3 py-1.5 text-right tabular-nums font-semibold">{r.bad ? <span data-audit-bad className="text-red-500" title="숫자가 아니라 건너뜁니다">{r.raw} ✕</span> : r.qty}</td>
@@ -669,7 +669,7 @@ export default function Inventory() {
                 }}
                 disabled={!checkedIds.length||zeroMut.isPending}
                 className="px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40">
-                {zeroMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />변경 중...</span>:`선택 ${checkedIds.length}건 → 0으로`}
+                {zeroMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />변경 중…</span>:`선택 ${checkedIds.length}건 → 0으로`}
               </button>
             </div>
           </div>
@@ -740,8 +740,8 @@ export default function Inventory() {
                     className={`border-b border-slate-100 hover:bg-slate-50 ${canEdit ? 'select-none cursor-pointer' : ''} ${pick[r.id] ? '!bg-indigo-50' : ''} ${status==='zero'?'bg-red-50/20':status==='low'?'bg-amber-50/20':''}`}>
                     {canEdit && <td className="px-2 py-2 text-center"><input type="checkbox" checked={!!pick[r.id]} onChange={e => { const on = e.target.checked; setPick(p => { const x = { ...p }; if (on) x[r.id] = true; else delete x[r.id]; return x }) }} data-inv-pick={r.items?.std_code} /></td>}
                     <td data-no-select className="px-3 py-2 font-mono text-xs text-indigo-600 overflow-hidden select-text cursor-auto"><ItemLink code={r.items?.std_code} />
-                      {sameReps.has(r.item_id) && <div className="text-[10px] font-sans font-semibold text-violet-500 truncate" title={`같은품목 묶음 — ${sameReps.get(r.item_id).map(x => x.code).join(', ')} 의 재고가 여기에 합쳐져 있습니다`}>묶음 +{sameReps.get(r.item_id).map(x => x.code).join(', ')}</div>}
-                      {same?.has(r.item_id) && <div className="text-[10px] font-sans font-semibold text-violet-500 truncate">묶음 → {same.get(r.item_id).repCode}</div>}
+                      {sameReps.has(r.item_id) && <div className="text-[11px] font-sans font-semibold text-violet-500 truncate" title={`같은품목 묶음 — ${sameReps.get(r.item_id).map(x => x.code).join(', ')} 의 재고가 여기에 합쳐져 있습니다`}>묶음 +{sameReps.get(r.item_id).map(x => x.code).join(', ')}</div>}
+                      {same?.has(r.item_id) && <div className="text-[11px] font-sans font-semibold text-violet-500 truncate">묶음 → {same.get(r.item_id).repCode}</div>}
                       <div className="font-sans text-[11.5px] text-slate-600 truncate" title={r.items?.name||''}>{r.items?.name}</div></td>
                     <td className="px-3 py-2 overflow-hidden">
                       <div className="text-slate-600 truncate" title={r.items?.manufacturer||''}>{r.items?.manufacturer||'-'}</div>

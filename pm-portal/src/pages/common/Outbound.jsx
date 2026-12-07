@@ -1027,7 +1027,7 @@ export default function Outbound() {
                       disabled={!!replay||outMut.isPending||Object.values(outQtys).every(q=>!q||Number(q)<=0)}
                       title={replay ? '지난 출고를 불러온 화면 — 출고 처리는 막혀 있습니다' : undefined}
                       className="w-56 py-2 text-xs font-bold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40">
-                      {outMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />처리 중...</span>:replay?'📤 출고 처리 (막힘)':'📤 출고 처리'}
+                      {outMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />처리 중…</span>:replay?'📤 출고 처리 (막힘)':'📤 출고 처리'}
                     </button>
                   </div>
                 )}>
@@ -1060,13 +1060,13 @@ export default function Outbound() {
                               onBlur={e=>{ const v = e.target.value.trim(); if (pend != null ? true : (isAudit ? v !== item.location : v !== (item.location||''))) saveLocation(item.item_id, e.target.value) }}
                               className={`w-14 px-1 py-1 text-xs font-mono font-bold border rounded focus:outline-none focus:ring-1 focus:ring-indigo-500 ${pend != null ? 'border-rose-300 bg-rose-50 text-rose-700' : isAudit ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-slate-200 text-slate-700'}`} data-out-loc={item.item_id}/>
                             {pend != null && <button onClick={e=>{ e.stopPropagation(); saveLocation(item.item_id, pend) }} onMouseDown={e=>e.stopPropagation()} data-out-loc-retry
-                              className="block mt-0.5 text-[10px] font-bold text-rose-600 hover:underline">저장 안 됨 ↻</button>}
+                              className="block mt-0.5 text-[11px] font-bold text-rose-600 hover:underline">저장 안 됨 ↻</button>}
                             {isAudit && pend == null && <button onClick={e=>{ e.stopPropagation(); saveLocation(item.item_id, item.location) }} onMouseDown={e=>e.stopPropagation()} data-out-loc-adopt
-                              title="실사 때 센 칸을 품목 위치로 저장" className="block mt-0.5 text-[10px] font-bold text-amber-700 hover:underline">실사 칸 ✓ 저장</button>}
+                              title="실사 때 센 칸을 품목 위치로 저장" className="block mt-0.5 text-[11px] font-bold text-amber-700 hover:underline">실사 칸 ✓ 저장</button>}
                             </>) })()}
                           </td>
                           <td className={`px-2 py-1.5 font-semibold overflow-hidden ${dim?'text-slate-400':'text-slate-800'}`} title={`${item.std_code} · ${item.name}${item.cat ? ` · ${item.cat}` : ''}`}>
-                            <div className="flex items-center gap-1.5 min-w-0"><span className="font-mono text-xs text-indigo-600 truncate">{item.std_code}</span>{item.cat && <span className="shrink-0 px-1 rounded bg-slate-100 text-[10px] font-semibold text-slate-500">{item.cat}</span>}</div>
+                            <div className="flex items-center gap-1.5 min-w-0"><span className="font-mono text-xs text-indigo-600 truncate">{item.std_code}</span>{item.cat && <span className="shrink-0 px-1 rounded bg-slate-100 text-[11px] font-semibold text-slate-500">{item.cat}</span>}</div>
                             <div className="truncate">{item.name}</div>
                             {(() => {
                               // 로트 관리 품목 — 이 수량이면 어느 로트에서 몇 개 (선입선출 · DB 가 빼는 순서 그대로)
@@ -1078,14 +1078,14 @@ export default function Outbound() {
                               return (
                                 <div className="flex items-center gap-1 mt-0.5 flex-wrap font-normal" data-out-lot={item.std_code}
                                   title={lots.map(x => `${x.serial_no} · 남은 ${x.qty_left}${x.in_date ? ` · 입고 ${x.in_date}` : ''}${x.expire_date ? ` · ${x.expire_date}까지` : ''}`).join('\n') || '남은 로트 없음'}>
-                                  <span className={`px-1 py-0.5 rounded text-[10px] font-bold text-white ${l.done ? 'bg-emerald-600' : bad ? 'bg-rose-600' : 'bg-indigo-600'}`}>{l.done ? '나간 로트' : bad ? '로트 · 기한초과' : '로트'}</span>
+                                  <span className={`px-1 py-0.5 rounded text-[11px] font-bold text-white ${l.done ? 'bg-emerald-600' : bad ? 'bg-rose-600' : 'bg-indigo-600'}`}>{l.done ? '나간 로트' : bad ? '로트 · 기한초과' : '로트'}</span>
                                   {show.map((u, i) => (
-                                    <span key={i} className="text-[11px] font-bold text-slate-600 font-mono">{u.serial_no || '(번호 없음)'}{u.qty > 0 ? <span className="text-indigo-600"> ×{u.qty}</span> : null}{!l.done && u.left != null ? <span className="text-[10px] font-normal text-slate-400"> 잔 {u.left}</span> : null}</span>
+                                    <span key={i} className="text-[11px] font-bold text-slate-600 font-mono">{u.serial_no || '(번호 없음)'}{u.qty > 0 ? <span className="text-indigo-600"> ×{u.qty}</span> : null}{!l.done && u.left != null ? <span className="text-[11px] font-normal text-slate-400"> 잔 {u.left}</span> : null}</span>
                                   ))}
-                                  {l.done && !l.use.length && !l.lack && <span className="text-[10px] text-slate-400">기록 없음</span>}
-                                  {l.lack > 0 && <span className="px-1 rounded bg-rose-50 text-rose-600 text-[10px] font-bold" data-out-lot-lack title="로트 관리에 남은 로트가 모자랍니다 — 품질 › 로트 관리에서 등록하세요">로트 없음 {l.lack}</span>}
-                                  {!l.done && !l.lack && !lots.length && <span className="text-[10px] font-bold text-rose-600">남은 로트 없음</span>}
-                                  {!l.done && lots.length > show.length && <span className="text-[10px] text-slate-400">외 {lots.length - show.length}로트</span>}
+                                  {l.done && !l.use.length && !l.lack && <span className="text-[11px] text-slate-400">기록 없음</span>}
+                                  {l.lack > 0 && <span className="px-1 rounded bg-rose-50 text-rose-600 text-[11px] font-bold" data-out-lot-lack title="로트 관리에 남은 로트가 모자랍니다 — 품질 › 로트 관리에서 등록하세요">로트 없음 {l.lack}</span>}
+                                  {!l.done && !l.lack && !lots.length && <span className="text-[11px] font-bold text-rose-600">남은 로트 없음</span>}
+                                  {!l.done && lots.length > show.length && <span className="text-[11px] text-slate-400">외 {lots.length - show.length}로트</span>}
                                 </div>
                               )
                             })()}
@@ -1093,8 +1093,8 @@ export default function Outbound() {
                           <td className="px-2 py-1.5 overflow-hidden">
                             <div className={`truncate text-[11px] ${dim?'text-slate-400':'text-slate-500'}`} title={item.maker}>{item.maker||'—'}</div>
                             <div className="font-mono text-xs text-violet-600 truncate" title={item.makerPn}>{item.makerPn||'—'}</div>
-                            {(() => { const a = altFor(item); return a && <div className="text-[10.5px] text-emerald-700 truncate" title={a.title} data-alt-mfr>대체 {a.short}</div> })()}</td>
-                          <td className="px-2 py-2 text-right text-slate-600 whitespace-nowrap">{item.bom_qty} <span className="text-[10.5px] text-slate-400">{item.unit}</span></td>
+                            {(() => { const a = altFor(item); return a && <div className="text-[11px] text-emerald-700 truncate" title={a.title} data-alt-mfr>대체 {a.short}</div> })()}</td>
+                          <td className="px-2 py-2 text-right text-slate-600 whitespace-nowrap">{item.bom_qty} <span className="text-[11px] text-slate-400">{item.unit}</span></td>
                           <td className="px-2 py-2">
                             <input type="number" min={0} step="0.01" disabled={mt!=='normal'}
                               value={mt==='normal' ? (outQtys[item.item_id]??'') : ''}
@@ -1104,7 +1104,7 @@ export default function Outbound() {
                               const { out, short: sh } = labelTarget(item) ? shortOf(item) : { out: 0, short: 0 }
                               if (!stockReady && !(sh > 0)) return null
                               return <div data-out-stock title={sh > 0 ? '부족 = BOM/대 × 출고 대수 − 출고수량 (재고는 안 봄)' : '전산 재고 (참고)'}
-                                className={`text-[10.5px] mt-0.5 whitespace-nowrap ${sh > 0 ? (out > 0 ? 'text-amber-600 font-bold' : 'text-rose-600 font-bold') : 'text-slate-400'}`}>
+                                className={`text-[11px] mt-0.5 whitespace-nowrap ${sh > 0 ? (out > 0 ? 'text-amber-600 font-bold' : 'text-rose-600 font-bold') : 'text-slate-400'}`}>
                                 {stockReady ? `재고 ${(Number(stockMeta[item.item_id]) || 0).toLocaleString('ko-KR')}` : ''}{sh > 0 ? `${stockReady ? '·' : ''}부족 ${Math.round(sh * 100) / 100}` : ''}</div>
                             })()}
                           </td>
@@ -1127,7 +1127,7 @@ export default function Outbound() {
                                   <div className="inline-flex rounded border border-slate-200 overflow-hidden">
                                     {[['sum','합산','bg-teal-600'],['each','개별','bg-amber-500'],['none','미출력','bg-slate-400']].map(([m2,l2,bg])=>(
                                       <button key={m2} onClick={()=>saveLabelMode(item.item_id, m2)}
-                                        className={`px-1.5 py-0.5 text-[10px] font-bold ${lm===m2 ? `${bg} text-white` : 'text-slate-400 hover:text-slate-600'}`}>{l2}</button>
+                                        className={`px-1.5 py-0.5 text-[11px] font-bold ${lm===m2 ? `${bg} text-white` : 'text-slate-400 hover:text-slate-600'}`}>{l2}</button>
                                     ))}
                                   </div>
                                   {lm==='each' && (
@@ -1135,14 +1135,14 @@ export default function Outbound() {
                                       onChange={e=>setPackOv(v=>({...v,[item.item_id]: e.target.value === '' ? null : Number(e.target.value)}))}
                                       onBlur={e=>saveLabelMode(item.item_id, 'each', e.target.value)}
                                       title="원포장 수량 (100개입이면 100). 입력 후 칸 밖을 클릭하면 저장됩니다"
-                                      className={`w-14 px-1 py-0.5 text-[10px] text-right border rounded ${Number(pq)>0?'border-slate-200':'border-amber-400 bg-amber-50'}`}/>
+                                      className={`w-14 px-1 py-0.5 text-[11px] text-right border rounded ${Number(pq)>0?'border-slate-200':'border-amber-400 bg-amber-50'}`}/>
                                   )}
                                   {lm==='each' && Number(pq)>0 && q>0 && (
-                                    <span className="text-[10px] text-amber-600 font-bold">{Math.min(50,Math.ceil(q/Number(pq)))}장</span>
+                                    <span className="text-[11px] text-amber-600 font-bold">{Math.min(50,Math.ceil(q/Number(pq)))}장</span>
                                   )}
                                 </div>
                               )
-                            })() : <span className="text-slate-300 text-[10px]">—</span>}
+                            })() : <span className="text-slate-300 text-[11px]">—</span>}
                           </td>
                           <td className="px-2 py-2">
                             <input defaultValue={noteOf(item.item_id)} title={noteOf(item.item_id)} placeholder="비고"

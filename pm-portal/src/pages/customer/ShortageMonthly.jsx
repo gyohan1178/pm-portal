@@ -263,7 +263,7 @@ export default function ShortageMonthly({ csId, csName = null, onMade = null }) 
         {[0, 1, 2].map(i => <div key={i} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2" data-skeleton><SkelBar w={48} /><SkelBar w={36} h={22} /><SkelBar w={90} h={9} /></div>)}
       </div>
       <div className="rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-3 py-2 text-[11.5px] text-slate-500 border-b border-slate-100 flex items-center gap-2 bg-slate-50"><Spin />쇼티지 계산 중...</div>
+        <div className="px-3 py-2 text-[11.5px] text-slate-500 border-b border-slate-100 flex items-center gap-2 bg-slate-50"><Spin />쇼티지 계산 중…</div>
         <table className="w-full text-xs"><tbody><SkeletonRows cols={10} rows={8} two={[0]} /></tbody></table>
       </div>
     </div>
@@ -314,11 +314,11 @@ export default function ShortageMonthly({ csId, csName = null, onMade = null }) 
           const m = TIER_META[t], on = tierFilter === t
           return (
             <button key={t} onClick={() => setTierFilter(on ? null : t)}
-              className="rounded-xl border p-3 text-left transition-all"
+              className="rounded-xl border p-3 text-left transition"
               style={{ borderColor: on ? m.color : m.border, background: m.bg, boxShadow: on ? `0 0 0 2px ${m.color}` : 'none' }}>
               <p className="text-xs font-bold flex items-center gap-1" style={{ color: m.color }}>{m.icon} {t} <InfoTip align={t === '여유' ? 'right' : 'left'} text={TIER_TIP[t]} /></p>
               <p className="text-2xl font-bold" style={{ color: m.color }}>{counts[t]}</p>
-              <p className="text-[10px] text-slate-400">{m.desc}</p>
+              <p className="text-[11px] text-slate-400">{m.desc}</p>
             </button>
           )
         })}
@@ -430,13 +430,13 @@ export default function ShortageMonthly({ csId, csName = null, onMade = null }) 
                         <input type="checkbox" checked={!!checked[it.item_id]} disabled={it.orderNeed<=0}
                           onChange={e=>setChecked(prev=>({...prev,[it.item_id]:e.target.checked}))}
                           className="w-3.5 h-3.5 accent-indigo-600 disabled:opacity-30" title={it.orderNeed>0?'발주 선택':'발주필요 없음'} />
-                        <span className="text-[10px] px-1.5 py-0.5 rounded font-bold" style={{ background: m.bg, color: m.color }}>{m.icon}{it.tier}</span>
-                        <span className="text-[10px] text-slate-400">{it.firstShort} 부족</span>
+                        <span className="text-[11px] px-1.5 py-0.5 rounded font-bold" style={{ background: m.bg, color: m.color }}>{m.icon}{it.tier}</span>
+                        <span className="text-[11px] text-slate-400">{it.firstShort} 부족</span>
                       </div>
                       <div className="font-mono text-indigo-600 mt-0.5">{it.std_code}</div>
                       <div className="text-[11px] text-slate-400 max-w-[210px] truncate">{it.name}</div>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] text-slate-400 max-w-[150px] truncate">{it.manufacturer}{it.manufacturer && it.vendor_name ? ' · ' : ''}{it.vendor_name}</span>
+                        <span className="text-[11px] text-slate-400 max-w-[150px] truncate">{it.manufacturer}{it.manufacturer && it.vendor_name ? ' · ' : ''}{it.vendor_name}</span>
                         <label className="inline-flex items-center gap-0.5 cursor-pointer" title="선택해서 한 번에 제외">
                           <input type="checkbox" checked={selEx.has(it.item_id)}
                             onChange={() => setSelEx(prev => { const n = new Set(prev); n.has(it.item_id) ? n.delete(it.item_id) : n.add(it.item_id); return n })}
@@ -444,7 +444,7 @@ export default function ShortageMonthly({ csId, csName = null, onMade = null }) 
                         </label>
                         <button onClick={() => handleExclude(it.item_id, it.std_code)}
                           title="재고관리 제외 — 부족 목록에서 빠집니다"
-                          className="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500">
+                          className="text-[11px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500">
                           제외
                         </button>
                       </div>
@@ -468,7 +468,7 @@ export default function ShortageMonthly({ csId, csName = null, onMade = null }) 
                           {metric === 'demand'
                             ? (c.demand > 0 ? Math.round(c.demand) : '·')
                             : metric === 'all'
-                              ? <span className="text-[10px] leading-tight">
+                              ? <span className="text-[11px] leading-tight">
                                   {Math.round(c.demand)}<span className="text-slate-300"> / </span>
                                   <span className="text-sky-600">{Math.round(c.incoming)}</span>
                                   <span className="text-slate-300"> / </span>

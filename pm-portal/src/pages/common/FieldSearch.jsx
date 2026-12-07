@@ -184,7 +184,7 @@ export default function FieldSearch() {
             renderSuggest={s => (<>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs text-indigo-600"><Hl text={s.std_code} q={pq} /></span>
-                {s.type && <span className="px-1 rounded text-[9px] font-bold bg-slate-100 text-slate-400">{s.type}</span>}
+                {s.type && <span className="px-1 rounded text-[11px] font-bold bg-slate-100 text-slate-400">{s.type}</span>}
               </div>
               <div className="text-[11px] text-slate-500 truncate"><Hl text={`${s.name || ''}${s.manufacturer_code ? ` · ${s.manufacturer_code}` : ''}`} q={pq} /></div>
             </>)} />
@@ -207,7 +207,7 @@ export default function FieldSearch() {
                       className="rounded-xl border border-slate-200 bg-white p-3 cursor-pointer active:bg-slate-50">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-sm font-bold text-indigo-600"><Hl text={it.std_code} q={pSubmitted} /></span>
-                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${it.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>{it.type || '-'}</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${it.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>{it.type || '-'}</span>
                         <span className="ml-auto flex items-center gap-1.5">
                           {it.location && <span className="px-2 py-0.5 rounded bg-slate-800 text-white font-mono text-xs font-bold">{it.location}</span>}
                           <AuxLocs aux={it.aux} withQty={false} />
@@ -234,7 +234,7 @@ export default function FieldSearch() {
                           <tr key={it.id} data-fs-row className="border-b border-slate-100 hover:bg-slate-50">
                             <td className="px-3 py-2 font-mono text-indigo-600"><Hl text={it.std_code} q={pSubmitted} /></td>
                             <td className="px-3 py-2 text-slate-700 max-w-[240px] truncate"><Hl text={it.name} q={pSubmitted} /></td>
-                            <td className="px-3 py-2"><span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${it.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>{it.type || '-'}</span></td>
+                            <td className="px-3 py-2"><span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${it.type === '가공' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>{it.type || '-'}</span></td>
                             <td className="px-3 py-2 text-slate-600">{it.manufacturer || '-'}</td>
                             <td className="px-3 py-2 font-mono text-[11px] text-slate-500"><Hl text={it.manufacturer_code || '-'} q={pSubmitted} />
                               <MfrAltList item={it} list={it.mfrs} q={pSubmitted} className="font-sans max-w-[360px]" /></td>
@@ -266,7 +266,7 @@ export default function FieldSearch() {
               renderSuggest={s => (<>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-indigo-600"><Hl text={s.std_code} q={rq} /></span>
-                  {s.type && <span className="px-1 rounded text-[9px] font-bold bg-slate-100 text-slate-400">{s.type}</span>}
+                  {s.type && <span className="px-1 rounded text-[11px] font-bold bg-slate-100 text-slate-400">{s.type}</span>}
                 </div>
                 <div className="text-[11px] text-slate-500 truncate"><Hl text={`${s.name || ''}${s.manufacturer_code ? ` · ${s.manufacturer_code}` : ''}`} q={rq} /></div>
               </>)} />
@@ -298,7 +298,7 @@ export default function FieldSearch() {
                             {g.parents.map((p, pi) => (
                               <tr key={pi} className="border-b border-slate-50 hover:bg-slate-50">
                                 <td className="px-3 py-2">
-                                  <span className="px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[10px] font-bold">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[11px] font-bold">
                                     {p.customer_code?.toUpperCase() || '?'}
                                   </span>
                                 </td>
@@ -332,7 +332,7 @@ export default function FieldSearch() {
               renderSuggest={s => (<>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-indigo-600">{s.code}</span>
-                  {s.rev && <span className="px-1 rounded text-[9px] font-bold bg-slate-100 text-slate-400">Rev {s.rev}</span>}
+                  {s.rev && <span className="px-1 rounded text-[11px] font-bold bg-slate-100 text-slate-400">Rev {s.rev}</span>}
                 </div>
                 {s.name && <div className="text-[11px] text-slate-500 truncate">{s.name}</div>}
               </>)} />
@@ -389,7 +389,7 @@ export default function FieldSearch() {
                                     const s2 = REV_STATE[st]
                                     return (
                                       <span title={st === 'none' ? 'NAS에 도면이 없습니다' : `BOM 요구 ${r.item_rev} / NAS 최신 ${dw?.rev} · ${s2.label}`}
-                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border font-mono font-bold text-[10px] ${s2.cls}`}>
+                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border font-mono font-bold text-[11px] ${s2.cls}`}>
                                         <span>{s2.dot}</span>
                                         <span>{r.item_rev}</span>
                                         {st !== 'match' && st !== 'none' && <span className="opacity-60">→{dw?.rev}</span>}
@@ -402,7 +402,7 @@ export default function FieldSearch() {
                                     {it.category || it.type || '-'}
                                   </span>
                                   {it.dept && (
-                                    <span className={`ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold ${deptStyle(it.dept)}`}>
+                                    <span className={`ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold ${deptStyle(it.dept)}`}>
                                       {deptShort(it.dept)}
                                     </span>
                                   )}

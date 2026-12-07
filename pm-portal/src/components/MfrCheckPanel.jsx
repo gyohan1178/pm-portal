@@ -81,7 +81,7 @@ export default function MfrCheckPanel({ onEdit, onClose }) {
                 <tr key={r.id} className="border-b border-slate-100 align-top hover:bg-slate-50" data-mc-row>
                   <td className="px-3 py-2 font-mono">
                     <div className="text-indigo-600">{r.js_code || r.std_code}</div>
-                    {r.js_code && <div className="text-[10.5px] text-slate-400">{r.std_code}</div>}
+                    {r.js_code && <div className="text-[11px] text-slate-400">{r.std_code}</div>}
                     {r.cps && <span className={`mt-0.5 inline-block px-1 rounded border text-[9.5px] font-semibold font-sans ${CPS_INFO[r.cps]?.cls}`}>{r.cps}</span>}
                   </td>
                   <td className="px-3 py-2 text-slate-700 max-w-[260px]">{r.name}</td>

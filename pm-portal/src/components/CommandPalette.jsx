@@ -156,15 +156,15 @@ export default function CommandPalette() {
             <button key={c.to + c.label} type="button"
               onMouseEnter={() => setHi(i)} onClick={() => go(c)}
               className={`w-full text-left px-4 py-2 flex items-center gap-2 text-sm ${i === hi ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}>
-              <span className={`text-[10px] font-bold w-24 shrink-0 truncate ${c.item ? 'text-[#6c5ce7]' : 'text-slate-400'}`}>{c.group}</span>
+              <span className={`text-[11px] font-bold w-24 shrink-0 truncate ${c.item ? 'text-[#6c5ce7]' : 'text-slate-400'}`}>{c.group}</span>
               {c.item
                 ? <span className="flex-1 min-w-0 truncate" data-palette-item={c.item.std_code}><span className="font-mono font-bold text-slate-800"><Hl text={c.item.std_code} q={q} /></span> <span className="text-xs text-slate-500"><Hl text={c.item.name || ''} q={q} />{c.item.manufacturer_code ? <> · <span className="font-mono"><Hl text={c.item.manufacturer_code} q={q} /></span></> : null}</span></span>
                 : <span className="font-semibold text-slate-700 flex-1 truncate">{c.label}</span>}
-              {i === hi && <span className="text-[10px] text-indigo-400">Enter ↵</span>}
+              {i === hi && <span className="text-[11px] text-indigo-400">Enter ↵</span>}
             </button>
           ))}
         </div>
-        <div className="px-4 py-2 border-t border-slate-100 text-[10px] text-slate-400 flex gap-3">
+        <div className="px-4 py-2 border-t border-slate-100 text-[11px] text-slate-400 flex gap-3">
           <span>↑↓ 이동</span><span>Enter 이동</span><span>Esc 닫기</span><span className="ml-auto">Ctrl + D <span className="text-slate-300">또는 K</span></span>
         </div>
       </div>

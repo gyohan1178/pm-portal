@@ -61,7 +61,7 @@ export default function ProductionCalendar({ rows }) {
           <button onClick={() => { const d = new Date(); setCursor(new Date(d.getFullYear(), d.getMonth(), 1)) }}
             className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50">오늘</button>
         </div>
-        <div className="flex items-center gap-1 text-[10px] text-slate-400 flex-wrap">
+        <div className="flex items-center gap-1 text-[11px] text-slate-400 flex-wrap">
           {Object.entries(STATUS_COLOR).map(([k, c]) => (
             <span key={k} className={`px-1.5 py-0.5 rounded border whitespace-nowrap ${c}`}>{k}</span>
           ))}
@@ -88,15 +88,15 @@ export default function ProductionCalendar({ rows }) {
               className={`min-h-[88px] bg-white p-1.5 ${!inMonth ? 'opacity-40' : ''} ${list.length ? 'cursor-pointer hover:bg-indigo-50/40' : ''}`}>
               <div className={`text-xs font-bold mb-1 flex items-center gap-1 ${dow === 5 ? 'text-blue-500' : dow === 6 ? 'text-rose-500' : 'text-slate-500'}`}>
                 <span className={isToday ? 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-600 text-white' : ''}>{d.getDate()}</span>
-                {list.length > 0 && <span className="text-[10px] text-indigo-400 font-semibold">{list.length}대</span>}
+                {list.length > 0 && <span className="text-[11px] text-indigo-400 font-semibold">{list.length}대</span>}
               </div>
               <div className="space-y-0.5">
                 {list.slice(0, 3).map((r, j) => (
-                  <div key={j} className={`text-[10px] px-1 py-0.5 rounded border truncate ${STATUS_COLOR[r.status] || 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                  <div key={j} className={`text-[11px] px-1 py-0.5 rounded border truncate ${STATUS_COLOR[r.status] || 'bg-slate-50 text-slate-500 border-slate-200'}`}>
                     {r.pn} {r.hogi}
                   </div>
                 ))}
-                {list.length > 3 && <div className="text-[10px] text-slate-400 px-1">+{list.length - 3}대 더</div>}
+                {list.length > 3 && <div className="text-[11px] text-slate-400 px-1">+{list.length - 3}대 더</div>}
               </div>
             </div>
           )
@@ -113,7 +113,7 @@ export default function ProductionCalendar({ rows }) {
           <div className="space-y-1">
             {pickedRows.map((r, i) => (
               <div key={i} className="flex items-center gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-slate-100">
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_COLOR[r.status] || 'bg-slate-100 text-slate-500'}`}>{r.status}</span>
+                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold border ${STATUS_COLOR[r.status] || 'bg-slate-100 text-slate-500'}`}>{r.status}</span>
                 <span className="font-mono text-indigo-600">{r.pn}</span>
                 <span className="font-bold text-slate-700">{r.hogi}</span>
                 <span className="text-slate-400">{r.name}</span>

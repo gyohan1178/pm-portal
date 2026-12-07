@@ -105,10 +105,10 @@ const ShortageRow = memo(function ShortageRow({ r, isExcluded, isChecked, onExcl
         <div className="text-[11px] text-slate-500 truncate">{r.name||''}</div>
         <div className="mt-0.5">
           {isExcluded ? (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-400" title="새로고침하면 목록에서 빠집니다">제외됨 ✓</span>
+            <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-400" title="새로고침하면 목록에서 빠집니다">제외됨 ✓</span>
           ) : (
             <button onClick={()=>onExclude(r.item_id, r.std_code)}
-              className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 hover:bg-rose-100 hover:text-rose-500 transition-colors"
+              className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 hover:bg-rose-100 hover:text-rose-500 transition-colors"
               title="재고관리 대상에서 제외 (새로고침 시 반영)">제외</button>
           )}
         </div>
@@ -143,7 +143,7 @@ const ShortageRow = memo(function ShortageRow({ r, isExcluded, isChecked, onExcl
         {r.orderNeed>0
           ? <span className="text-red-600">{fmtNum(r.orderNeed)}</span>
           : timingShort
-            ? <span className="text-amber-600" title={`총량은 충족이나 ${timingShort} 시점에 입고 전 부족 — '월별 소요' 탭에서 확인`}>충족 <span className="text-[10px]">⚠{timingShort.slice(2)}</span></span>
+            ? <span className="text-amber-600" title={`총량은 충족이나 ${timingShort} 시점에 입고 전 부족 — '월별 소요' 탭에서 확인`}>충족 <span className="text-[11px]">⚠{timingShort.slice(2)}</span></span>
             : <span className="text-emerald-600">충족</span>}
       </td>
       <td className="px-2 py-2 overflow-hidden">
@@ -299,7 +299,7 @@ export default function Shortage() {
       <div className="flex gap-1 bg-slate-100 rounded-lg p-1 w-fit">
         {[['monthly','🎯 쇼티지 (통합)'],['list','📋 발주 상세']].map(([k,l])=>(
           <button key={k} onClick={()=>setView(k)}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${view===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition ${view===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
         ))}
       </div>
 
@@ -310,7 +310,7 @@ export default function Shortage() {
         <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
           {['전체','가공','자재'].map(t=>(
             <button key={t} onClick={()=>setTypeTab(t)}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${typeTab===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition ${typeTab===t?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{t}</button>
           ))}
         </div>
         <select value={deptFilter} onChange={e=>setDeptFilter(e.target.value)} className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none">
@@ -408,7 +408,7 @@ export default function Shortage() {
                 orderMut.mutate(items)
               }} disabled={orderMut.isPending}
               className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-              {orderMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />생성 중...</span>:'⚡ 구매발주 생성'}
+              {orderMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />생성 중…</span>:'⚡ 구매발주 생성'}
             </button>
           </div>
         </div>
@@ -425,7 +425,7 @@ export default function Shortage() {
       {shortErr && !isLoading && <CalcError err={shortErr} busy={shortFetching} onRetry={() => refetchShort()} />}
       {isLoading ? (
         <div className="rounded-xl border border-slate-200 overflow-hidden" data-shortage-loading>
-          <div className="px-3 py-2 text-[11.5px] text-slate-500 border-b border-slate-100 flex items-center gap-2 bg-slate-50"><Spin />계산 중...</div>
+          <div className="px-3 py-2 text-[11.5px] text-slate-500 border-b border-slate-100 flex items-center gap-2 bg-slate-50"><Spin />계산 중…</div>
           <table className="w-full text-xs"><tbody><SkeletonRows cols={COLS.length + 1} rows={8} first={1} two={[1, 3]} /></tbody></table>
         </div>
       ) : (

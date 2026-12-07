@@ -32,7 +32,7 @@ export default function ItemMetaPanel({ item }) {
           <p className="mb-2 text-[11px] text-slate-500" data-item-cps={data.cps.kind || ''}>
             <span className="font-semibold text-slate-600">CPS 구분 — </span>
             {data.cps.kind
-              ? <><span className={`inline-block px-1.5 rounded border text-[10px] font-semibold ${CPS_INFO[data.cps.kind]?.cls}`}>{data.cps.kind} · {CPS_INFO[data.cps.kind]?.ko}</span> <span className="text-slate-400">{CPS_INFO[data.cps.kind]?.desc}</span></>
+              ? <><span className={`inline-block px-1.5 rounded border text-[11px] font-semibold ${CPS_INFO[data.cps.kind]?.cls}`}>{data.cps.kind} · {CPS_INFO[data.cps.kind]?.ko}</span> <span className="text-slate-400">{CPS_INFO[data.cps.kind]?.desc}</span></>
               : <span className="text-slate-400">문서는 있는데 체크를 못 읽음 ({data.cps.why || '-'})</span>}
             <span className="ml-1 text-slate-400">· {data.cps.file_name}{data.cps.prev_kind ? ` · 예전 ${data.cps.prev_kind}` : ''}</span>
           </p>
@@ -50,10 +50,10 @@ export default function ItemMetaPanel({ item }) {
                   const mine = item.manufacturer_code && String(item.manufacturer_code).trim().toUpperCase() === String(m.mfr_pn).trim().toUpperCase()
                   return (
                     <tr key={i} className="border-b border-slate-50" data-item-mfr={m.mfr_pn}>
-                      <td className="py-1 px-1"><span className={`inline-flex px-1.5 py-0.5 rounded-full border text-[10px] font-bold ${t.cls}`} title={m.status}>{t.label}</span></td>
+                      <td className="py-1 px-1"><span className={`inline-flex px-1.5 py-0.5 rounded-full border text-[11px] font-bold ${t.cls}`} title={m.status}>{t.label}</span></td>
                       <td className="py-1 px-1 text-slate-600">{m.mfr}</td>
                       <td className="py-1 px-1 font-mono font-semibold text-slate-800">{realPn(m.mfr_pn) ? m.mfr_pn : <span className="font-sans font-normal text-slate-400">품명대로 구매 (지정 품번 없음)</span>}
-                        {mine && <span className="ml-1 text-[10px] px-1 rounded bg-indigo-50 text-indigo-600 font-bold font-sans">지금 대표</span>}</td>
+                        {mine && <span className="ml-1 text-[11px] px-1 rounded bg-indigo-50 text-indigo-600 font-bold font-sans">지금 대표</span>}</td>
                       <td className="py-1 px-1 text-slate-400">{[m.src_code, m.src_ver && `품목 ${m.src_ver}`, d(m.last_seen)].filter(Boolean).join(' · ')}</td>
                     </tr>
                   )
@@ -86,7 +86,7 @@ export default function ItemMetaPanel({ item }) {
               {data.revs.map((r, i) => (
                 <li key={i} className="flex items-center gap-2">
                   <span className={`font-mono font-bold ${i === 0 ? 'text-violet-700' : 'text-slate-500'}`}>{r.ver}</span>
-                  {i === 0 && <span className="text-[10px] px-1 rounded bg-violet-50 text-violet-700 font-bold">최신</span>}
+                  {i === 0 && <span className="text-[11px] px-1 rounded bg-violet-50 text-violet-700 font-bold">최신</span>}
                   <span className="text-[11px] text-slate-400 truncate">{r.first_seen ? `${r.src_code || ''} · ${d(r.first_seen)}부터` : '예전에 올린 BOM 에 적힌 REV'}</span>
                 </li>
               ))}

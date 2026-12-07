@@ -119,11 +119,11 @@ export default function ERPExport() {
 
 
       <div className="space-y-2">
-        <p className="text-[10px] font-700 text-slate-500 uppercase tracking-widest">추출 유형</p>
+        <p className="text-[11px] font-700 text-slate-500 uppercase tracking-widest">추출 유형</p>
         <div className="grid grid-cols-2 gap-2">
           {EXPORT_TYPES.map(t => (
             <button key={t.key} onClick={() => setSelType(t.key)}
-              className={`text-left px-4 py-3 rounded-xl border transition-all
+              className={`text-left px-4 py-3 rounded-xl border transition
                 ${selType === t.key ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
               <p className={`text-xs font-700 ${selType === t.key ? 'text-indigo-700' : 'text-slate-700'}`}>{t.label}</p>
               <p className="text-[11px] text-slate-400 mt-0.5">{t.desc}</p>
@@ -133,16 +133,16 @@ export default function ERPExport() {
       </div>
 
       <div className="space-y-2">
-        <p className="text-[10px] font-700 text-slate-500 uppercase tracking-widest">고객사 (미선택 시 전체)</p>
+        <p className="text-[11px] font-700 text-slate-500 uppercase tracking-widest">고객사 (미선택 시 전체)</p>
         <div className="flex gap-2 flex-wrap">
           <button onClick={() => setSelCs('')}
-            className={`px-3 py-1.5 text-xs font-600 rounded-lg border transition-all
+            className={`px-3 py-1.5 text-xs font-600 rounded-lg border transition
               ${selCs === '' ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}>
             전체
           </button>
           {CUSTOMERS.map(c => (
             <button key={c.id} onClick={() => setSelCs(c.id)}
-              className={`px-3 py-1.5 text-xs font-600 rounded-lg border transition-all
+              className={`px-3 py-1.5 text-xs font-600 rounded-lg border transition
                 ${selCs === c.id ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}>
               {c.name}
             </button>
@@ -152,7 +152,7 @@ export default function ERPExport() {
 
       {(selType === 'inbound' || selType === 'outbound') && (
         <div className="space-y-2">
-          <p className="text-[10px] font-700 text-slate-500 uppercase tracking-widest">기간</p>
+          <p className="text-[11px] font-700 text-slate-500 uppercase tracking-widest">기간</p>
           <div className="flex items-center gap-2">
             <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
               className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -165,7 +165,7 @@ export default function ERPExport() {
 
       <button onClick={handleExport} disabled={exporting}
         className="w-full py-3 text-sm font-700 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 flex items-center justify-center gap-2">
-        {exporting ? <><Spin />추출 중...</> : '📥 엑셀'}
+        {exporting ? <><Spin />추출 중…</> : '📥 엑셀'}
       </button>
     </div>
   )

@@ -489,7 +489,7 @@ export default function WeeklyReport() {
         {/* 컨트롤 */}
         <div className="flex items-center gap-2 no-print flex-wrap">
           <button onClick={()=>setWeekOffset(v=>v-1)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">← 전주</button>
-          <button onClick={()=>setWeekOffset(0)} className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${weekOffset===0?'border-indigo-500 bg-indigo-50 text-indigo-700':'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>이번 주</button>
+          <button onClick={()=>setWeekOffset(0)} className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${weekOffset===0?'border-indigo-500 bg-indigo-50 text-indigo-700':'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>이번 주</button>
           <button onClick={()=>setWeekOffset(v=>v+1)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">다음 주 →</button>
           <span className="text-xs text-slate-400 font-mono ml-1">{week.label}</span>
           {d?.submitters?.length>0&&(
@@ -500,7 +500,7 @@ export default function WeeklyReport() {
           <div className="flex-1"/>
           <div className="flex items-center gap-2 no-print">
             <button onClick={()=>setWithDash(v=>!v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border transition-all ${withDash?'border-indigo-500 bg-indigo-600 text-white shadow-sm':'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border transition ${withDash?'border-indigo-500 bg-indigo-600 text-white shadow-sm':'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
               💰 대시보드 {withDash?'포함됨':'포함'}
             </button>
             <button onClick={handlePrint} className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg bg-slate-800 text-white hover:bg-slate-700">🖨️ 출력</button>
@@ -753,7 +753,7 @@ export default function WeeklyReport() {
                   disabled={!calForm.name||addCalMut.isPending}
                   className={`flex-1 py-2 text-xs font-bold rounded-lg text-white disabled:opacity-40
                     ${calModal.type==='outbound'?'bg-purple-600 hover:bg-purple-700':'bg-amber-600 hover:bg-amber-700'}`}>
-                  {addCalMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />{calModal.editId?'수정 중...':'추가 중...'}</span>:(calModal.editId?'수정 완료':'추가')}
+                  {addCalMut.isPending?<span className="inline-flex items-center gap-1.5"><Spin />{calModal.editId?'수정 중…':'추가 중…'}</span>:(calModal.editId?'수정 완료':'추가')}
                 </button>
               </div>
             </div>

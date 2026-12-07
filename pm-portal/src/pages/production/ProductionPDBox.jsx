@@ -1107,7 +1107,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                   bulkMut.mutate({ ids:[...sel], field:bulkField, value:bulkDate }) }}
                 disabled={bulkMut.isPending} data-bulk-apply
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-                {bulkMut.isPending?<><Spin />적용 중...</>:'일괄 적용'}
+                {bulkMut.isPending?<><Spin />적용 중…</>:'일괄 적용'}
               </button>
               {/* 진행 상태 일괄 변경 — 줄마다 상태 칸을 누르는 것과 같은 저장 */}
               <span className="flex items-center gap-1.5 pl-2 border-l border-indigo-200">
@@ -1129,7 +1129,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                     bulkMut.mutate({ ids: change.map(r => r.id), field: 'status', value: bulkStatus }, { onSuccess: () => setBulkStatus('') })
                   }}
                   className="px-3 py-1.5 text-xs font-bold rounded-lg bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-40">
-                  {bulkMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />적용 중...</span> : '상태 일괄 변경'}
+                  {bulkMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />적용 중…</span> : '상태 일괄 변경'}
                 </button>
               </span>
               <button onClick={async ()=>{
@@ -1181,7 +1181,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                             <div className="flex-1 h-3 bg-slate-100 rounded overflow-hidden">
                               <div className={`h-full ${w.elecMd >= mx * 0.85 ? 'bg-red-400' : 'bg-violet-400'}`} style={{ width: `${Math.round(w.elecMd / mx * 100)}%` }} />
                             </div>
-                            <span className="text-[10px] font-bold text-slate-600 w-10 text-right">{Math.round(w.elecMd * 10) / 10}</span>
+                            <span className="text-[11px] font-bold text-slate-600 w-10 text-right">{Math.round(w.elecMd * 10) / 10}</span>
                           </div>
                         </td>
                         <td className="px-3 py-2 text-center text-slate-500">{w.elecCnt}</td>
@@ -1212,15 +1212,15 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                   {modelSummary.map(m => (
                     <tr key={m.pn} className="hover:bg-indigo-50/40 cursor-pointer" onClick={() => { setSearch(m.pn); setView('list') }} title="클릭하면 리스트에서 이 모델만 보기">
                       <td className="px-3 py-2 font-mono font-bold text-slate-700">
-                        {m.pn}{!m.main && <span className="ml-1 px-1 rounded bg-slate-100 text-slate-400 text-[9px] font-bold">sub</span>}
+                        {m.pn}{!m.main && <span className="ml-1 px-1 rounded bg-slate-100 text-slate-400 text-[11px] font-bold">sub</span>}
                       </td>
                       {csCode === 'AX' && (
                         <td data-no-select className="px-3 py-2 text-center" onClick={e => e.stopPropagation()}>
-                          {m.tp ? <span className="text-[10px] text-slate-300" title="3rd party 줄은 항상 Sub Assy">3rd party</span> : (
+                          {m.tp ? <span className="text-[11px] text-slate-300" title="3rd party 줄은 항상 Sub Assy">3rd party</span> : (
                             <button data-main-toggle={m.rawPn} onClick={() => toggleMain(m)} disabled={mainMut.isPending}
                               title={(m.main ? '누르면 Sub Assy 로' : '누르면 ⭐ 주요 관리로') + (isOverridden(m.rawPn) ? ' · 화면에서 바꾼 값' : ' · 기본 목록')}
                               className={`px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors disabled:opacity-40 ${m.main ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100' : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}`}>
-                              {m.main ? '⭐ 주요' : 'Sub'}{isOverridden(m.rawPn) && (DEFAULT_MAIN_PNS.has(m.rawPn) !== m.main) && <span className="ml-0.5 text-[9px] text-amber-500">●</span>}
+                              {m.main ? '⭐ 주요' : 'Sub'}{isOverridden(m.rawPn) && (DEFAULT_MAIN_PNS.has(m.rawPn) !== m.main) && <span className="ml-0.5 text-[11px] text-amber-500">●</span>}
                             </button>
                           )}
                         </td>
@@ -1231,7 +1231,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                           <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
                             <div className="h-full bg-emerald-500" style={{ width: `${m.total ? Math.round(m.done / m.total * 100) : 0}%` }} />
                           </div>
-                          <span className="text-[10px] font-bold text-slate-500 w-8 text-right">{m.total ? Math.round(m.done / m.total * 100) : 0}%</span>
+                          <span className="text-[11px] font-bold text-slate-500 w-8 text-right">{m.total ? Math.round(m.done / m.total * 100) : 0}%</span>
                         </div>
                       </td>
                       <td className="px-3 py-2 text-center font-bold text-emerald-600">{m.done}</td>
@@ -1295,7 +1295,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                 <th rowSpan={2} className="px-2 py-1.5 font-bold">PO · REV</th>
                 <th rowSpan={2} className="px-2 py-1.5 font-bold">상태</th>
                 <th rowSpan={2} className="px-2 py-1.5 font-bold">납품일</th>
-                <th colSpan={1} className="px-2 py-1 font-bold text-amber-600 border-l border-slate-200">⚙ 가공물 <span className="text-[9px] text-slate-300 font-normal">(고정)</span></th>
+                <th colSpan={1} className="px-2 py-1 font-bold text-amber-600 border-l border-slate-200">⚙ 가공물 <span className="text-[11px] text-slate-300 font-normal">(고정)</span></th>
                 {isVM
                   ? <th colSpan={1} className="px-2 py-1 font-bold text-violet-600 border-l border-slate-200">🔧 제작</th>   /* VM 은 전장 칸 대신 제작완료 하나 (v4.116.0) */
                   : <th colSpan={3} className="px-2 py-1 font-bold text-violet-600 border-l border-slate-200">⚡ 전장</th>}
@@ -1304,7 +1304,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                 <th rowSpan={2} className="px-2 py-1.5 text-left font-bold border-l border-slate-200">비고</th>
                 <th rowSpan={2} className="px-2 py-1.5 font-bold border-l border-slate-200">미불출<br />담당자</th>
               </tr>
-              <tr className="border-b border-slate-200 bg-slate-50 text-[10px] text-slate-400 text-center">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-400 text-center">
                 <th className="px-2 py-1 font-semibold border-l border-slate-200">입고예정<br /><span className="text-slate-300">클릭시완료</span></th>
                 {isVM ? (
                   <th className="px-2 py-1 font-semibold border-l border-slate-200">제작완료<br /><span className="text-slate-300">클릭=완료</span></th>
@@ -1342,7 +1342,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                     <>
                       <td className="px-2 py-2">
                         {r.part
-                          ? <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${partColor(r.part)}`}>{r.part}</span>
+                          ? <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${partColor(r.part)}`}>{r.part}</span>
                           : <span className="text-slate-300">-</span>}
                       </td>
                       <td className="px-2 py-2 text-slate-600 text-left max-w-[110px] overflow-hidden text-ellipsis whitespace-nowrap" title={r.part2}>{r.part2 || '-'}</td>
@@ -1358,8 +1358,8 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                       <td data-no-select className="px-2 py-1.5 font-mono text-slate-700 text-left cursor-pointer hover:text-indigo-600"
                         onClick={() => openEdit(r)}>
                         {r.pn}{isTpRow(r)
-                          ? <span data-tp-badge className="ml-1 px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[10px] font-bold align-middle font-sans" title="3rd party 발주 건 — PO 한 줄이 한 줄 (호기 칸 = 수량)">{r.company}</span>
-                          : !isMainRow(r.pn, csCode) && <span className="ml-1 px-1 rounded bg-slate-100 text-slate-400 text-[9px] font-bold align-middle">sub</span>}
+                          ? <span data-tp-badge className="ml-1 px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-700 text-[11px] font-bold align-middle font-sans" title="3rd party 발주 건 — PO 한 줄이 한 줄 (호기 칸 = 수량)">{r.company}</span>
+                          : !isMainRow(r.pn, csCode) && <span className="ml-1 px-1 rounded bg-slate-100 text-slate-400 text-[11px] font-bold align-middle">sub</span>}
                         <div className={`font-sans text-[11px] text-slate-500 truncate ${isVM ? 'max-w-[104px]' : 'max-w-[150px]'}`} title={r.name}>{r.name}</div>
                       </td>
                     </>
@@ -1389,20 +1389,20 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                           <span>{sv || '-'}</span>
                           <span className="opacity-40">/</span>
                           <span>{bv || '-'}</span>
-                          {!same && sv && bv && <span className="ml-0.5 text-[9px]">⚠</span>}
+                          {!same && sv && bv && <span className="ml-0.5 text-[11px]">⚠</span>}
                         </span>
                       )
                     })()}
                     </div>
                   </td>
-                  <td data-no-select className="px-2 py-2"><select value={r.status || 'PO접수'} onChange={e => toggleMut.mutate({ id: r.id, field: 'status', value: e.target.value })} onClick={e => e.stopPropagation()} className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-400 ${STATUS_COLOR[r.status] || 'bg-slate-100 text-slate-500'}`}>{statusOpts.map(o => <option key={o} value={o}>{o}</option>)}</select></td>
+                  <td data-no-select className="px-2 py-2"><select value={r.status || 'PO접수'} onChange={e => toggleMut.mutate({ id: r.id, field: 'status', value: e.target.value })} onClick={e => e.stopPropagation()} className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-400 ${STATUS_COLOR[r.status] || 'bg-slate-100 text-slate-500'}`}>{statusOpts.map(o => <option key={o} value={o}>{o}</option>)}</select></td>
                   <td className={`px-2 py-2 font-semibold whitespace-nowrap ${r.status === '완료' || r.status === '현장작업' ? 'text-slate-400' : ddayCls(dday(r.req_date))}`}>
                     <span className="inline-flex items-center gap-1">
                       {ymd(r.req_date) || '미정'}
                       {(() => { const t = r.status === '완료' ? null : delayTag(r.changes, r.req_date); if (!t) return null
                         return <span
                           title={`지난주 대비 ${t.diff>0?'밀림':'당겨짐'} · ${t.base} → ${String(r.req_date).slice(0,10)}${t.cnt>1?` (${t.cnt}회 변경)`:''}`}
-                          className={`px-1 rounded text-[9px] font-bold ${t.diff>0?'bg-amber-100 text-amber-700':'bg-red-100 text-red-600'}`}>
+                          className={`px-1 rounded text-[11px] font-bold ${t.diff>0?'bg-amber-100 text-amber-700':'bg-red-100 text-red-600'}`}>
                           {t.diff>0?`+${t.diff}일`:`${t.diff}일`}</span> })()}
                     </span>
                   </td>
@@ -1459,7 +1459,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                     <td data-no-select data-vm-mat={k} className="px-1 py-2 text-center border-l border-slate-100">
                       <select value={v} onClick={e => e.stopPropagation()}
                         onChange={e => setVmMat(r, k, e.target.value)}
-                        className={`px-1 py-0.5 rounded text-[10px] font-bold border-0 cursor-pointer appearance-none text-center focus:outline-none focus:ring-1 focus:ring-indigo-400 ${VM_MAT_CLS[v] || 'bg-transparent text-slate-300'}`}>
+                        className={`px-1 py-0.5 rounded text-[11px] font-bold border-0 cursor-pointer appearance-none text-center focus:outline-none focus:ring-1 focus:ring-indigo-400 ${VM_MAT_CLS[v] || 'bg-transparent text-slate-300'}`}>
                         {VM_MAT_OPTS.map(o => <option key={o} value={o}>{o || '—'}</option>)}
                       </select>
                     {/* 박스 검수 (v4.116.0) — 자재 칸이 비면 검수 대상 아님(—) · 그래도 누를 수 있음 */}
@@ -1485,7 +1485,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
                   </td>
                   <td className="px-2 py-2 border-l border-slate-100">
                     {Array.isArray(r.missing_parts) && r.missing_parts.length > 0
-                      ? <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 text-[10px] font-bold">{r.missing_parts.length}건</span>
+                      ? <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 text-[11px] font-bold">{r.missing_parts.length}건</span>
                       : <span className="text-slate-200">—</span>}
                     <div className="truncate max-w-[70px] mx-auto text-[11px] font-semibold text-slate-600" title={r.manager || ''}>{r.manager || ''}</div>
                   </td>
@@ -1643,7 +1643,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
             <div className="px-5 py-3 border-t border-slate-100 flex justify-end gap-2 sticky bottom-0 bg-white">
               <button onClick={() => setEdit(null)} className="px-4 py-2 text-sm rounded-lg border border-slate-200 text-slate-500">취소</button>
               <button onClick={() => saveMut.mutate(edit)} disabled={saveMut.isPending || !edit.pn}
-                className="px-4 py-2 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">{saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중...</span> : '저장'}</button>
+                className="px-4 py-2 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">{saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : '저장'}</button>
             </div>
           </div>
         </div>
@@ -1717,19 +1717,19 @@ function KanbanBoard({ rows, mdMap, onStatus, onOpen, showDone, statusOpts = STA
                     <span className="font-mono text-[11px] font-bold text-slate-700">{r.pn}</span>
                     <span className="font-mono text-[11px] font-bold text-indigo-600">{r.hogi}</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate">{r.name}</div>
+                  <div className="text-[11px] text-slate-400 truncate">{r.name}</div>
                   <div className="mt-1 flex items-center gap-1 flex-wrap">
-                    <span className={`text-[10px] font-bold ${r.status === '완료' || r.status === '현장작업' ? 'text-slate-400' : ddayCls(dday(r.req_date))}`}>📦 {ymd(r.req_date) || '미정'}</span>
+                    <span className={`text-[11px] font-bold ${r.status === '완료' || r.status === '현장작업' ? 'text-slate-400' : ddayCls(dday(r.req_date))}`}>📦 {ymd(r.req_date) || '미정'}</span>
                     {t && <span title={`지난주 대비 · ${t.base} → ${String(r.req_date).slice(0,10)}`}
-                      className={`px-1 rounded text-[9px] font-bold ${t.diff>0?'bg-amber-100 text-amber-700':'bg-red-100 text-red-600'}`}>
+                      className={`px-1 rounded text-[11px] font-bold ${t.diff>0?'bg-amber-100 text-amber-700':'bg-red-100 text-red-600'}`}>
                       {t.diff>0?`+${t.diff}`:t.diff}일</span>}
-                    {Number(mdMap?.[r.pn]) > 0 && <span className="text-[9px] text-violet-500 font-bold">{mdMap[r.pn]}MD</span>}
-                    {Array.isArray(r.missing_parts) && r.missing_parts.length > 0 && <span className="text-[9px] px-1 rounded bg-red-50 text-red-500 font-bold">결품{r.missing_parts.length}</span>}
+                    {Number(mdMap?.[r.pn]) > 0 && <span className="text-[11px] text-violet-500 font-bold">{mdMap[r.pn]}MD</span>}
+                    {Array.isArray(r.missing_parts) && r.missing_parts.length > 0 && <span className="text-[11px] px-1 rounded bg-red-50 text-red-500 font-bold">결품{r.missing_parts.length}</span>}
                   </div>
                 </div>
               )
             })}
-            {(byStatus[col] || []).length === 0 && <div className="py-6 text-center text-[10px] text-slate-300">여기로 드래그</div>}
+            {(byStatus[col] || []).length === 0 && <div className="py-6 text-center text-[11px] text-slate-300">여기로 드래그</div>}
           </div>
         </div>
       ))}
@@ -1744,7 +1744,7 @@ function AutoDateCell({ auto, manual, done, onDate, onToggle }) {
   if (done) {
     return <td data-no-select className="px-2 py-2 cursor-pointer text-center" onClick={() => onToggle(false)}>
       <span className="font-bold text-emerald-600">✔ 완료</span>
-      {val && <span className="block text-[9px] text-slate-300">{String(val).slice(5, 10)}</span>}
+      {val && <span className="block text-[11px] text-slate-300">{String(val).slice(5, 10)}</span>}
     </td>
   }
   if (editing) {
@@ -1761,7 +1761,7 @@ function AutoDateCell({ auto, manual, done, onDate, onToggle }) {
       {!manual && val && <span className="text-[8px] text-indigo-300 font-bold" title="MD 역산 자동값">자동</span>}
       <button type="button" title={manual ? '수동값 수정 (비우면 자동 복귀)' : '수동 고정'}
         onClick={(e) => { e.stopPropagation(); setEditing(true) }}
-        className="text-[10px] text-slate-300 hover:text-indigo-600 px-0.5">✎</button>
+        className="text-[11px] text-slate-300 hover:text-indigo-600 px-0.5">✎</button>
     </span>
     <span className="block text-[8px] text-slate-300 group-hover:text-emerald-400">클릭=완료</span>
   </td>
@@ -1775,7 +1775,7 @@ function DateCell({ row, dateField, doneField, done, onDate, onToggle, doneColor
   if (done) {
     return <td data-no-select className="px-2 py-2 border-l border-slate-100 cursor-pointer text-center" onClick={() => onToggle(false)}>
       <span className={`font-bold ${colorMap[doneColor]}`}>✔ 완료</span>
-      {dateVal && <span className="block text-[9px] text-slate-300">{String(dateVal).slice(5, 10)}</span>}
+      {dateVal && <span className="block text-[11px] text-slate-300">{String(dateVal).slice(5, 10)}</span>}
     </td>
   }
   if (editing) {
@@ -1793,7 +1793,7 @@ function DateCell({ row, dateField, doneField, done, onDate, onToggle, doneColor
         <span className="text-slate-500 group-hover:text-emerald-600">{String(dateVal).slice(5, 10)}</span>
         <button type="button" title="날짜 수정"
           onClick={(e) => { e.stopPropagation(); setEditing(true) }}
-          className="text-[10px] text-slate-300 hover:text-indigo-600 px-0.5">✎</button>
+          className="text-[11px] text-slate-300 hover:text-indigo-600 px-0.5">✎</button>
       </span>
       <span className="block text-[8px] text-slate-300 group-hover:text-emerald-400">클릭=완료 · ✎=수정</span>
     </td>

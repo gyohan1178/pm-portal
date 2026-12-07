@@ -160,12 +160,12 @@ export default function DocRequest() {
                       {r.reason && <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} title={r.reason} data-doc-reason-show
                         className="mt-0.5 max-w-[260px] text-left text-[11.5px] leading-snug text-amber-800 bg-amber-50 rounded px-1.5 py-0.5 hover:bg-amber-100 line-clamp-2 break-words">💬 {r.reason}</button>}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">{view !== 'mine' && isMine(r) && <span className="mr-1 px-1.5 rounded-full bg-violet-50 text-violet-700 text-[10.5px] font-bold" data-doc-ours>우리 부서</span>}{r.from_dept}{r.requester_name && <span className="text-slate-400"> · {r.requester_name}</span>}
+                    <td className="px-3 py-2 whitespace-nowrap">{view !== 'mine' && isMine(r) && <span className="mr-1 px-1.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold" data-doc-ours>우리 부서</span>}{r.from_dept}{r.requester_name && <span className="text-slate-400"> · {r.requester_name}</span>}
                       {(r.also_depts || []).length > 0 && <div className="text-[11px] text-violet-600">+ 같이 기다림: {r.also_depts.join(', ')}</div>}</td>
                     <td className="px-3 py-2 whitespace-nowrap font-mono">{String(r.need_date || '').slice(5) || '—'}
-                      {r.cancelled ? <span className="ml-1 px-1.5 rounded-full bg-slate-100 text-slate-500 text-[10.5px] font-bold font-sans">취소</span>
+                      {r.cancelled ? <span className="ml-1 px-1.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold font-sans">취소</span>
                         : r.status >= 2 ? null
-                        : dl !== null && <span className={`ml-1 px-1.5 rounded-full text-[10.5px] font-bold font-sans ${late ? 'bg-red-50 text-red-600' : dl <= 3 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>{late ? `${-dl}일 지남` : `D-${dl}`}</span>}</td>
+                        : dl !== null && <span className={`ml-1 px-1.5 rounded-full text-[11px] font-bold font-sans ${late ? 'bg-red-50 text-red-600' : dl <= 3 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>{late ? `${-dl}일 지남` : `D-${dl}`}</span>}</td>
                     <td className="px-3 py-2">
                       <div className="flex gap-0.5" data-doc-steps>{[0, 1, 2, 3].map((i) => <i key={i} className={`block h-1.5 w-5 rounded ${!r.cancelled && r.status >= i ? 'bg-[#6c5ce7]' : 'bg-slate-200'}`} />)}</div>
                       <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} className="text-[11px] text-slate-500 hover:text-violet-600 mt-0.5">{DOC_STEPS[r.status]} {(r.history || []).length > 0 && '· 이력'}</button>

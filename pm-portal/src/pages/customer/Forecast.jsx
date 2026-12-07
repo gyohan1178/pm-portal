@@ -418,7 +418,7 @@ export default function Forecast() {
               <button onClick={() => setPreview(null)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50">취소</button>
               <button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}
                 className="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-                {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중...</span> : '⚡ 접수 (새 회차로 저장)'}
+                {saveMut.isPending ? <span className="inline-flex items-center gap-1.5"><Spin />저장 중…</span> : '⚡ 접수 (새 회차로 저장)'}
               </button>
             </div>
           </div>
@@ -480,7 +480,7 @@ export default function Forecast() {
                     {vis.shown.map((r, i) => (
                       <tr key={i} className="border-b border-slate-100 hover:bg-slate-50">
                         <td className="px-3 py-2 sticky left-0 bg-white z-10">
-                          <div className="font-mono text-indigo-600">{r.std_code}{r.isNew && <span className="ml-1 px-1 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold align-middle">신규</span>}</div>
+                          <div className="font-mono text-indigo-600">{r.std_code}{r.isNew && <span className="ml-1 px-1 rounded bg-emerald-100 text-emerald-700 text-[11px] font-bold align-middle">신규</span>}</div>
                           <div className="text-[11px] text-slate-400 max-w-[200px] truncate">{r.item_name}</div>
                         </td>
                         {cols.map(m => {
@@ -490,7 +490,7 @@ export default function Forecast() {
                             <td key={m} className="px-3 py-2 text-right">
                               {cur ? <span className="font-semibold text-slate-700">{fmt1(cur)}</span> : <span className="text-slate-200">·</span>}
                               {diff != null && diff !== 0 && (
-                                <span className={`ml-1 text-[10px] font-bold ${diff > 0 ? 'text-red-500' : 'text-blue-500'}`}>
+                                <span className={`ml-1 text-[11px] font-bold ${diff > 0 ? 'text-red-500' : 'text-blue-500'}`}>
                                   {diff > 0 ? '▲' : '▼'}{fmt1(Math.abs(diff))}
                                 </span>
                               )}
@@ -569,13 +569,13 @@ function ForecastAnalysis({ a, latestBatch, prevBatch, open, setOpen, onPick }) 
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
             <div className="rounded-lg bg-white border border-slate-200 px-3 py-2 col-span-2 sm:col-span-1">
-              <div className="text-[10px] text-slate-400 font-semibold">비교 구간 총 수량</div>
+              <div className="text-[11px] text-slate-400 font-semibold">비교 구간 총 수량</div>
               <div className="text-sm font-bold text-slate-800">{fmt1(a.totPrev)} → {fmt1(a.totCur)}</div>
               <div className={`text-[11px] font-bold ${a.totDiff > 0 ? 'text-red-500' : a.totDiff < 0 ? 'text-blue-500' : 'text-slate-400'}`}>{sgn(a.totDiff)}{pct(a.totDiff, a.totPrev)}</div>
             </div>
             {kpi.map(k => (
               <div key={k.l} className="rounded-lg bg-white border border-slate-200 px-3 py-2">
-                <div className="text-[10px] text-slate-400 font-semibold">{k.l}</div>
+                <div className="text-[11px] text-slate-400 font-semibold">{k.l}</div>
                 <div className={`text-lg font-bold ${k.c}`}>{k.v}</div>
               </div>
             ))}
@@ -614,7 +614,7 @@ function ForecastAnalysis({ a, latestBatch, prevBatch, open, setOpen, onPick }) 
             <ItemList title="－ 빠진 품목 (비교 구간에 수요가 있었는데 새 파일에 없음)" tone="text-slate-600" rows={a.removed}
               render={r => <span className="text-slate-500">직전 {fmt1(r.prevW)} → 0</span>} />
           </div>
-          <p className="text-[10px] text-slate-400">품목을 누르면 아래 표에서 그 품목만 보입니다 · 「밀림/당겨짐」은 비교 구간 안에서 수요의 무게중심이 옮겨 간 정도(개월)입니다 · 빠진 품목은 표에 없습니다</p>
+          <p className="text-[11px] text-slate-400">품목을 누르면 아래 표에서 그 품목만 보입니다 · 「밀림/당겨짐」은 비교 구간 안에서 수요의 무게중심이 옮겨 간 정도(개월)입니다 · 빠진 품목은 표에 없습니다</p>
         </div>
       )}
     </div>
@@ -649,10 +649,10 @@ function MainChanges({ a, onPick }) {
                 <tr key={r.std_code} className={`border-t border-slate-100 ${r.removed ? 'bg-slate-50' : ''}`}>
                   <td className="px-2 py-1 sticky left-0 bg-white">
                     <button onClick={() => !r.removed && onPick(r.std_code)} className={`font-mono ${r.removed ? 'text-slate-400 line-through cursor-default' : 'text-indigo-600 hover:underline'}`}>{r.std_code}</button>
-                    {r.isNew && <span className="ml-1 px-1 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold">신규</span>}
-                    {r.removed && <span className="ml-1 px-1 rounded bg-slate-200 text-slate-600 text-[9px] font-bold">빠짐</span>}
-                    {shiftTxt(r.shift) && <span className="ml-1 text-[10px] text-amber-600 font-semibold">{shiftTxt(r.shift)}</span>}
-                    <div className="text-[10px] text-slate-400 max-w-[220px] truncate">{r.item_name}</div>
+                    {r.isNew && <span className="ml-1 px-1 rounded bg-emerald-100 text-emerald-700 text-[11px] font-bold">신규</span>}
+                    {r.removed && <span className="ml-1 px-1 rounded bg-slate-200 text-slate-600 text-[11px] font-bold">빠짐</span>}
+                    {shiftTxt(r.shift) && <span className="ml-1 text-[11px] text-amber-600 font-semibold">{shiftTxt(r.shift)}</span>}
+                    <div className="text-[11px] text-slate-400 max-w-[220px] truncate">{r.item_name}</div>
                   </td>
                   <td className="px-2 py-1 text-right">
                     {r.prevW == null ? <span className="text-emerald-600 font-bold">{fmt1(r.curW)}</span>
@@ -666,7 +666,7 @@ function MainChanges({ a, onPick }) {
                     return (
                       <td key={m} className="px-2 py-1 text-right">
                         {c ? <span className="font-semibold text-slate-700">{fmt1(c)}</span> : <span className="text-slate-200">·</span>}
-                        {d != null && d !== 0 && <span className={`ml-0.5 text-[10px] font-bold ${d > 0 ? 'text-red-500' : 'text-blue-500'}`}>{d > 0 ? '▲' : '▼'}{fmt1(Math.abs(d))}</span>}
+                        {d != null && d !== 0 && <span className={`ml-0.5 text-[11px] font-bold ${d > 0 ? 'text-red-500' : 'text-blue-500'}`}>{d > 0 ? '▲' : '▼'}{fmt1(Math.abs(d))}</span>}
                       </td>
                     )
                   })}

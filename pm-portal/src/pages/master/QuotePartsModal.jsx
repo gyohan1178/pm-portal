@@ -102,9 +102,9 @@ export default function QuotePartsModal({ customerId, onClose, onAdd, initial = 
                       <td className="px-2 py-1.5 font-mono">{r.mpn || '—'}</td>
                       <td className="px-2 py-1.5 max-w-[240px] truncate" title={r.name}>{r.name || r.item?.name || '—'}</td>
                       <td className="px-2 py-1.5 text-right font-mono">{r.qty}</td>
-                      <td className="px-2 py-1.5 font-mono text-indigo-600">{r.item ? r.item.std_code : <span className="text-slate-300 font-sans">없음</span>}{r.how === 'code' && <span className="ml-1 text-[10px] text-slate-400 font-sans">기준코드</span>}</td>
+                      <td className="px-2 py-1.5 font-mono text-indigo-600">{r.item ? r.item.std_code : <span className="text-slate-300 font-sans">없음</span>}{r.how === 'code' && <span className="ml-1 text-[11px] text-slate-400 font-sans">기준코드</span>}</td>
                       <td className="px-2 py-1.5 text-right font-mono">{r.buyKrw == null ? '—' : won(r.buyKrw)}</td>
-                      <td className="px-2 py-1.5">{r.priceSrc ? <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${r.priceSrc === '실적가' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>{r.priceSrc}</span> : <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700">단가 없음</span>}</td>
+                      <td className="px-2 py-1.5">{r.priceSrc ? <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${r.priceSrc === '실적가' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>{r.priceSrc}</span> : <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">단가 없음</span>}</td>
                     </tr>
                   ))}
                 </tbody>

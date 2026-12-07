@@ -18,7 +18,7 @@ function Tile({ to, label, n, tone, note, k }) {
   return (
     <Link to={to} data-today={k} className={`rounded-xl border px-3 py-2 flex flex-col gap-0.5 min-w-0 hover:shadow-sm ${zero ? 'bg-white border-slate-200 text-slate-400' : TONE[tone]}`}>
       <span className="text-[11px] font-bold truncate">{label}</span>
-      <span className="flex items-baseline gap-1"><b className="text-xl leading-6 tabular-nums">{n == null ? '—' : Number(n).toLocaleString()}</b><span className="text-[10.5px] opacity-70 truncate">{note}</span></span>
+      <span className="flex items-baseline gap-1"><b className="text-xl leading-6 tabular-nums">{n == null ? '—' : Number(n).toLocaleString()}</b><span className="text-[11px] opacity-70 truncate">{note}</span></span>
     </Link>
   )
 }

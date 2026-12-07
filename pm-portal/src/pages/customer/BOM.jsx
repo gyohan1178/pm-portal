@@ -222,7 +222,7 @@ export async function saveBOMMulti({ rows, customerId, csCode, onProgress }) {
   const parentCodes = Object.keys(groups)
   let asmCount = 0, saved = 0, skipped = 0, newItems = 0
 
-  onProgress?.('어셈블리 등록 중...')
+  onProgress?.('어셈블리 등록 중…')
   // 2) 프로젝트(어셈블리) 일괄 upsert
   const projRows = parentCodes.map(code => {
     const lines = groups[code]
@@ -240,7 +240,7 @@ export async function saveBOMMulti({ rows, customerId, csCode, onProgress }) {
   })
   // 올리기 전에 지금 BOM 을 그때 REV 로 보관 (v4.77.0 — 구버전 출력 · 출고용)
   //   REV 가 바뀌면 이전 REV 가 구버전으로 남는다. 보관 실패면 아무것도 바꾸지 않고 멈춘다.
-  onProgress?.('이전 BOM 보관 중...')
+  onProgress?.('이전 BOM 보관 중…')
   const archived = await archiveBoms(customerId, parentCodes)
   // 지금 REV 보다 예전 REV 를 늦게 올린 것 → 지금 BOM 은 그대로 두고 구버전으로만 넣는다
   //   (보관 기능이 있고 · 지금 BOM 이 있고 · 두 REV 가 글자 REV 로 비교될 때만)
@@ -267,7 +267,7 @@ export async function saveBOMMulti({ rows, customerId, csCode, onProgress }) {
   }
   asmCount = Object.keys(projMap).length
 
-  onProgress?.('품목 확인 중...')
+  onProgress?.('품목 확인 중…')
   // 3) 모든 PN 수집 → 기존 품목 한 번에 조회 (배치)
   const allPNs = new Set()
   const rowMeta = {}  // code → 첫 등장 메타(신규 생성용)
@@ -304,7 +304,7 @@ export async function saveBOMMulti({ rows, customerId, csCode, onProgress }) {
 
   // 4) 없는 품목만 모아서 일괄 insert
   const toCreate = pnArr.filter(pn => !itemMap[pn]).map(pn => rowMeta[pn])
-  onProgress?.(`신규 품목 ${toCreate.length}개 등록 중...`)
+  onProgress?.(`신규 품목 ${toCreate.length}개 등록 중…`)
   for (let i = 0; i < toCreate.length; i += 500) {
     const chunk = toCreate.slice(i, i + 500)
     const { data, error: iErr } = await supabase.from('items').insert(chunk).select('id,std_code')
@@ -312,7 +312,7 @@ export async function saveBOMMulti({ rows, customerId, csCode, onProgress }) {
     ;(data || []).forEach(it => { itemMap[it.std_code] = it.id; newItems++ })
   }
 
-  onProgress?.('기존 BOM 정리 중...')
+  onProgress?.('기존 BOM 정리 중…')
   // 5) 업로드 대상 어셈블리의 기존 BOM 일괄 삭제
   const projIds = Object.entries(projMap).filter(([c]) => !olderOf[c]).map(([, id]) => id)
   // 지우기 전에 기록을 남긴다. 예전에 1,626행을 잃은 적이 있다.
@@ -329,7 +329,7 @@ export async function saveBOMMulti({ rows, customerId, csCode, onProgress }) {
   if (snapId) onProgress?.(`기존 BOM ${snapCnt}건 정리 (복구 #${snapId})`)
 
   // 6) BOM 행 전부 구성 (dedup 포함) → 일괄 insert
-  onProgress?.('BOM 저장 중...')
+  onProgress?.('BOM 저장 중…')
   const bomRows = []
   const olderRows = {}   // code → 예전 REV 로 올린 줄 (구버전 보관용)
   for (const code of parentCodes) {
@@ -870,12 +870,12 @@ export default function BOM() {
       res.toCs = saveCs?.id !== cs?.id ? saveCs : null
       // 하위 어셈블리 BOM 자동 생성 — 모든 고객사 (v4.94.1). 실패해도 BOM 저장 결과는 그대로
       if (res.codes?.length && !res.failed) {
-        setProgress('하위 어셈블리 확인 중...')
+        setProgress('하위 어셈블리 확인 중…')
         try { res.sub = await buildSubBomsFor(res.codes, setProgress) } catch { /* 버튼으로 다시 만들 수 있음 */ }
       }
       // HTM 업로드 + 옵션 켜짐일 때만, 기존 품목의 빈 제조사 채우기
       if (htmInfo && fillMfr) {
-        setProgress('제조사 빈칸 채우는 중...')
+        setProgress('제조사 빈칸 채우는 중…')
         try {
           const r = await fillMissingMfr(htmInfo)
           res.mfrFilled = r.filled
@@ -883,7 +883,7 @@ export default function BOM() {
       }
       // 품목별 승인 제조사 · REV 남기기 (v4.171.0) — 엑셀은 제조사 줄이 없어 REV 만
       if (htmInfo) {
-        setProgress('품목 승인 제조사 · REV 기록 중...')
+        setProgress('품목 승인 제조사 · REV 기록 중…')
         try {
           const root = htmInfo.header?.rootPn || htmInfo.header?.rootCode || ''
           res.meta = await syncItemMeta(buildMetaRows(htmInfo), `${root} ${htmInfo.header?.rev || ''}.${htmInfo.header?.edition ?? ''}`.trim())
@@ -1017,7 +1017,7 @@ export default function BOM() {
         <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
           {[['list','등록 목록'],['detail','세부 항목']].map(([k,l]) => (
             <button key={k} onClick={() => setTab(k)}
-              className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-all
+              className={`px-4 py-1.5 text-xs font-semibold rounded-md transition
                 ${tab===k?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>{l}</button>
           ))}
         </div>
@@ -1046,12 +1046,12 @@ export default function BOM() {
           ⬇ 양식 다운로드
         </button>
         <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 cursor-pointer ${uploading?'opacity-50':''}`}>
-          {uploading ? <Spin /> : '📤'} {uploading ? '파싱 중...' : 'BOM 업로드 (엑셀 · CSV)'}
+          {uploading ? <Spin /> : '📤'} {uploading ? '파싱 중…' : 'BOM 업로드 (엑셀 · CSV)'}
           <input type="file" accept=".xlsx,.csv,.xls" className="hidden" onChange={handleFile} disabled={uploading} />
         </label>
         <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-sky-200 text-sky-600 bg-white hover:bg-sky-50 cursor-pointer ${uploading?'opacity-50':''}`}
           title="고객사에서 받은 Part Report(HTM) 나 BOM 엑셀(Structure Level · Number …)을 그대로 올리면 BOM 이 들어갑니다. 제조사 정보는 HTM 에만 있습니다">
-          {uploading ? <Spin /> : '📄'} {uploading ? '파싱 중...' : 'AXCELIS 리포트(HTM·엑셀)'}
+          {uploading ? <Spin /> : '📄'} {uploading ? '파싱 중…' : 'AXCELIS 리포트(HTM·엑셀)'}
           <input type="file" accept=".htm,.html,.xlsx,.xls" className="hidden" onChange={handleHtmFile} disabled={uploading} />
         </label>
         </>}
@@ -1071,7 +1071,7 @@ export default function BOM() {
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800">
           <div className="font-bold text-sm mb-1">
             📄 {htmInfo.header.rootCode} · REV {htmInfo.header.rev}.{htmInfo.header.edition} ({htmInfo.header.state})
-            <span className="ml-2 px-1.5 py-0.5 rounded bg-white text-[10px] font-bold text-sky-600 align-middle">{htmInfo.source === 'xlsx' ? '엑셀' : 'HTM'}</span>
+            <span className="ml-2 px-1.5 py-0.5 rounded bg-white text-[11px] font-bold text-sky-600 align-middle">{htmInfo.source === 'xlsx' ? '엑셀' : 'HTM'}</span>
           </div>
           <div className="text-sky-700">{htmInfo.header.description}</div>
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-sky-600">
@@ -1238,7 +1238,7 @@ export default function BOM() {
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50">취소</button>
               <button onClick={() => saveMut.mutate(rawRows)} disabled={saveMut.isPending || !cs?.id || preview.groups.length===0}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40">
-                {saveMut.isPending ? <><Spin />저장 중...</> : '⚡ DB에 저장'}
+                {saveMut.isPending ? <><Spin />저장 중…</> : '⚡ DB에 저장'}
               </button>
               {saveMut.isPending && progress && !progNum && (
                 <span className="text-xs text-indigo-500 font-semibold self-center" data-bom-progress-text>{progress}</span>
@@ -1564,7 +1564,7 @@ export default function BOM() {
                     <table className="w-full text-xs">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200">
-                          <th className="px-2 py-2.5 text-center font-bold text-slate-400 text-[10px] whitespace-nowrap" title="상위품목(하위가 딸린 줄 · 서브 BOM 이 있는 품목)만 고를 수 있습니다">구매<br/>자작</th>
+                          <th className="px-2 py-2.5 text-center font-bold text-slate-400 text-[11px] whitespace-nowrap" title="상위품목(하위가 딸린 줄 · 서브 BOM 이 있는 품목)만 고를 수 있습니다">구매<br/>자작</th>
                           {['LV','기준코드','품명','REV 대조','구분','제조사','제조사품번','단위','소요량','수정'].map(h => (
                             <th key={h} className="px-3 py-2.5 text-left font-bold text-slate-400 text-xs uppercase tracking-wide whitespace-nowrap">{h}</th>
                           ))}
@@ -1708,7 +1708,7 @@ export default function BOM() {
                             <span className="text-xs text-slate-500 truncate">{it.name}</span>
                           </div>
                           {(it.manufacturer || it.manufacturer_code) && (
-                            <p className="text-[10px] text-slate-400 truncate">
+                            <p className="text-[11px] text-slate-400 truncate">
                               {it.manufacturer} <span className="font-mono">{it.manufacturer_code}</span>
                             </p>
                           )}
@@ -1823,13 +1823,13 @@ const BomDetailRow = memo(function BomDetailRow({ b, st = {}, dw, checked, canEd
           </td>
           <td className="px-3 py-2 font-mono text-xs text-indigo-600" style={{paddingLeft:`${indentOf(b.level)}px`}}>{(b.level||1)>1&&<span className="text-slate-300 select-none mr-0.5">└</span>}{b.items?.std_code}
             {st.parentable && !supMissing && (st.mode
-              ? <span className={`ml-1 px-1 py-0.5 rounded text-[10px] font-bold font-sans ${st.mode === 'buy' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700'}`}>{SUPPLY_LABEL[st.mode]}</span>
-              : <span className="ml-1 px-1 py-0.5 rounded text-[10px] font-semibold font-sans bg-slate-100 text-slate-400" title="구매/자작 미지정 — 상위와 하위를 둘 다 소요로 계산 중">미지정</span>)}
+              ? <span className={`ml-1 px-1 py-0.5 rounded text-[11px] font-bold font-sans ${st.mode === 'buy' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700'}`}>{SUPPLY_LABEL[st.mode]}</span>
+              : <span className="ml-1 px-1 py-0.5 rounded text-[11px] font-semibold font-sans bg-slate-100 text-slate-400" title="구매/자작 미지정 — 상위와 하위를 둘 다 소요로 계산 중">미지정</span>)}
             {st.sub && (
               <button onClick={() => onToggleSub(b.id)}
                 title={st.refExpanded ? '이 BOM 의 다른 위치에는 전개돼 있습니다 (리포트가 첫 위치에만 전개) — 계산은 별도 BOM 으로 펼칩니다'
                   : '⚠ 이 BOM 어디에도 하위 전개가 없습니다 — 고객사 확인 필요 · 계산은 별도 BOM 으로 펼칩니다'}
-                className={`ml-1 px-1 py-0.5 rounded text-[10px] font-bold font-sans border ${st.refExpanded ? 'border-violet-200 bg-violet-50 text-violet-700' : 'border-rose-200 bg-rose-50 text-rose-600'} hover:brightness-95`}>
+                className={`ml-1 px-1 py-0.5 rounded text-[11px] font-bold font-sans border ${st.refExpanded ? 'border-violet-200 bg-violet-50 text-violet-700' : 'border-rose-200 bg-rose-50 text-rose-600'} hover:brightness-95`}>
                 {st.refExpanded ? '📎 별도 BOM' : '⚠ 전개 누락'} {open ? '▾' : '▸'}
               </button>
             )}
@@ -1854,7 +1854,7 @@ const BomDetailRow = memo(function BomDetailRow({ b, st = {}, dw, checked, canEd
           <td className="px-3 py-2">
             <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold ${catStyle(b.items?.category || b.items?.type)}`}>{b.items?.category || b.items?.type}</span>
             {b.items?.dept && (
-              <span className={`ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold ${deptStyle(b.items.dept)}`}>
+              <span className={`ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold ${deptStyle(b.items.dept)}`}>
                 {deptShort(b.items.dept)}
               </span>
             )}
@@ -1864,7 +1864,7 @@ const BomDetailRow = memo(function BomDetailRow({ b, st = {}, dw, checked, canEd
           <td className="px-3 py-2 text-slate-500">{b.items?.unit}</td>
           <td className="px-3 py-2 text-right font-bold text-slate-900 whitespace-nowrap">{b.qty_per_unit}
             {st.eff != null && Math.abs(st.eff - Number(b.qty_per_unit || 0)) > 1e-9 && (
-              <div className="text-[10px] font-semibold text-violet-600" title="상위 수량을 곱한 완제품 1대당 소요">대당 {Math.round(st.eff * 1000) / 1000}</div>
+              <div className="text-[11px] font-semibold text-violet-600" title="상위 수량을 곱한 완제품 1대당 소요">대당 {Math.round(st.eff * 1000) / 1000}</div>
             )}
           </td>
           <td className="px-3 py-2 text-center whitespace-nowrap">
@@ -1928,9 +1928,9 @@ function SubBomRows({ csId, parent, st, asm, supMap, onOpen }) {
             <td className="px-3 py-1.5 font-mono text-xs text-slate-400">{r.items?.manufacturer_code || '-'}</td>
             <td className="px-3 py-1.5 text-slate-400">{r.items?.unit}</td>
             <td className="px-3 py-1.5 text-right font-bold text-slate-700 whitespace-nowrap">{r.qty_per_unit}
-              <div className="text-[10px] font-semibold text-violet-600" title="이 BOM 완제품 1대당">대당 {Math.round((t.eff || 0) * pe * 1000) / 1000}</div>
+              <div className="text-[11px] font-semibold text-violet-600" title="이 BOM 완제품 1대당">대당 {Math.round((t.eff || 0) * pe * 1000) / 1000}</div>
             </td>
-            <td className="px-3 py-1.5 text-center text-[10px] text-violet-400">별도 BOM</td>
+            <td className="px-3 py-1.5 text-center text-[11px] text-violet-400">별도 BOM</td>
           </tr>
         )
       })}

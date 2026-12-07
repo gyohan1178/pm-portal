@@ -155,7 +155,7 @@ export default function ScheduleChanges() {
                     <p className="font-mono text-indigo-600">
                       {r.std_code}
                       {isPdBox(r.std_code) && (
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-bold">PD</span>
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[11px] font-bold">PD</span>
                       )}
                     </p>
                     <p className="text-slate-500 max-w-[240px] truncate">{r.item_name}</p>
@@ -260,7 +260,7 @@ function HistoryRows({ po, code, order, del }) {
           )
         })}
       </div>
-      <p className="text-[10px] text-slate-400 mt-2">
+      <p className="text-[11px] text-slate-400 mt-2">
         각 상자 위에 마우스를 올리면 변경일이 표시됩니다 · 숫자는 직전 대비 변동일
       </p>
     </div>

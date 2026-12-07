@@ -64,7 +64,7 @@ const KPI = ({ t, v, n: note, tone = '' }) => (
     <div className={`text-2xl font-extrabold tabular-nums ${{
       ok: 'text-emerald-600', warn: 'text-rose-600', info: 'text-indigo-600', '': 'text-slate-800',
     }[tone]}`}>{v}</div>
-    <div className="text-[10.5px] text-slate-400 leading-snug">{note}</div>
+    <div className="text-[11px] text-slate-400 leading-snug">{note}</div>
   </div>
 )
 
@@ -404,7 +404,7 @@ export default function CostSaving() {
                   : k === 'avg' && !hasAvg ? 'border-slate-100 text-slate-300 cursor-not-allowed'
                     : 'border-slate-200 text-slate-400 hover:bg-slate-50'}`}>{l}</button>
             ))}
-            <span className="text-[10.5px] text-slate-400">
+            <span className="text-[11px] text-slate-400">
               {useBasis === 'db'
                 ? '작년에 정한 목표가와 견줍니다 — 내부 점검용. 환율·자재값이 오르면 구조적으로 마이너스가 납니다'
                 : '직전 기간 실구매 가중평균과 견줍니다 — 「작년 이맘때 얼마에 샀나」. 보고는 이 기준으로 합니다'}
@@ -505,8 +505,8 @@ export default function CostSaving() {
                     <div className="w-1/2 bg-emerald-500 rounded-t" style={{ height: `${(m.fixed / maxM) * 100}%` }} title={`확정 ${won(m.fixed)}`} />
                     <div className="w-1/2 bg-indigo-200 rounded-t" style={{ height: `${(m.auto / maxM) * 100}%` }} title={`자동 ${won(m.auto)}`} />
                   </div>
-                  <div className="text-[10px] text-slate-400">{m.ym.slice(5)}월</div>
-                  <div className="text-[10px] font-bold text-emerald-700 tabular-nums">{m.fixed ? man(m.fixed) : ''}</div>
+                  <div className="text-[11px] text-slate-400">{m.ym.slice(5)}월</div>
+                  <div className="text-[11px] font-bold text-emerald-700 tabular-nums">{m.fixed ? man(m.fixed) : ''}</div>
                 </div>
               ))}
             </div>
@@ -551,7 +551,7 @@ export default function CostSaving() {
                     <tr key={v.key} className="border-t border-slate-100">
                       <td className="py-1.5 truncate max-w-[130px]" title={v.key}>
                         {split === 'cust' ? (CUST_NAME[v.key] || v.key) : v.key}
-                        <span className="text-[10px] text-slate-300"> {n(v.n)}건</span>
+                        <span className="text-[11px] text-slate-300"> {n(v.n)}건</span>
                       </td>
                       <td className="py-1.5 text-right tabular-nums text-slate-600">{man(v.buy)}</td>
                       <td className={`py-1.5 text-right tabular-nums font-bold ${v.net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{man(v.net)}</td>
@@ -564,7 +564,7 @@ export default function CostSaving() {
                   {!splitRows.length && <tr><td colSpan={5} className="py-6 text-center text-slate-400">입고 기록이 없습니다.</td></tr>}
                 </tbody>
               </table>
-              <p className="text-[10.5px] text-slate-400 mt-2 leading-snug">
+              <p className="text-[11px] text-slate-400 mt-2 leading-snug">
                 변동률은 기준단가로 잴 수 있는 것만 셉니다. 플러스면 단가가 올랐다는 뜻이고, 「적용률」이 낮으면 그만큼 덜 믿을 만합니다.
               </p>
             </div>
@@ -684,7 +684,7 @@ export default function CostSaving() {
                     <td className="py-1.5 text-right tabular-nums text-slate-500">{n(r.base)}</td>
                     <td className="py-1.5 text-right tabular-nums font-bold">{n(r.price)}</td>
                     <td className="py-1.5 text-right tabular-nums text-slate-500">{n(r.qty)}</td>
-                    <td className="py-1.5 text-right tabular-nums font-bold text-emerald-600">{n(r.diff)}<div className="text-[10px] text-slate-400">{r.pct.toFixed(0)}%↓</div></td>
+                    <td className="py-1.5 text-right tabular-nums font-bold text-emerald-600">{n(r.diff)}<div className="text-[11px] text-slate-400">{r.pct.toFixed(0)}%↓</div></td>
                     <td className="py-1.5 text-right whitespace-nowrap">
                       {canEdit && <>
                         <button onClick={() => openFrom(r)} className="px-2 py-1 rounded-lg bg-indigo-600 text-white font-bold">등록</button>
