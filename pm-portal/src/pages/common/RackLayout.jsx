@@ -17,7 +17,7 @@ import Spin from '../../components/ux/Spin'
 // 3D 보기 — three 라이브러리가 커서 탭을 열 때만 받는다
 const RackLayout3D = lazy(() => import('./RackLayout3D'))
 
-const GW = 80, GH = 62       // 격자 전체 크기 (랙 1칸 = 격자 1.5칸)
+const GW = 80, GH = 70       // 격자 전체 크기 (랙 1칸 = 격자 1.5칸) · v4.306.1 아래 벽 밖 1구역 방 자리로 62 → 70
 // 배치도 확대 단계. 13px 이 기본(18px 대비 약 70%)이며,
 // 좁은 화면에서는 더 작은 단계에서 시작한다.
 const ZOOMS = [9, 11, 13, 16, 18, 22]

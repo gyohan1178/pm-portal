@@ -9,7 +9,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 
-const GW = 80, GH = 62      // 배치도 격자 크기 (RackLayout 과 같아야 한다)
+const GW = 80, GH = 70      // 배치도 격자 크기 (RackLayout 과 같아야 한다)
 
 export function useRackMap() {
   return useQuery({

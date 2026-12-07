@@ -48,7 +48,7 @@ function rng(str) {
   }
 }
 
-export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 62, sel = '', cells = [], onSelect, onOpenSheet }) {
+export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 70, sel = '', cells = [], onSelect, onOpenSheet }) {
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
   const labelRef = useRef(null)
