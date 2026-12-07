@@ -1,5 +1,5 @@
 import { useState, useEffect, createContext, useContext, Fragment } from 'react'
-import { isFieldOnly, canAccessSection, canSeeFlow, isPurchasing, myAuthUser } from '../../hooks/useProfile'
+import { isFieldOnly, canAccessSection, canSeeFlow, isPurchasing, myAuthUser, sectionOfPath } from '../../hooks/useProfile'
 import { NavLink, useLocation } from 'react-router-dom'
 import { APP_VERSION, CHANGELOG } from '../../lib/version'
 import { loadChangelogOld } from '../../lib/loadChangelogOld'
@@ -110,6 +110,36 @@ function usePersistOpen(key, defaultVal) {
   function toggle() { setOpen(v => { const n = !v; localStorage.setItem(key, JSON.stringify(n)); return n }) }
   return [open, toggle]
 }
+
+// ── 새 메뉴 (v4.309.0 리뉴얼) — 맨 왼쪽 큰 분류 줄 + 고른 분류의 메뉴만 ──
+//   PC 만 · 현장 전용 계정은 예전 메뉴 · 「예전 메뉴로」 스위치는 이 브라우저에 기억한다
+const RAIL_KEY = 'pm.menu.rail'
+const RAIL_PICK_KEY = 'pm.menu.rail.fav'   // ⭐ 내 메뉴를 고르면 화면을 옮겨도 그대로 둔다
+const RAIL_GROUPS = {
+  home:    { icon: '🏠', label: '홈',   title: '🏠 홈',       desc: '업무 흐름 · 할 일 · 요청' },
+  fav:     { icon: '⭐', label: '내 메뉴', title: '⭐ 내 메뉴', desc: '내가 고른 메뉴만 모아 봅니다' },
+  mat:     { icon: '📦', label: '자재', title: '📦 자재',     desc: '재고 · 출고 · 창고' },
+  buy:     { icon: '🛒', label: '구매', title: '🛒 구매',     desc: '부족 확인 → 발주 → 입고 → 단가' },
+  sales:   { icon: '🤝', label: '영업', title: '🤝 영업',     desc: '수주 · 고객사 PO · 견적' },
+  floor:   { icon: '🏭', label: '현장', title: '🏭 현장',     desc: '생산 · 도면 · 작업 기준' },
+  quality: { icon: '🔬', label: '품질', title: '🔬 품질',     desc: '초도품 · 설계변경 · 로트' },
+  report:  { icon: '📊', label: '분석', title: '📊 분석',     desc: '보고 · 대시보드 · 원가' },
+  master:  { icon: '⚙️', label: '기초', title: '⚙️ 기초자료', desc: '기준코드 · BOM · 협력사 · ERP' },
+}
+// 지금 화면 주소 → 분류 (권한 가드와 같은 기준 · 할 일 · 업무 흐름 등은 홈)
+//   권한 가드 분류와 메뉴 자리가 다른 화면은 메뉴가 있는 분류로 (부족자재 · 결품은 구매 메뉴, 파일 올리기는 홈 …)
+function railGroupOf(pathname, vis = {}) {
+  const p = String(pathname || '').replace(/\/+$/, '') || '/'
+  if (p === '/missing' || p === '/master/price' || p === '/price-lookup') return 'buy'
+  if (p === '/upload') return 'home'
+  if (p === '/material-request' || p === '/doc-request') return vis.floor ? 'floor' : 'home'
+  if (/^\/customer\/[^/]+\/(bom|reqbom)$/.test(p)) return vis.master ? 'master' : 'sales'
+  if (p === '/backup' || p === '/activity') return 'master'
+  const sec = sectionOfPath(p)
+  return RAIL_GROUPS[sec] && sec !== 'fav' ? sec : 'home'
+}
+// 새 메뉴 안에서는 분류 머리(접기)를 그리지 않고 늘 펼친다
+const RailModeCtx = createContext(false)
 
 // 메뉴 개인화 — 편집 모드일 때 각 항목에 ★·숨김 버튼이 나타난다.
 // 숨김은 권한이 아니라 본인 사이드바 정리 기능이다 (주소로 접근하면 열림).
@@ -327,6 +357,7 @@ function CycleShortcut({ profile, onNavigate }) {
 
 function CollapseSection({ label, sKey, defaultOpen = true, children, mover = null }) {
   const [open, toggle] = usePersistOpen(`sidebar_${sKey}`, defaultOpen)
+  if (useContext(RailModeCtx)) return <div className="py-1">{children}</div>
   return (
     <div>
       <div className="flex items-center">
@@ -516,6 +547,15 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
 
   const prefs = { favorites, hidden, editing, toggleFav, toggleHide }
 
+  // 새 메뉴 (분류 줄) — PC 폭 · 현장 전용 계정 아님 · 이 브라우저에서 끄지 않았을 때
+  const { pathname } = useLocation()
+  const [railPref, setRailPref] = useState(() => { try { return localStorage.getItem(RAIL_KEY) !== '0' } catch { return true } })
+  const railOn = railPref && !narrow && !fieldOnly && !!profile
+  const setRail = (on) => { setRailPref(on); try { localStorage.setItem(RAIL_KEY, on ? '1' : '0') } catch {} }
+  const [favPinned, setFavPinned] = useState(() => { try { return localStorage.getItem(RAIL_PICK_KEY) === '1' } catch { return false } })
+  const [pick, setPick] = useState(null)
+  useEffect(() => { setPick(null) }, [pathname])   // 화면을 옮기면 그 화면의 분류로 (⭐ 내 메뉴는 고정)
+
   // 그룹별 메뉴 — 순서는 orderedGroups 가 정한다
   const GROUP_EL = {
     mat: (mv) => (<>
@@ -632,94 +672,76 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
   }
 
-  return (
-    <MenuPrefsCtx.Provider value={prefs}>
-      <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
-        {/* 로고 */}
-        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <BrandMark />
-            {/* 버전 — 배포 반영 확인을 맨 아래까지 안 내려도 되게 로고 옆에 (v4.240.0) */}
-            <button data-ver-top onClick={() => setShowChangelog(true)} title="업데이트 이력 보기"
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-500 hover:text-indigo-600 hover:border-indigo-200 whitespace-nowrap">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0"></span>{APP_VERSION}
-            </button>
-          </div>
-          {/* PC 메뉴 접기 — 접으면 위 ☰ 로 다시 연다 (v4.63.0) */}
-          {onCollapse && (
-            <button data-menu-collapse onClick={onCollapse} title={collapsed ? '메뉴 고정 (항상 펼침)' : '메뉴 접기 — 표를 넓게 (위 ☰ 로 다시 열기)'}
-              className="hidden lg:block p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 text-sm leading-none">{collapsed ? '📌' : '«'}</button>
-          )}
-          {/* 모바일 닫기 버튼 */}
-          {onNavigate && (
-            <button onClick={onNavigate} className="lg:hidden p-1 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-600">
-              <svg className="w-5 h-5 md:w-4 md:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
-              </svg>
-            </button>
-          )}
-        </div>
-
-        {narrow && !fieldOnly && profile && <CycleShortcut profile={profile} onNavigate={onNavigate} />}
-
-        {/* 업무 흐름 — 현장 전용 계정 말고 모두 (v4.91.0) */}
-        {!fieldOnly && canSeeFlow(profile) && !(profile?.role !== 'viewer' && canAccessSection(profile, 'home')) && (
-        <div className="py-1">
-          <MenuItem to="/flow" icon="🧭" onNavigate={onNavigate} badge={flowFresh}>업무 흐름</MenuItem>
-        </div>
-        )}
-        {/* 홈 — 현장·조회 계정은 숨김 */}
-        {!fieldOnly && profile?.role !== 'viewer' && canAccessSection(profile, 'home') && (
-        <div className="py-1">
-          {canSeeFlow(profile) && <MenuItem to="/flow" icon="🧭" onNavigate={onNavigate} badge={flowFresh}>업무 흐름</MenuItem>}
-          {/* 관제탑은 메뉴에서 뺌 (v4.279.0 · 11/16~12/2 열람 11번) — 화면은 그대로 (분석 탭 · 고객사 탭 「🎯 관제탑」 · 주소로 들어감) */}
-          {aiOk && <MenuItem to="/ai-proposals" icon="🤖" onNavigate={onNavigate} badge={aiN || undefined}>AI 제안함</MenuItem>}
-          {canAccessSection(profile, 'todo') && <MenuItem to="/todo" icon="📋" onNavigate={onNavigate} badge={alerts['/todo']}>할 일</MenuItem>}
-          <MenuItem to="/upload" icon="📥" onNavigate={onNavigate}>파일 올리기</MenuItem>
-        </div>
-        )}
-        {/* 할 일 — 관제탑 권한이 없어도 「할 일」 권한이 있으면 보인다 (부서별 할 일 · v4.197.0). 현장 · 조회 계정은 숨김 */}
-        {!fieldOnly && profile?.role !== 'viewer' && !canAccessSection(profile, 'home') && canAccessSection(profile, 'todo') && (
-        <div className="py-1">
-          <MenuItem to="/todo" icon="📋" onNavigate={onNavigate} badge={alerts['/todo']}>할 일</MenuItem>
-          {aiOk && <MenuItem to="/ai-proposals" icon="🤖" onNavigate={onNavigate} badge={aiN || undefined}>AI 제안함</MenuItem>}
-        </div>
-        )}
-
-        {/* ★ 즐겨찾기 — 자주 쓰는 메뉴를 위로 */}
-        {!editing && favorites.length > 0 && (
-          <div className="py-1 border-b border-slate-200">
-            <p className="px-4 py-1 text-[11px] font-bold text-amber-600 uppercase tracking-wide">★ 즐겨찾기</p>
-            {favorites.map(to => {
-              const [ic, label] = MENU_META[to] || ['📌', to]
-              return <MenuItem key={to} to={to} icon={ic} onNavigate={onNavigate}>{label}</MenuItem>
-            })}
-          </div>
-        )}
-
-        {/* 메뉴 정리 */}
-        <div className="px-4 py-1.5 flex items-center gap-2">
-          <button onClick={() => setEditing(v => !v)}
-            className={`text-[11px] font-bold px-2 py-0.5 rounded ${editing
-              ? 'bg-indigo-100 text-indigo-700' : 'text-slate-400 hover:text-slate-600'}`}>
-            {editing ? '✓ 정리 완료' : '⚙ 메뉴 정리'}
-          </button>
-          {editing && (favorites.length > 0 || hidden.length > 0 || groupOrder.length > 0) && (
-            <button onClick={resetPrefs} className="text-[11px] text-slate-400 hover:text-rose-500">초기화</button>
-          )}
-        </div>
-        {editing && (
-          <p className="px-4 pb-2 text-[11px] text-slate-400 leading-relaxed">
-            ★ 자주 쓰는 메뉴 · ✕ 안 쓰는 메뉴 숨기기<br/>
-            ▲▼ 그룹 순서 바꾸기<br/>
-            설정은 계정에 저장됩니다.
-          </p>
-        )}
-
-        {/* 그룹 — 계정마다 순서를 바꿀 수 있다 (메뉴 정리 ▲▼) */}
-        {orderedGroups.map((k) => <Fragment key={k}>{GROUP_EL[k]?.(mover(k))}</Fragment>)}
-
-        {/* 하단 고정 — 관리자/회원/도움말 */}
+  // 분류 줄 — 볼 수 있는 분류만 (계정 「메뉴 범위」 권한 그대로) · 순서는 메뉴 정리 ▲▼ 순서
+  const railKeys = ['home', 'fav', ...orderedGroups.filter((k) => k !== 'etc' && groupVisible[k])]
+  if (!railKeys.includes('master') && groupVisible.etc) railKeys.push('master')
+  const autoKey = railGroupOf(pathname, groupVisible)
+  const curKey = pick || (favPinned ? 'fav' : railKeys.includes(autoKey) ? autoKey : 'home')
+  const choose = (k) => {
+    setPick(k)
+    const pin = k === 'fav'
+    setFavPinned(pin); try { localStorage.setItem(RAIL_PICK_KEY, pin ? '1' : '0') } catch {}
+  }
+  // 분류 숫자 = 그 분류 안 메뉴에 실제로 보이는 숫자의 합 (메뉴가 안 보이는 계정 · ✕ 로 숨긴 메뉴는 빼고)
+  const shown = (to, n) => (hidden.includes(to) ? 0 : (n || 0))
+  const todoShown = !fieldOnly && profile?.role !== 'viewer' && canAccessSection(profile, 'todo')
+  const reqN = shown('/material-request', alerts['/material-request']) + shown('/doc-request', docBadge)
+  const railBadge = {
+    home: shown('/flow', canSeeFlow(profile) ? flowFresh : 0) + (todoShown ? shown('/todo', alerts['/todo']) : 0)
+      + (aiOk && profile?.role !== 'viewer' ? shown('/ai-proposals', aiN) : 0) + (groupVisible.floor ? 0 : reqN),
+    buy: isPurchasing(profile) ? shown(`/customer/${pcs}/purchase`, alerts['/purchase']) : 0,
+    sales: isPurchasing(profile) ? shown('/orders', alerts['/orders']) : 0,
+    floor: groupVisible.floor ? reqN : 0,
+  }
+  const homeBlock = (<>
+    {/* 업무 흐름 — 현장 전용 계정 말고 모두 (v4.91.0) */}
+    {!fieldOnly && canSeeFlow(profile) && !(profile?.role !== 'viewer' && canAccessSection(profile, 'home')) && (
+    <div className="py-1">
+      <MenuItem to="/flow" icon="🧭" onNavigate={onNavigate} badge={flowFresh}>업무 흐름</MenuItem>
+    </div>
+    )}
+    {/* 홈 — 현장·조회 계정은 숨김 */}
+    {!fieldOnly && profile?.role !== 'viewer' && canAccessSection(profile, 'home') && (
+    <div className="py-1">
+      {canSeeFlow(profile) && <MenuItem to="/flow" icon="🧭" onNavigate={onNavigate} badge={flowFresh}>업무 흐름</MenuItem>}
+      {/* 관제탑은 메뉴에서 뺌 (v4.279.0 · 11/16~12/2 열람 11번) — 화면은 그대로 (분석 탭 · 고객사 탭 「🎯 관제탑」 · 주소로 들어감) */}
+      {aiOk && <MenuItem to="/ai-proposals" icon="🤖" onNavigate={onNavigate} badge={aiN || undefined}>AI 제안함</MenuItem>}
+      {canAccessSection(profile, 'todo') && <MenuItem to="/todo" icon="📋" onNavigate={onNavigate} badge={alerts['/todo']}>할 일</MenuItem>}
+      <MenuItem to="/upload" icon="📥" onNavigate={onNavigate}>파일 올리기</MenuItem>
+    </div>
+    )}
+    {/* 할 일 — 관제탑 권한이 없어도 「할 일」 권한이 있으면 보인다 (부서별 할 일 · v4.197.0). 현장 · 조회 계정은 숨김 */}
+    {!fieldOnly && profile?.role !== 'viewer' && !canAccessSection(profile, 'home') && canAccessSection(profile, 'todo') && (
+    <div className="py-1">
+      <MenuItem to="/todo" icon="📋" onNavigate={onNavigate} badge={alerts['/todo']}>할 일</MenuItem>
+      {aiOk && <MenuItem to="/ai-proposals" icon="🤖" onNavigate={onNavigate} badge={aiN || undefined}>AI 제안함</MenuItem>}
+    </div>
+    )}
+  </>)
+  const favList = favorites.map(to => {
+    const [ic, label] = MENU_META[to] || ['📌', to]
+    return <MenuItem key={to} to={to} icon={ic} onNavigate={onNavigate}>{label}</MenuItem>
+  })
+  const prefsBar = (<>
+    <div className="px-4 py-1.5 flex items-center gap-2">
+      <button onClick={() => setEditing(v => !v)}
+        className={`text-[11px] font-bold px-2 py-0.5 rounded ${editing
+          ? 'bg-indigo-100 text-indigo-700' : 'text-slate-400 hover:text-slate-600'}`}>
+        {editing ? '✓ 정리 완료' : '⚙ 메뉴 정리'}
+      </button>
+      {editing && (favorites.length > 0 || hidden.length > 0 || groupOrder.length > 0) && (
+        <button onClick={resetPrefs} className="text-[11px] text-slate-400 hover:text-rose-500">초기화</button>
+      )}
+    </div>
+    {editing && (
+      <p className="px-4 pb-2 text-[11px] text-slate-400 leading-relaxed">
+        ★ 자주 쓰는 메뉴 · ✕ 안 쓰는 메뉴 숨기기<br/>
+        {railOn ? <>분류를 골라 가며 ★ 를 누르면 「⭐ 내 메뉴」에 모입니다.<br/></> : <>▲▼ 그룹 순서 바꾸기<br/></>}
+        설정은 계정에 저장됩니다.
+      </p>
+    )}
+  </>)
+  const bottomBlock = (
         <div className="mt-auto border-t border-slate-200 pt-1">
           <div className="px-2 py-1 space-y-0.5">
             {isAdmin && (
@@ -748,15 +770,118 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
             </NavLink>
           </div>
           {/* 버전 */}
-          <div className="px-4 py-2">
+          <div className="px-4 py-2 flex items-center gap-2">
             <button onClick={() => setShowChangelog(true)}
               className="flex items-center gap-1.5 text-[11px] text-slate-400 hover:text-slate-600 transition-colors group">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0"></span>
               {APP_VERSION}
               <span className="text-slate-300 group-hover:text-slate-400">· 이력</span>
             </button>
+            {/* 새 메뉴 ↔ 예전 메뉴 — 이 브라우저에 기억 (리뉴얼 첫 주에 헷갈리면 바로 되돌리게) */}
+            {!narrow && !fieldOnly && profile && (
+              <button data-menu-rail-toggle onClick={() => setRail(!railOn)} title={railOn ? '예전처럼 메뉴를 한 줄로 길게 보기' : '왼쪽 분류 줄로 보기'}
+                className="ml-auto text-[11px] font-bold text-slate-400 hover:text-indigo-600">{railOn ? '예전 메뉴로' : '✨ 새 메뉴'}</button>
+            )}
           </div>
         </div>
+  )
+  const header = (
+        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+          <div className="flex items-center gap-2 min-w-0">
+            {!railOn && <BrandMark />}
+            {railOn && <span className="text-[15px] font-extrabold text-slate-800 truncate">{RAIL_GROUPS[curKey]?.title}</span>}
+            {/* 버전 — 배포 반영 확인을 맨 아래까지 안 내려도 되게 로고 옆에 (v4.240.0) */}
+            {!railOn && (
+            <button data-ver-top onClick={() => setShowChangelog(true)} title="업데이트 이력 보기"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-500 hover:text-indigo-600 hover:border-indigo-200 whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0"></span>{APP_VERSION}
+            </button>
+            )}
+          </div>
+          {/* PC 메뉴 접기 — 접으면 위 ☰ 로 다시 연다 (v4.63.0) */}
+          {onCollapse && (
+            <button data-menu-collapse onClick={onCollapse} title={collapsed ? '메뉴 고정 (항상 펼침)' : '메뉴 접기 — 표를 넓게 (위 ☰ 로 다시 열기)'}
+              className="hidden lg:block p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 text-sm leading-none">{collapsed ? '📌' : '«'}</button>
+          )}
+          {/* 모바일 닫기 버튼 */}
+          {onNavigate && (
+            <button onClick={onNavigate} className="lg:hidden p-1 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-600">
+              <svg className="w-5 h-5 md:w-4 md:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          )}
+        </div>
+  )
+
+  if (railOn) {
+    const g = RAIL_GROUPS[curKey]
+    return (
+      <MenuPrefsCtx.Provider value={prefs}>
+        <div data-menu-rail className="h-full flex">
+          <nav className="w-16 min-w-[64px] h-full bg-white border-r border-slate-200 flex flex-col items-center py-2 gap-0.5 overflow-y-auto">
+            <div className="mb-1.5 w-12 flex justify-center [&_img]:max-w-[44px] [&_img]:!h-auto"><BrandMark /></div>
+            {railKeys.map((k) => {
+              const r = RAIL_GROUPS[k], on = k === curKey, n = railBadge[k] || 0
+              return (
+                <button key={k} data-rail={k} onClick={() => choose(k)} title={r.title + ' — ' + r.desc}
+                  className={`relative w-14 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] leading-tight ${on ? 'bg-indigo-50 text-indigo-600 font-extrabold' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
+                  <span className="text-lg leading-6">{r.icon}</span>{r.label}
+                  {n > 0 && <span className="absolute top-0 right-1 min-w-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-4 text-center">{n > 99 ? '99+' : n}</span>}
+                </button>
+              )
+            })}
+          </nav>
+          <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
+            {header}
+            <p className="px-4 pt-2 text-[11px] text-slate-400">{g?.desc}</p>
+            <RailModeCtx.Provider value={true}>
+              {curKey === 'home' && <>
+                {homeBlock}
+                {!groupVisible.floor && GROUP_EL.floor(null)}
+              </>}
+              {curKey === 'fav' && (
+                favorites.length > 0 ? <div className="py-1">{favList}</div>
+                  : <p className="px-4 py-3 text-xs text-slate-400 leading-relaxed">아직 고른 메뉴가 없습니다.<br/>아래 「⚙ 메뉴 정리」를 누르고 분류를 골라 가며 ★ 를 누르면 여기에 모입니다.</p>
+              )}
+              {curKey !== 'home' && curKey !== 'fav' && GROUP_EL[curKey]?.(null)}
+              {curKey === 'master' && GROUP_EL.etc(null)}
+            </RailModeCtx.Provider>
+            {prefsBar}
+            {bottomBlock}
+          </aside>
+        </div>
+        {showChangelog && <ChangelogModal onClose={() => setShowChangelog(false)} />}
+      </MenuPrefsCtx.Provider>
+    )
+  }
+
+  return (
+    <MenuPrefsCtx.Provider value={prefs}>
+      <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
+        {/* 로고 */}
+        {header}
+
+        {narrow && !fieldOnly && profile && <CycleShortcut profile={profile} onNavigate={onNavigate} />}
+
+        {homeBlock}
+
+        {/* ★ 즐겨찾기 — 자주 쓰는 메뉴를 위로 */}
+        {!editing && favorites.length > 0 && (
+          <div className="py-1 border-b border-slate-200">
+            <p className="px-4 py-1 text-[11px] font-bold text-amber-600 uppercase tracking-wide">★ 즐겨찾기</p>
+            {favList}
+          </div>
+        )}
+
+        {/* 메뉴 정리 */}
+        {prefsBar}
+
+        {/* 그룹 — 계정마다 순서를 바꿀 수 있다 (메뉴 정리 ▲▼) */}
+        {orderedGroups.map((k) => <Fragment key={k}>{GROUP_EL[k]?.(mover(k))}</Fragment>)}
+
+        {/* 하단 고정 — 관리자/회원/도움말 */}
+        {bottomBlock}
       </aside>
 
       {showChangelog && <ChangelogModal onClose={() => setShowChangelog(false)} />}
