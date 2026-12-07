@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 import { fetchAll } from './paginate'
 
 // v4.304.0 — 구매발주 「제품 BOM에서 가공품 불러오기」: 상위 도번의 포털 BOM REV 와
-//   수주대장 진행 중 PO 줄의 SREV · BREV 를 맞춰 본다 (둘 중 하나라도 다르면 불일치 · 둘 다 비면 모름)
+//   수주대장 진행 중 PO 줄의 지금 Rev(SREV, 비면 BREV)를 맞춰 본다 (다르면 불일치 · 둘 다 비면 모름)
 //   진행 중 = 수주대장과 같은 기준 (pm_order_line_live_v: 줄 · PO 취소 아님, 수량 0 이거나 납품 < 수량) · 예정 PO 는 뺀다
 const nr = (v) => String(v ?? '').trim().toUpperCase()
 const liveRule = (l) => !l.cancelled && !((Number(l.qty) || 0) > 0 && (Number(l.delivered_qty) || 0) >= Number(l.qty))
@@ -38,7 +38,9 @@ export async function fetchTopRevCheck(project, csCode = '') {
     .filter((l) => heads[l.order_id] && !heads[l.order_id].cancelled && !heads[l.order_id].planned)
     .map((l) => {
       const srev = nr(l.rev), brev = nr(l.brev)
-      const bad = !bomRev || (!srev && !brev) || (srev && srev !== bomRev) || (brev && brev !== bomRev)   // PO 에 REV 가 비었으면 맞는지 모름 → 확인
+      // v4.306.2 — 지금 Rev(SREV)로 판단. BREV(PO 낼 때 Rev)는 옛 PO 면 낮은 게 정상이라 보여 주기만 · SREV 가 비었을 때만 BREV 로
+      const cur = srev || brev
+      const bad = !bomRev || !cur || cur !== bomRev   // PO 에 REV 가 비었으면 맞는지 모름 → 확인
       return { po_no: heads[l.order_id].po_no, line: `${l.line_no || ''}${l.del_line ? '-' + l.del_line : ''}`, srev, brev, left: Math.max(0, (Number(l.qty) || 0) - (Number(l.delivered_qty) || 0)), due: l.due_date || '', bad: !!bad }
     })
     .sort((a, b) => String(a.due).localeCompare(String(b.due)))

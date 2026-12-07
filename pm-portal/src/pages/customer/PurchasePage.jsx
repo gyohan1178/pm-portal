@@ -326,7 +326,7 @@ export default function PurchasePage() {
     enabled: !!cs?.id && !!bomProject?.id,
   })
   const bomRows = bomData?.rows || []
-  // 상위 도번 REV — 포털 BOM REV vs 수주대장 진행 중 PO 의 SREV · BREV (v4.304.0)
+  // 상위 도번 REV — 포털 BOM REV vs 수주대장 진행 중 PO 의 지금 Rev (SREV, 비면 BREV) (v4.304.0)
   const { data: topRev, isLoading: topRevLoading, error: topRevErr } = useQuery({
     queryKey:['pp-toprev', bomProject?.id, cs?.code],
     // 고른 뒤 다른 곳에서 REV 가 바뀌었을 수 있어 지금 목록의 줄로 본다
@@ -716,12 +716,12 @@ export default function PurchasePage() {
         : topRev.state === 'nocode' ? '제품 코드가 비어 있어 REV 를 맞춰 볼 수 없습니다'
         : topRev.state === 'nobom' ? `${bomProject?.code} 포털 BOM 에 REV 가 없습니다`
         : topRev.state === 'nopo' ? `${bomProject?.code} 진행 중인 수주(PO)가 수주대장에 없습니다 — BOM REV ${topRev.bomRev}`
-        : `${bomProject?.code} BOM REV ${topRev.bomRev} 와 PO REV 가 다릅니다`
+        : `${bomProject?.code} BOM REV ${topRev.bomRev} 와 PO 지금 Rev 가 다르거나 비어 있습니다`
       const bad = (topRev?.open || []).filter(o => o.bad)
       const ok = await ask({
         title: '상위 도번 REV 확인',
         desc: why + ' — 그래도 담을까요?',
-        items: bad.slice(0, 8).map(o => `${o.po_no} ${o.line} · SREV ${o.srev||'-'} · BREV ${o.brev||'-'} · 잔량 ${o.left}${o.due?` · 납기 ${o.due}`:''}`),
+        items: bad.slice(0, 8).map(o => `${o.po_no} ${o.line} · 지금 Rev ${o.srev||o.brev||'-'} (PO 낼 때 ${o.brev||'-'}) · 잔량 ${o.left}${o.due?` · 납기 ${o.due}`:''}`),
         more: Math.max(0, bad.length - 8),
         okText: '그래도 담기',
       })
@@ -1399,9 +1399,11 @@ export default function PurchasePage() {
                               <span className="ml-1">· {bomProject.code} BOM REV <b>{topRev.bomRev||'없음'}</b></span>
                               {topRev.state==='nopo' && <span className="ml-1">· 수주대장에 진행 중 PO 없음</span>}
                               {topRev.open.length>0 && (
-                                <span className="ml-1">· 진행 중 PO {topRev.open.slice(0,4).map(o=>(
-                                  <span key={o.po_no+o.line} className={`ml-1 whitespace-nowrap ${o.bad?'text-rose-600 font-bold':''}`}>{o.po_no} {o.line} S{o.srev||'-'}/B{o.brev||'-'}</span>
-                                ))}{topRev.open.length>4 && <span className="ml-1">외 {topRev.open.length-4}줄</span>}</span>
+                                <span className="ml-1">· 진행 중 PO {topRev.open.length}줄 {(() => { const bad = topRev.open.filter(o=>o.bad); return !bad.length
+                                  ? <span>모두 지금 Rev <b>{topRev.bomRev}</b></span>
+                                  : <>{bad.slice(0,4).map(o=>(
+                                      <span key={`${o.po_no}|${o.line}`} className="ml-1 whitespace-nowrap text-rose-600 font-bold" title={`지금 Rev(SREV) ${o.srev||'-'} · PO 낼 때 Rev(BREV) ${o.brev||'-'}`}>{o.po_no} {o.line} Rev {o.srev||o.brev||'없음'}</span>
+                                    ))}{bad.length>4 && <span className="ml-1">외 {bad.length-4}줄</span>}</> })()}</span>
                               )}
                             </>}
                         </div>

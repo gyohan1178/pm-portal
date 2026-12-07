@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.306.1'
+export const APP_VERSION = 'v4.306.2'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.306.1'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.306.2',
+    date: '2026-12-07',
+    changes: [
+      '구매발주 「제품 BOM에서 가공품 불러오기」 REV 확인 — 지금 Rev(SREV)로만 판단 (비었을 때만 BREV). PO 낼 때 Rev(BREV)가 옛 REV 인 PO 는 더 이상 「확인 필요」로 안 뜸 · 맞으면 「진행 중 PO n줄 모두 지금 Rev P」, 다른 줄만 빨갛게',
+    ],
+  },
   {
     version: 'v4.306.1',
     date: '2026-12-07',
