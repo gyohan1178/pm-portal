@@ -31,6 +31,8 @@ const OBJ = {
   '설비': { c: 0xfed7aa, h: 1.2 },
   '문서': { c: 0xe7e5e4, h: 0.4 },
   '기타': { c: 0xf1f5f9, h: 0.5 },
+  // v4.305.0 — 방: 바닥에 옅은 주황을 깔고 둘레에 낮은 벽만 (안쪽 선반 랙이 보이게)
+  '방': { c: 0xffedd5, h: 0.03, wall: 0xfb923c },
 }
 const BOXC = [0xd8b07c, 0xcfa46c, 0xe2bf8e, 0xc79a62, 0x8fb3e8, 0xe9e3d6]
 
@@ -140,7 +142,14 @@ export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 62, 
       let c = st.c
       if (o.color && o.kind !== '기둥' && o.kind !== '벽') { try { c = new THREE.Color(o.color).getHex() } catch (e) { c = st.c } }
       box(w, st.h, d, c, x, st.h / 2, z, null, st.h > 0.1)
-      if (o.kind !== '기둥' && o.kind !== '벽' && (o.label || o.kind) && Number(o.grid_w) >= 3) addLabel(o.label || o.kind, x, st.h + 0.8, z, null)
+      if (st.wall) {
+        const t = 0.12, wh = 0.7, wm = lam(st.wall)
+        box(w, wh, t, wm, x, wh / 2, z - d / 2 + t / 2, null)
+        box(w, wh, t, wm, x, wh / 2, z + d / 2 - t / 2, null)
+        box(t, wh, d, wm, x - w / 2 + t / 2, wh / 2, z, null)
+        box(t, wh, d, wm, x + w / 2 - t / 2, wh / 2, z, null)
+      }
+      if (o.kind !== '기둥' && o.kind !== '벽' && (o.label || o.kind) && Number(o.grid_w) >= 3) addLabel(o.label || o.kind, x, (st.wall ? 0.7 : st.h) + 0.8, st.wall ? z - d / 2 : z, null)   // 방은 앞쪽 벽 위 — 안쪽 랙 이름표와 안 겹치게
     })
 
     // 랙 — 기둥·선반·상자
@@ -275,8 +284,8 @@ export default function RackLayout3D({ racks = [], objs = [], gw = 80, gh = 62, 
         l.el.style.top = ((-v.y * 0.5 + 0.5) * h) + 'px'
         if (l.rack) {
           const o = rk[l.rack], s = l.rack === curSel
-          // 멀리서 보면 이름표가 겹친다 — 선택한 랙과 켜진 랙만, 작은 화면은 2번 면을 숨긴다
-          l.el.style.display = (s || (o.on && !(small && /2$/.test(l.rack) && !/^W/i.test(l.rack)))) ? '' : 'none'
+          // 멀리서 보면 이름표가 겹친다 — 선택한 랙과 켜진 랙만, 작은 화면은 2번 면을 숨긴다 (벽 랙 W · 이동식 랙 MV 는 4면이 다 다른 랙이라 빼고)
+          l.el.style.display = (s || (o.on && !(small && /2$/.test(l.rack) && !/^(W|MV)/i.test(l.rack)))) ? '' : 'none'
         }
       })
     }

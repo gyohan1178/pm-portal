@@ -32,6 +32,8 @@ const OBJ_STYLE = {
   '설비': { bg: '#fed7aa', fg: '#9a3412' },
   '문서': { bg: '#e7e5e4', fg: '#57534e' },
   '기타': { bg: '#f1f5f9', fg: '#64748b' },
+  // v4.305.0 — 1구역 방처럼 벽으로 막힌 공간. 바닥에 옅게 깔고 점선 테두리 · 이름은 왼쪽 위 (안쪽 선반 랙을 가리지 않게)
+  '방': { bg: 'rgba(255,237,213,.55)', fg: '#9a3412' },
 }
 
 // 창고 배치도. 기둥 때문에 랙 간격이 일정하지 않아
@@ -397,6 +399,7 @@ export default function RackLayout() {
     const size = kind === '기둥' ? [2, 2]
       : kind === '출입구' ? [4, 2]
       : kind === '벽' ? [10, 1]
+      : kind === '방' ? [12, 8]
       : [8, 3]
     // 설비·기타는 이름을 직접 넣어 쓰므로 기본값을 비워둔다
     const label = (kind === '설비' || kind === '기타') ? '' : kind
@@ -700,7 +703,7 @@ export default function RackLayout() {
 
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-slate-500">추가</span>
-                {['기둥', '벽', '출입구', '통로', '설비', '문서', '기타'].map(k => (
+                {['기둥', '벽', '출입구', '방', '통로', '설비', '문서', '기타'].map(k => (
                   <button key={k} onClick={() => addObj(k)}
                     className="px-2 py-1 text-[11px] font-semibold rounded border border-slate-300 bg-white hover:bg-slate-50">
                     + {k}
@@ -736,7 +739,8 @@ export default function RackLayout() {
                 backgroundSize: `${CELL}px ${CELL}px`,
                 cursor: drag ? 'grabbing' : 'default',
               }}>
-              {viewObjs.map((o, i) => {
+              {/* 방은 맨 먼저 그린다 — 안쪽 기둥 · 설비가 방에 가려 안 보이거나 편집 때 안 눌리지 않게 (i 는 원래 순서 그대로) */}
+              {viewObjs.map((o, i) => [o, i]).sort((a, b) => (b[0].kind === '방') - (a[0].kind === '방')).map(([o, i]) => {
                 const st = OBJ_STYLE[o.kind] || OBJ_STYLE['기타']
                 return (
                   <div key={i}
@@ -749,14 +753,17 @@ export default function RackLayout() {
                       width: o.grid_w * CELL, height: o.grid_h * CELL,
                       // 인쇄는 흑백이라 옅은 색이 사라진다. 테두리를 넣어 형태를 남긴다.
                       background: printMode
-                        ? (o.kind === '기둥' || o.kind === '벽' ? '#333' : '#fff')
+                        ? (o.kind === '기둥' || o.kind === '벽' ? '#333' : o.kind === '방' ? 'transparent' : '#fff')
                         : (o.color || st.bg),
                       color: printMode
                         ? (o.kind === '기둥' || o.kind === '벽' ? '#fff' : '#111')
                         : st.fg,
-                      border: printMode ? '1px solid #333' : 'none',
+                      border: o.kind === '방' ? `2px dashed ${printMode ? '#333' : '#ea580c'}`
+                        : printMode ? '1px solid #333' : 'none',
                       fontSize: Math.max(8, Math.round(CELL * 0.62)),
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      display: 'flex',
+                      alignItems: o.kind === '방' ? 'flex-start' : 'center',
+                      justifyContent: o.kind === '방' ? 'flex-start' : 'center',
                       borderRadius: 2, cursor: editing ? 'grab' : 'default',
                       outline: pick?.type === 'obj' && pick.id === i ? '3px solid #4f46e5' : 'none',
                       overflow: 'hidden', whiteSpace: 'nowrap',
