@@ -1,7 +1,7 @@
 import ItemLink from '../../components/ItemLink'
 import { useState, useMemo, Fragment } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
 import { fetchAll } from '../../lib/paginate'
@@ -18,6 +18,11 @@ import { BTN } from '../../lib/uiText'
 import { fetchIssueAssys, assyKey } from '../../lib/issueAssy'
 import { useRemember } from '../../hooks/useRemember'
 import PeriodChips from '../../components/ux/PeriodChips'
+import { useConfirm } from '../../components/ux/ConfirmDialog'
+import { useCanEdit } from '../../hooks/useProfile'
+import { undoMoves } from '../../lib/undoMove'
+import { refreshProcurement } from '../../lib/refresh'
+import { toastSuccess, toastError } from '../../lib/toast'
 
 // 출고 현황 — ASSY 출고 · 다품목 출고 · 자재요청 불출 · 실사 조정을 한 곳에서 본다.
 //   (예전엔 ASSY 출고 화면의 탭이었다. 다른 경로 출고도 다 나오므로 따로 뺐다)
@@ -137,6 +142,35 @@ const timeOf = (ts) => ts ? new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-
 
 export default function OutboundHistory() {
   const navigate = useNavigate()
+  const qc = useQueryClient()
+  const canEdit = useCanEdit()
+  const [ask, confirmEl] = useConfirm()
+  const [cancelBusy, setCancelBusy] = useState('')
+  // v4.306.0 — ASSY 출고 한 번(같은 처리 시각 · 프로젝트)을 통째로 취소 = 입고현황 「선택 삭제」와 같은 pm_movement_delete_safe
+  //   복구 기록을 남기고 재고 · 출고 로트를 되돌린다. 생산관리 호기 미불출 · 파트 불출 체크는 그대로 → 안내
+  async function cancelBatch(e, b) {
+    if (!canEdit) { toastError('열람 전용 계정입니다 — 수정 권한이 없습니다'); return }
+    const ids = (b.ids || []).filter(Boolean)
+    if (!ids.length) { toastError('취소할 출고 줄을 찾지 못했습니다'); return }
+    const ok = await ask({
+      title: `${e.code} 출고 취소`,
+      desc: `${b.date} ${timeOf(b.at)} · ${b.who || '—'} · ${b.qty != null ? b.qty + '대 · ' : ''}부품 ${ids.length}줄을 지우고 재고를 되돌립니다. 복구 기록이 남습니다. 생산관리 호기의 미불출 · 파트 불출 체크는 바뀌지 않으니 필요하면 생산관리에서 고쳐 주세요.`,
+      items: b.preview || [],
+      okText: '출고 취소', danger: true,
+    })
+    if (!ok) return
+    setCancelBusy(b.key)
+    try {
+      const x = await undoMoves(ids)
+      toastSuccess(`출고 ${x.cnt ?? ids.length}줄 취소 · 재고 되돌림${x.snap_id ? ` (복구 기록 #${x.snap_id})` : ''}`)
+      qc.invalidateQueries({ queryKey: ['outboundHistory'], exact: false })
+      qc.invalidateQueries({ queryKey: ['outboundAssys'], exact: false })
+      qc.invalidateQueries({ queryKey: ['inventory'], exact: false })
+      qc.invalidateQueries({ queryKey: ['production'] })
+      refreshProcurement(qc)
+    } catch (err) { toastError('출고 취소 실패: ' + err.message) }
+    finally { setCancelBusy('') }
+  }
   const compact = useCompact()
   const LBL = compact ? 'hidden' : 'block text-xs font-bold text-slate-500 mb-1'   // 노트북에선 칸 이름 줄을 빼고 한 줄로 (v4.64.0)
   const [tblRef, tblH] = useFillHeight(true, 360)
@@ -207,6 +241,8 @@ export default function OutboundHistory() {
       const items = {}
       g.rows.forEach((x) => { if (x.item_id) items[x.item_id] = (items[x.item_id] || 0) + (Number(x.qty) || 0) })
       e.batches.push({ key: g.key, date: r.movement_date, at: r.processed_at, qty: rec ? rec.qty : null, who: r._who || '', lines: g.rows.length, others: [],
+        // 처리 시각 · 고객사가 줄마다 저장된 출고만 취소 가능 — 예전 기록은 날짜로만 묶이거나 고객사가 추정이라 다른 출고까지 지울 수 있다
+        ids: r.processed_at && g.rows.every((x) => x.customer_id) ? g.rows.map((x) => x.id) : null, preview: g.rows.slice(0, 8).map((x) => `${x.items?.std_code || ''} ×${Number(x.qty) || 0}`),
         replay: { custId: r._custId, projId: r.project_id, at: r.processed_at, date: r.movement_date, time: timeOf(r.processed_at), who: r._who || '', units: rec ? rec.qty : null, items } })
       by.set(k, e)
     }
@@ -242,6 +278,7 @@ export default function OutboundHistory() {
 
   return (
     <div className="space-y-4">
+      {confirmEl}
       <PageHead crumb="자재" title="출고 현황"
         desc="ASSY 출고 · 다품목 출고 · 자재요청 불출 · 실사 조정 이력을 봅니다. 어느 고객사 · 프로젝트로, 누가 뺐는지 확인합니다.">
         <Link to="/outbound" className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 whitespace-nowrap">📤 ASSY 출고</Link>
@@ -348,6 +385,10 @@ export default function OutboundHistory() {
                             <button data-assy-replay onClick={(ev) => { ev.stopPropagation(); navigate('/outbound', { state: { replay: b.replay } }) }}
                               title="ASSY 출고 화면을 그때 뺀 수량으로 채워 엽니다 — 덜 뺀 품목 부족 라벨 · 생산관리 미불출 넣기 (출고는 안 됨)"
                               className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-600 font-bold hover:bg-rose-100 whitespace-nowrap">🏷 부족 라벨 · 미불출</button>
+                          )}{b.ids?.length > 0 && canEdit && (
+                            <button data-assy-cancel disabled={!!cancelBusy} onClick={(ev) => { ev.stopPropagation(); cancelBatch(e, b) }}
+                              title="이 출고 한 번을 통째로 취소 — 재고 되돌림 · 복구 기록 남음"
+                              className="ml-1 px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-600 font-bold hover:bg-slate-100 whitespace-nowrap disabled:opacity-40">{cancelBusy === b.key ? '취소 중…' : '↩ 출고 취소'}</button>
                           )}</td>
                         </tr>
                       ))}
