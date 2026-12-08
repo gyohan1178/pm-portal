@@ -15,6 +15,7 @@ import { useConfirm } from '../../components/ux/ConfirmDialog'
 import { useCoach } from '../../components/ux/CoachMarks'
 import { DOC_STEPS, DOC_CUSTOMERS, KIND_BADGE, kindLabel, custName, custBadge, dLeft, fetchDocRequests, moveDoc, cancelDoc, followDoc, autoRecv, mailText, docPerms } from '../../lib/docRequest'
 import { kstDT } from '../../lib/utils'
+import { sortByCustOrder } from '../../lib/customers'
 
 
 const Seg = ({ items, value, onChange, data }) => (
@@ -118,7 +119,7 @@ export default function DocRequest() {
         <Seg data="view" value={view} onChange={setView}
           items={[...(seeAll ? [['inbox', '📥 받은 자료 요청 (영업)']] : [['all', '🏢 전체 부서']]), ['mine', `우리 부서 요청${myWait ? ` · 확인 대기 ${myWait}` : ''}`]]} />
         <Seg data="cust" value={cust} onChange={setCust}
-          items={[['all', '전체'], ...DOC_CUSTOMERS.map((c) => [c.code, `${c.name}${count((r) => r.customer_code === c.code && r.status < 2) ? ' ' + count((r) => r.customer_code === c.code && r.status < 2) : ''}`])]} />
+          items={[['all', '전체'], ...sortByCustOrder(DOC_CUSTOMERS, profile, (c) => c.code).map((c) => [c.code, `${c.name}${count((r) => r.customer_code === c.code && r.status < 2) ? ' ' + count((r) => r.customer_code === c.code && r.status < 2) : ''}`])]} />
         <Seg data="st" value={st} onChange={setSt} items={[['open', '처리 중'], ['recv', '받음'], ['done', '끝'], ['all', '전체 (취소 포함)']]} />
         {view === 'inbox' && editable && (
           <button type="button" onClick={() => setMail((v) => !v)} data-doc-mail-btn className="ml-auto px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">✉ {custName(mailCust)} 한 번에 요청 문구 ({mailRows.length})</button>

@@ -17,7 +17,7 @@ import { useFillHeight } from '../../hooks/useFillHeight'
 import { useCompact } from '../../hooks/useCompact'
 import PlanBadge from '../../components/PlanBadge'
 import { fetchPlanByPo, fetchPlanChanges } from '../../lib/planExc'
-import { useCanEdit } from '../../hooks/useProfile'
+import { useCanEdit, useMyProfile } from '../../hooks/useProfile'
 import { SkelBar, SkeletonRows } from '../../components/ux/Skeleton'
 import { useConfirm } from '../../components/ux/ConfirmDialog'
 import { parseHarnessPaste, matchHarnessPaste } from '../../lib/harnessPaste'
@@ -26,6 +26,7 @@ import { kst } from '../../lib/utils'
 import { useRemember } from '../../hooks/useRemember'
 import { fetchOtherLines } from '../../lib/custLines'
 import { ORDER_CUSTOMERS } from '../../lib/orderIntake'
+import { sortByCustOrder } from '../../lib/customers'
 const HarnessPrintModal = lazy(() => import('../../components/HarnessPrintModal'))
 const hsGenId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
 // 고객사 탭 (v4.230.0) — 수주대장 고객사 차례
@@ -169,6 +170,8 @@ function DBadge({ d }) {
 export default function HarnessRelease() {
   const qc = useQueryClient()
   const nav = useNavigate()
+  const { data: myProf } = useMyProfile()
+  const custTabs = useMemo(() => sortByCustOrder(CUST_TABS, myProf), [myProf])   // 설정의 고객사 순서 · ETC 는 맨 뒤 (v4.308.8)
   const canEdit = useCanEdit()
   const [justIssued, setJustIssued] = useState(null)   // 방금 불출 처리한 줄 — 다품목 출고로 이어 보내기
   const { remember, bar: undoBar } = useUndo()   // 방금 한 불출 표시 되돌리기 (v4.58.0)
@@ -580,7 +583,7 @@ export default function HarnessRelease() {
       <div className="bg-white rounded-xl border border-slate-200 p-4">
         {/* 고객사 탭 (v4.230.0) — 수주대장 고객사별 · 숫자 = 진행 중 줄 (생산관리 호기 줄 제외) */}
         <div className="flex items-center gap-1 border-b border-slate-200 -mx-4 px-4 mb-3 -mt-1 overflow-x-auto" data-hr-cust-tabs>
-          {CUST_TABS.map(k => (
+          {custTabs.map(k => (
             <button key={k} type="button" onClick={() => setCust(k)} data-hr-cust={k}
               className={`px-4 py-2 text-sm whitespace-nowrap border-b-2 -mb-px ${cust === k ? 'font-extrabold text-violet-700 border-violet-600' : 'font-bold text-slate-500 border-transparent hover:text-slate-700'}`}>
               {ORDER_CUSTOMERS[k]?.name || k} <span className={`text-xs ${cust === k ? 'text-violet-400' : 'text-slate-400'}`}>{k === 'AX' ? (axLoading ? '…' : n(custCnt.AX || 0)) : (otLoading ? '…' : n(custCnt[k] || 0))}</span>

@@ -11,6 +11,8 @@ import { isTpRow } from '../../lib/thirdParty'
 import { WorkOrderPrinter } from '../../components/WorkOrderPrint'
 import ScanView from './ScanView'
 import MissingList from './MissingList'
+import { useMyProfile } from '../../hooks/useProfile'
+import { sortByCustOrder } from '../../lib/customers'
 
 // 🏭 공정 현황판 (v4.165.0) — 생산 대시보드 · 생산 전광판 · QR 공정 데모를 하나로
 //   위 띠 = 4단계 ①불출(구매팀) → ②제조(전장팀) → ③검수(품질팀) → ④납품대기(영업팀) · 몇 대 · 지연 — 누르면 그 팀 차례만
@@ -40,6 +42,8 @@ function nowOf(p) {
 
 export default function ProcessBoard({ tv: tvProp }) {
   const nav = useNavigate()
+  const { data: myProf } = useMyProfile()
+  const custs = useMemo(() => sortByCustOrder(CUSTS, myProf), [myProf])   // 설정의 고객사 순서 (v4.308.8)
   const [sp] = useSearchParams()
   const [tv, setTv] = useState(!!tvProp)
   const { data, isLoading, error, dataUpdatedAt } = useBoardData(tv)
@@ -157,7 +161,7 @@ export default function ProcessBoard({ tv: tvProp }) {
           <span className="pb-tv-sum" data-pb-tvhead>진행 {kpi.all}대 · <b className="red">지연 {kpi.late}</b> · 7일 안 {kpi.week} · 미불출 {kpi.missing}대</span>
           <span className="pb-tv-r">
             <span className="pb-tv-cust">
-              {[['ALL', '전체'], ...CUSTS.map((c) => [c, CUST_NAME[c]])].map(([k, l]) => (
+              {[['ALL', '전체'], ...custs.map((c) => [c, CUST_NAME[c]])].map(([k, l]) => (
                 <button key={k} type="button" onClick={() => setCust(k)} data-pb-tvcust={k} className={cust === k ? 'on' : ''}>{l}</button>
               ))}
             </span>
@@ -185,7 +189,7 @@ export default function ProcessBoard({ tv: tvProp }) {
         </div>
         <div className="pb-top-r">
           <span className="pb-seg">
-            {[['ALL', '전체', enriched.length], ...CUSTS.map((c) => [c, CUST_NAME[c], cnt[c]])].map(([k, l, n]) => (
+            {[['ALL', '전체', enriched.length], ...custs.map((c) => [c, CUST_NAME[c], cnt[c]])].map(([k, l, n]) => (
               <button key={k} type="button" onClick={() => setCust(k)} data-pb-cust={k} className={cust === k ? 'on' : ''}>{l} <b>{n}</b></button>
             ))}
           </span>

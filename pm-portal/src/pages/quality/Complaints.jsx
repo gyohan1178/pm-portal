@@ -12,6 +12,7 @@ import Spin from '../../components/ux/Spin'
 import { useMyProfile, canEdit } from '../../hooks/useProfile'
 import { todayISO } from '../../lib/utils'
 import { toastError, toastSuccess } from '../../lib/toast'
+import { sortByCustOrder } from '../../lib/customers'
 import {
   AX_COLS, AX_DEFAULTS, DISPOSITIONS, CCNS, REASONS, COMPLAINT_SQL_HINT,
   STATUSES, STATUS_LABEL, COMPLAINT_STATUS_SQL, daysOpen,
@@ -115,7 +116,7 @@ export default function Complaints() {
       </PageHead>
 
       <div className="flex flex-wrap items-center gap-2" data-complaint-custs>
-        {CUSTS.map((c) => (
+        {sortByCustOrder(CUSTS, profile, (c) => c.code).map((c) => (
           <span key={c.code} title={c.ready ? '' : '이 고객사 양식은 준비 중입니다'}
             className={`px-3 py-1.5 rounded-full border text-[12.5px] font-bold ${c.code === cust ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-slate-200 bg-white text-slate-300'}`}>
             {c.name}{!c.ready && <span className="ml-1 text-[11px] font-medium">준비 중</span>}

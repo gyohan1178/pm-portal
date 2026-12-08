@@ -62,7 +62,7 @@ export function CskTable({ list, sel, setSel, rowSel, onField, onEdit, statusOpt
   return (
     <>
       <table className="pm-lines w-full text-xs whitespace-nowrap" data-csk-table>
-        <thead>
+        <thead className="sticky top-0 z-10">
           <tr className="border-b border-slate-200 bg-slate-50 text-slate-400 text-center">
             <th className="px-1 py-2 w-7">
               <input type="checkbox" checked={ids.length > 0 && ids.every(id => sel.has(id))}

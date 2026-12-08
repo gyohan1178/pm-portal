@@ -7,6 +7,7 @@ import { toastError, toastSuccess } from '../lib/toast'
 import Spin from './ux/Spin'
 import { todayISO, kst } from '../lib/utils'
 import { DOC_KINDS, KIND_SHOW, DOC_DEPTS, DOC_CUSTOMERS, custName, guessCustomer, lookupItem, findOpenSame, createDocRequest } from '../lib/docRequest'
+import { sortByCustOrder } from '../lib/customers'
 
 const addDays = (n) => { const d = new Date(todayISO()); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 const inp = 'w-full px-3 py-2 text-[13px] border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-300'
@@ -96,7 +97,7 @@ export default function DocRequestModal({ preset = {}, onClose }) {
         <div>
           <label className="block text-[12px] font-bold text-slate-600 mb-1">어느 고객사 자료인가요 <span className="text-red-500">*</span></label>
           <div className="flex flex-wrap gap-1">
-            {DOC_CUSTOMERS.map((c) => <button key={c.code} type="button" onClick={() => set('customer_code')(c.code)} data-doc-cust={c.code}
+            {sortByCustOrder(DOC_CUSTOMERS, profile, (c) => c.code).map((c) => <button key={c.code} type="button" onClick={() => set('customer_code')(c.code)} data-doc-cust={c.code}
               className={`px-2.5 py-1 rounded-lg border text-[12px] font-bold ${f.customer_code === c.code ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-slate-200 text-slate-500'}`}>{c.name}</button>)}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">품번으로 자동 선택 · 여러 고객사가 쓰는 품번은 직접 고름 → 받는 사람은 그 고객사 담당 영업</p>

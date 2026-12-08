@@ -21,6 +21,18 @@ export const orderedCustomers = (profile) => {
   return CUSTOMERS
 }
 
+// 화면마다 따로 적어 둔 고객사 목록을 「⚙ 설정 › 고객사 순서」대로 (v4.308.8 · 교한 12/8)
+//   code 는 'AX' · 'ax' · 'CS'(CSK) 어느 쪽이든. 4곳 밖(ETC · 기타)은 원래 자리 순서대로 맨 뒤
+const CODE_ALIAS = { cs: 'csk' }
+export const custRank = (profile) => {
+  const ids = orderedCustomers(profile).map((c) => c.id)
+  return (code) => { const k = String(code || '').toLowerCase(); const i = ids.indexOf(CODE_ALIAS[k] || k); return i < 0 ? 99 : i }
+}
+export const sortByCustOrder = (list, profile, codeOf = (x) => x) => {
+  const r = custRank(profile)
+  return list.map((x, i) => [x, i]).sort((a, b) => r(codeOf(a[0])) - r(codeOf(b[0])) || a[1] - b[1]).map(([x]) => x)
+}
+
 // 1순위(기본) 고객사 코드
 export const primaryCsCode = (profile) => orderedCustomers(profile)[0]?.id || 'ax'
 

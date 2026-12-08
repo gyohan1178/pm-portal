@@ -183,7 +183,7 @@ function DueCell({ r }) {
   const chg = recentDueChange(r)       // v4.296.0 (요청서 3번) — 수주대장 납기가 바뀌어 반영된 지 3일 안
   const hist = dueHistory(r)
   return (
-    <td data-no-select className="px-1.5 py-2 border-l border-slate-100 text-center whitespace-nowrap"
+    <td data-no-select className="pl-3 pr-1.5 py-2 border-l border-slate-100 text-left whitespace-nowrap"
       title={d ? (d.po ? `PO 납기 (수주대장 가장 빠른 발주 납기 · 수정 발주서를 따라감)${d.oldFix ? ` · 예전 확정 납기 ${d.oldFix}` : ''}${d.fc ? ` · 포캐스트 ${d.fc}` : ''}` : d.fixed ? `예전 확정 납기 (수주대장 발주 없음) · 포캐스트 ${d.fc || '없음'}` : `포캐스트 ${src} 기준 (발주서 없음)`)
         : '납품요청일'} data-ed-due={d?.fixed ? 'fix' : d?.po ? 'po' : d ? 'fc' : 'req'}>
       {d
@@ -418,7 +418,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
   }
   return (
     <table className="pm-lines w-full text-xs whitespace-nowrap" data-ed-flat>
-      <thead>
+      <thead className="sticky top-0 z-10">
         <tr className="border-b-2 border-slate-200 bg-slate-50 text-slate-500 text-center">
           <th className="px-1 py-2 w-7">
             <input type="checkbox" checked={ids.length > 0 && ids.every(id => sel.has(id))} onChange={e => setSel(e.target.checked ? new Set(ids) : new Set())} />
@@ -427,7 +427,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
           <th className="px-1.5 py-2 text-left font-bold">호기</th>
           <th className="px-1.5 py-2 text-left font-bold" title="파트 = 메인 ASSY (⚙ 메인 ASSY 대응표)">파트</th>
           <th className="px-1.5 py-2 text-left font-bold" title="수주대장 PO 고객사 — Edwards 또는 남일 · SNG 같은 기타 고객사">고객사</th>
-          <th className="px-1.5 py-2 font-bold text-indigo-600 border-l border-slate-200" title="수주대장 PO 납기(가장 빠른 발주 납기 · 수정 발주서를 따라감) → 발주서 없으면 예전 확정 납기 · 포캐스트. 고칠 수 없음 · 「변경됨」 = 3일 안에 바뀜">📅 고객 납기</th>
+          <th className="pl-3 pr-1.5 py-2 text-left font-bold text-indigo-600 border-l border-slate-200" title="수주대장 PO 납기(가장 빠른 발주 납기 · 수정 발주서를 따라감) → 발주서 없으면 예전 확정 납기 · 포캐스트. 고칠 수 없음 · 「변경됨」 = 3일 안에 바뀜">📅 고객 납기</th>
           <th className="px-1.5 py-2 font-bold text-sky-700 border-l border-slate-200" title="현장작업일 — 고객사 방문 로컬작업 (호기 단위 · 영업이 입력)">🏗 현장<br />작업</th>
           <th className="px-1.5 py-2 text-left font-bold border-l border-slate-200" title="수주대장의 진행 중 발주 (같은 프로젝트 · 호기 · 파트)">🧾 발주서</th>
           <th className="px-1.5 py-2 font-bold">상태</th>

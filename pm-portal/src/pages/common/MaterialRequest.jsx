@@ -12,6 +12,7 @@ import { useCanEdit, useCanRequest, useMe } from '../../hooks/useProfile'
 import { useTableSort } from '../../hooks/useTableSort'
 import { buildView, LIVE_SORTS, doneView, DONE_SORTS, lastHandled, fmtHandled } from '../../lib/requestView'
 import { ResizableTable } from '../../components/ResizableTable'
+import FillBox from '../../components/FillBox'
 import { useResizableColumns } from '../../hooks/useResizableColumns'
 import { todayISO, ymdKST, kstDT } from '../../lib/utils'
 import PoCart, { addToCart, fetchCart } from './PoCart'
@@ -100,7 +101,7 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
       className="px-1.5 py-0.5 rounded border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-[10px] font-bold whitespace-nowrap">불출</button>)
   if (!sorted.length) return <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{dupOnly ? '두 건 넘게 진행 중인 품번이 없습니다' : '보일 줄이 없습니다'}</div>
   return (
-    <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto" data-mr-item-table>
+    <FillBox className="rounded-xl border border-slate-200 bg-white" min={360} data-mr-item-table>
       <table className="text-xs [&_td]:overflow-hidden [&_td]:text-ellipsis" style={{ tableLayout: 'fixed', width: ['_sel', ...cols.map((c) => c[0]), '_act'].reduce((a, k) => a + (cw[k] || IT_W[k] || 90), 0) + 'px', minWidth: '100%' }}>
         <colgroup>{['_sel', ...cols.map((c) => c[0]), '_act'].map((k) => <col key={k} style={{ width: (cw[k] || IT_W[k] || 90) + 'px' }} />)}</colgroup>
         <thead className="bg-slate-50 text-slate-500 text-[11px] sticky top-0 z-10">
@@ -185,7 +186,7 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
           })}
         </tbody>
       </table>
-    </div>
+    </FillBox>
   )
 }
 
