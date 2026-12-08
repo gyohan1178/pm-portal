@@ -38,6 +38,8 @@ const CUST_TABS = ['AX', 'ED', 'CSK', 'VM', 'ETC']
 //   v4.54.0: 출력 ≠ 출도 — 공정관리는 「출력」만 안다. 현장에 넘긴 시점은 포털 「불출 처리」로 남긴다 (표시 글자 출도 → 출력)
 //   v4.54.0: 구분이 하네스(16번대)가 아니어도 하네스 공정관리에 등록된 줄(12번대 구매품 · 11번대 전장 등)은 같이 보여준다
 //   ⚠ 공정관리 쪽 표는 읽기만 한다 (harness_* 는 하네스 공정관리 소유).
+//     예외 (v4.308.4 · 교한 요청): 「출력 취소」 — 잘못 뽑은 줄의 출력 표시(harness_orders.qr_printed)를 끄고
+//     출도 이력(harness_qr_history)에 삭제 표시만 한다. 건 자체 · QR · 다른 칸은 건드리지 않고, 「↩ 되돌리기」로 되살린다.
 //   ⚠ 불출 처리는 표시만 — 재고 수량은 출고 화면에서 출고할 때만 줄어든다. 쇼티지 계산에서 그 PO 줄이 빠진다.
 //   「🧺 다품목 출고로」: 고른 줄의 하네스 품번 · 잔량을 다품목 출고 「붙여넣기」 칸에 채워 넘긴다 → 담기 → 전개(BOM) → 출고.
 
@@ -90,13 +92,15 @@ export function matchHarness(pos, horders, hist) {
     else { const k = `${po}|${P(o.dwg_no)}`; const e = byDwg.get(k) || []; e.push(o); byDwg.set(k, e) }
   }
   const hLine = new Map(), hDwg = new Map()
+  const hLineAll = new Map(), hDwgAll = new Map()   // 출력 취소용 — 그 줄에 걸린 이력 전부 (가장 최근 하나만 지우면 옛 이력이 다시 「출력됨」을 켠다)
+  const push = (m, k, h) => { const e = m.get(k) || []; e.push(h.id); m.set(k, e) }
   for (const h of hist || []) {
     if (h.deleted === true) continue
     const po = P(h.po); if (!po) continue
     const ol = N(h.ord_ln), dl = N(h.del_ln)
     const put = (m, k) => { const e = m.get(k); if (!e || String(h.ts || '') > String(e.ts || '')) m.set(k, h) }
-    if (ol) put(hLine, `${po}|${ol}|${dl}`)
-    else put(hDwg, `${po}|${P(h.dwg_no)}`)
+    if (ol) { put(hLine, `${po}|${ol}|${dl}`); push(hLineAll, `${po}|${ol}|${dl}`, h) }
+    else { put(hDwg, `${po}|${P(h.dwg_no)}`); push(hDwgAll, `${po}|${P(h.dwg_no)}`, h) }
   }
   const out = {}
   for (const p of pos) {
@@ -108,8 +112,12 @@ export function matchHarness(pos, horders, hist) {
     // 공정관리에 그 줄의 수주가 있으면 그 수주의 출력 표시로만 판단한다
     //   (출도 이력은 라인 없이 PO · 도번만 남는 경우가 있어, 같은 PO 에 같은 도번 줄이 여럿이면 다른 줄까지 출도로 보일 수 있다)
     // 이력이 PO · 도번뿐이면 — 공정관리 수주도 라인 없이 PO · 도번으로 맞은 경우(옛 건)거나 수주가 없을 때만 믿는다
-    const isPrinted = !!printed || !!hl || (!!hd && (!osL || !osL.length))
+    const useHd = !!hd && (!osL || !osL.length)
+    const isPrinted = !!printed || !!hl || useHd
     out[p.id] = {
+      // 출력 취소에 쓸 것 — 「출력됨」을 켠 기록만 (이게 다 풀리면 isPrinted 가 false)
+      oIds: os.filter(o => o.qr_printed).map(o => o.id),
+      hIds: [...(hLineAll.get(`${po}|${ol}|${dl}`) || []), ...(useHd ? hDwgAll.get(`${po}|${dwg}`) || [] : [])],
       reg: os.length > 0,
       printed: isPrinted,
       at: isPrinted ? (printed?.qr_printed_at || h?.ts || null) : null,
@@ -351,6 +359,52 @@ export default function HarnessRelease() {
     else toastError('클립보드 복사가 막혔습니다 — 아래 글자를 직접 복사하세요')
   }
 
+  // 출력 취소 (v4.308.4 · 교한 요청) — 잘못된 도면으로 뽑은 줄을 「출력 전」으로 되돌린다
+  //   공정관리 출력 표시 끄기 + 출도 이력 삭제 표시. 건 · QR 은 그대로라 다시 뽑으면 같은 건에 다시 「출력됨」
+  async function cancelPrinted() {
+    const list = selRows.filter(p => !p.material_issued && st[p.id]?.printed)
+    if (!list.length) return
+    const oIds = [...new Set(list.flatMap(p => st[p.id].oIds))], hIds = [...new Set(list.flatMap(p => st[p.id].hIds))]
+    // 같은 기록을 같이 쓰는 다른 줄 (라인 없는 옛 건 · PO+도번으로만 맞은 이력) — 그 줄도 같이 「출력 전」이 되므로 미리 보여 준다
+    const picked = new Set(list.map(p => p.id)), oS = new Set(oIds), hS = new Set(hIds)
+    const also = pos.filter(p => !picked.has(p.id) && !p.material_issued && st[p.id]?.printed && (st[p.id].oIds.some(x => oS.has(x)) || st[p.id].hIds.some(x => hS.has(x))))
+    const lineOf = (p) => `${p.po_number} · ${N(p.order_line) || '-'}/${N(p.del_line) || '-'} · ${pnOf(p.items?.std_code)}`
+    const lines = [...list.map(lineOf), ...also.map(p => `↳ 같이 풀림: ${lineOf(p)}`)]
+    if (!(await ask({ title: `${list.length + also.length}줄의 「출력됨」을 취소할까요?`,
+      desc: '「출력 전」으로 돌아갑니다. 공정관리 건과 QR 은 그대로 두고, 출력 표시를 끄고 출력 이력에 삭제 표시만 합니다. 다시 뽑으면 다시 「출력됨」이 됩니다. 처리 뒤 위에 뜨는 「↩ 되돌리기」로 되돌릴 수 있습니다.'
+        + (also.length ? ` ⚠ 고르지 않은 ${also.length}줄(↳)도 같은 출력 기록을 써서 같이 「출력 전」이 됩니다.` : ''),
+      items: lines.slice(0, 8), more: Math.max(0, lines.length - 8), okText: '출력 취소', danger: true }))) return
+    const total = list.length + also.length
+    setBusy(true)
+    const ho = (hx?.ho || []).filter(o => oS.has(o.id)).map(o => ({ id: o.id, at: o.qr_printed_at ?? null }))   // 되돌리기용 — 바꾸기 전 값
+    // 되돌리기는 쓰기 전에 걸어 둔다 — 중간에 실패해도 바뀐 만큼 되살릴 수 있게 (안 바뀐 줄은 이미 그 값이라 그대로)
+    //   그 사이 현장에서 다시 뽑았거나 지운 기록은 덮지 않는다 (qr_printed=false · deleted=true 인 것만)
+    remember(`${total}줄 출력 취소`, async () => {
+      for (const o of ho) must(await supabase.from('harness_orders').update({ qr_printed: true, qr_printed_at: o.at }).eq('id', o.id).eq('qr_printed', false), '출력 표시 되살리기')
+      for (let i = 0; i < hIds.length; i += 200) must(await supabase.from('harness_qr_history').update({ deleted: false }).in('id', hIds.slice(i, i + 200)).eq('deleted', true), '출력 이력 되살리기')
+      await logActivity('update', 'harness_orders', null, `하네스 출력 취소 되돌리기 ${total}줄`, { oIds, hIds }, 'AXCELIS')
+    }, { after: () => qc.invalidateQueries({ queryKey: ['harnessRelease'], exact: false }) })
+    try {
+      const step = async (tbl, ids, val, what) => {
+        for (let i = 0; i < ids.length; i += 200) {
+          const part = ids.slice(i, i + 200)
+          const { data, error } = await supabase.from(tbl).update(val).in('id', part).select('id')
+          if (error) throw new Error(`${what} 실패: ` + error.message)
+          if ((data || []).length !== part.length) throw new Error(`${what} 실패: 권한이 없거나 없어진 기록이 있습니다 (${(data || []).length}/${part.length}) — 위 「↩ 되돌리기」로 바뀐 것만 되살릴 수 있습니다`)
+        }
+      }
+      await step('harness_orders', oIds, { qr_printed: false, qr_printed_at: null }, '공정관리 출력 표시 끄기')
+      await step('harness_qr_history', hIds, { deleted: true }, '출력 이력 삭제 표시')
+      await logActivity('update', 'harness_orders', null, `하네스 출력 취소 ${total}줄`, { po: [...list, ...also].map(p => `${p.po_number}/${N(p.order_line)}/${N(p.del_line)}`), oIds, hIds }, 'AXCELIS')
+      toastSuccess(`${total}줄 출력을 취소했습니다 — 「출력 전」에서 다시 뽑으세요`)
+      setSel(new Set())
+      qc.invalidateQueries({ queryKey: ['harnessRelease'], exact: false })
+    } catch (e) {
+      toastError(e.message)
+      qc.invalidateQueries({ queryKey: ['harnessRelease'], exact: false })   // 반쯤 바뀐 것도 화면에 그대로 보이게
+    } finally { setBusy(false) }
+  }
+
   // listArg: 붙여넣기 창에서 넘긴 줄 (없으면 표에서 고른 줄) · 성공하면 true
   async function setIssued(val, listArg) {
     const list = (listArg || selRows).filter(p => !!p.material_issued !== val)
@@ -582,6 +636,9 @@ export default function HarnessRelease() {
               {canEdit && <button data-hr-unissue disabled={!has || tab !== 'done' || busy} onClick={() => setIssued(false)} style={{ width: 84 }}
                 title={tab === 'done' ? '고른 줄의 불출 표시를 풉니다' : '「불출됨」 목록에서 씁니다'}
                 className={B(has && tab === 'done' && !busy, 'border-rose-300 bg-white text-rose-600 hover:bg-rose-50')}>불출 취소</button>}
+              {canEdit && <button data-hr-unprint disabled={!has || tab !== 'wait' || busy} onClick={cancelPrinted} style={{ width: 84 }}
+                title={tab === 'wait' ? '고른 줄의 「출력됨」을 풀어 「출력 전」으로 (잘못 뽑은 도면 · 지시서) — 공정관리 건 · QR 은 그대로' : '「불출 대기」 목록에서 씁니다'}
+                className={B(has && tab === 'wait' && !busy, 'border-rose-300 bg-white text-rose-600 hover:bg-rose-50')}>출력 취소</button>}
               {canEdit && <select data-hr-setdiv value="" disabled={!has || busy} onChange={(e) => { const v = e.target.value; e.target.value = ''; if (v) setDivFor(v) }} style={{ width: 112 }}
                 title="고객사 PO 구분이 틀린 품번(예: 10번대 하네스가 「구매품」으로 들어옴)을 이 화면에서 바로잡습니다 — 품번 기준으로 기억해 다음 PO 에도 적용"
                 className={`py-1.5 px-1.5 text-xs font-bold rounded-lg border ${has && !busy ? 'border-amber-300 bg-white text-amber-700' : 'border-slate-200 bg-white text-slate-300'}`}>
@@ -638,7 +695,7 @@ export default function HarnessRelease() {
         )}
         <p className={`mt-2 text-[11px] text-slate-400 ${compact ? 'hidden' : ''}`}>
           줄을 누르면 선택됩니다 · 공정관리 기록은 출력(작업지시서 만들기) 때 켜지는 출력 표시와 QR 이력을 PO · 오더라인 · 납품라인으로 맞춰 봅니다 (라인 없는 옛 건은 PO · 도번).
-          불출 취소는 「불출됨」에서 골라 풀면 됩니다.
+          불출 취소는 「불출됨」에서, 출력 취소(잘못 뽑은 줄을 「출력 전」으로)는 「불출 대기」에서 골라 풀면 됩니다.
         </p>
       </div>
     </div>
