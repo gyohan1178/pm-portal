@@ -223,9 +223,10 @@ export function DlvBadge({ d, small = false }) {
   if (!st || st === 'none') return null
   const tip = `수주대장 납품 — 끝 ${d.n_done} / 걸린 줄 ${d.n_lines}${d.n_part ? ` · 일부 납품 ${d.n_part}` : ''}${d.last_at ? ` · 마지막 납품 ${d.last_at}` : ''}
 발주서 ${(d.pos || []).join(', ')}`
+  // v4.308.7 — 「부분완료 n/m」은 안 보임 (교한 12/8). 다 끝났을 때만 「납품 완료」
   return st === 'done'
     ? <span data-ed-dlv="done" title={tip} className={`${small ? 'ml-1' : 'block mt-0.5'} text-[11px] font-bold text-emerald-600`}>납품 완료 {d.n_done}/{d.n_lines}</span>
-    : <span data-ed-dlv="part" title={tip} className={`${small ? 'ml-1' : 'block mt-0.5'} text-[11px] font-bold text-sky-600`}>부분완료 {d.n_done}/{d.n_lines}</span>
+    : null
 }
 
 function FrameCell({ r, onField, ro = false }) {
