@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.308.5'
+export const APP_VERSION = 'v4.308.6'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,15 @@ export const APP_VERSION = 'v4.308.5'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.308.6',
+    date: '2026-12-08',
+    changes: [
+      '생산관리 Edwards 줄 = 「호기 × 메인 ASSY」 — 같은 호기라도 메인 ASSY 가 다르면 줄이 따로 (예: SS H2D #20 의 NKB943,973 · Edwards 줄과 MFM · 남일인스트루먼트 줄). 고객사 · 발주서 · 고객 납기 · 상태는 그 메인 ASSY 수주 기준',
+      '한 PO 에 메인 ASSY 가 여럿 들어 있어도 대응표 맨 위 것 하나로 합치지 않고 파트마다 줄을 만듭니다 (SQL Edwards메인ASSY줄나누기_보충_261208 실행 후)',
+      '🖨 A4 출력도 호기 하나 = 한 줄이 아니라 호기 × 메인 ASSY 한 줄로 — 메인 ASSY 칸 = 그 줄의 파트, 기타 고객사는 호기 아래에 고객사 이름',
+    ],
+  },
   {
     version: 'v4.308.5',
     date: '2026-12-08',

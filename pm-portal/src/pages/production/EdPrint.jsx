@@ -9,18 +9,20 @@ import { edHogiKey } from '../../lib/edOrderSync'
 import { issueDueOf } from '../../lib/edForecast'
 import { siteText, recentDueChange } from '../../lib/edSiteWork'
 import { siteOfRow } from '../../lib/edView'
+import { edCustOf } from './EdProductionTable'
 
 const truthy = (v) => v === true || (typeof v === 'string' && v.trim() && v !== 'false')
 const md = (d) => (d ? `${+String(d).slice(5, 7)}/${+String(d).slice(8, 10)}` : '')
 
-// 거른 목록 → 출력 줄 (호기 하나 = 한 줄, 목록 순서 그대로)
-//   dateOf = 화면 납기(edDateOf) · mainOf = 메인 ASSY 찾기(없으면 null) · siteMap = 현장작업일
-export function edPrintRows(list, { dateOf, mainOf, siteMap, rules }) {
+// 거른 목록 → 출력 줄 (호기 × 메인 ASSY = 한 줄, 목록 순서 그대로 · v4.308.6 황주현 12/8 2차 — 예전엔 호기 하나 = 한 줄)
+//   dateOf = 화면 납기(edDateOf) · siteMap = 현장작업일 · 파트 = 줄의 메인 ASSY 파트 (mainOf 는 더 안 씀)
+export function edPrintRows(list, { dateOf, siteMap, rules }) {
   const m = new Map()
   for (const r of list || []) {
     if (r._month) continue
-    const k = edHogiKey(r.pn, r.hogi)
-    if (!m.has(k)) m.set(k, { key: k, pn: r.pn, hogi: r.hogi, rows: [] })
+    const part = String(r.part || '').trim()
+    const k = `${edHogiKey(r.pn, r.hogi)}|${part.toUpperCase()}`
+    if (!m.has(k)) m.set(k, { key: k, pn: r.pn, hogi: r.hogi, part, rows: [] })
     m.get(k).rows.push(r)
   }
   return [...m.values()].map((g) => {
@@ -33,11 +35,12 @@ export function edPrintRows(list, { dateOf, mainOf, siteMap, rules }) {
       const ds = rows.filter((r) => !done(r)).map(due).filter(Boolean).sort()
       return { text: `${n}/${rows.length}${ds[0] ? ` · ${md(ds[0])}` : ''}`, done: false }
     }
-    const mains = mainOf ? mainOf(g.pn, g.hogi) : []
+    const cust = edCustOf(rows[0])
     return {
       key: g.key, pn: g.pn, hogi: g.hogi,
       parts: rows.map((r) => r.part || '미분류'),
-      main: (mains || []).map((x) => x.name).join(' + '),
+      main: g.part || '미분류',
+      cust: cust === 'Edwards' ? '' : cust,
       due: dates[0] || null,
       changed: rows.some((r) => recentDueChange(r)),
       allDone: !live.length,
@@ -112,7 +115,7 @@ export function EdSheet({ rows, title = 'Edwards 생산 일정 (현장용)', con
             <tr key={g.key} style={{ breakInside: 'avoid', pageBreakInside: 'avoid', color: g.allDone ? '#64748B' : undefined }}>
               <td style={cell}>
                 <b>{g.pn}</b> <b style={{ color: '#1D4ED8' }}>{g.hogi || '-'}</b>
-                <div style={{ fontSize: '7.5pt', color: '#475569' }}>{g.parts.join(' · ')}{g.allDone ? ' · 완료' : ''}</div>
+                {(g.cust || g.allDone) && <div style={{ fontSize: '7.5pt', color: '#475569' }}>{[g.cust, g.allDone ? '완료' : ''].filter(Boolean).join(' · ')}</div>}
               </td>
               <td style={{ ...cell, fontWeight: 700 }}>{g.main || '—'}</td>
               <td style={ctr}>{g.due ? md(g.due) : '—'}{g.changed && <div style={{ fontSize: '7pt', fontWeight: 700, color: '#B45309' }}>변경됨</div>}</td>
