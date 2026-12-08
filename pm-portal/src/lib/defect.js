@@ -79,7 +79,9 @@ const fmtN = (v) => Number(v || 0).toLocaleString('ko-KR')
 const ymdDot = (t) => { const d = new Date(Date.parse(t) + 9 * 3600000).toISOString().slice(0, 10).split('-'); return `${d[0]}. ${d[1]}. ${d[2]}.` }
 
 // 불량 A/S 요청서 HTML — 접수 한 건에 한 장. 수신 · 요청 사항은 출력 창에서 고쳐 쓸 수 있다 (화면에만 · 저장 안 함)
-export function asRequestHtml(list, urls, sender = '') {
+//   deptOf: 요청자 이름 → 계정 소속 부서 (v4.308.9 · 교한 12/8 — 예전엔 처리 부서 check_dept 를 붙여 늘 「구매자재팀」으로 나왔다)
+export function asRequestHtml(list, urls, sender = '', deptOf = null) {
+  const teamOf = (nm) => { const d = String(deptOf?.get(String(nm || '').trim()) || '').trim(); return d ? (d.endsWith('팀') ? d : d + '팀') : '' }
   const sheet = (r) => {
     const ph = (r.ex_photos || []).map((p) => urls.get(p)).filter(Boolean)
     const first = ph[0], rest = ph.slice(1)
@@ -89,7 +91,7 @@ export function asRequestHtml(list, urls, sender = '') {
     <div><b>수신</b> <span contenteditable="true" class="ed">${esc(r.vendor_name || '해당 품목 담당 업체')}</span> A/S 담당자님</div>
     <div><b>발신</b> 진선테크 구매자재팀${sender ? ` ${esc(sender)}` : ''}</div>
     <div><b>유형</b> ${esc(r.ex_type)} 교환</div>
-    <div><b>요청자</b> ${esc(r.requester || '-')}${r.check_dept ? ` (${esc(r.check_dept)})` : ''}</div>
+    <div><b>요청자</b> ${esc(r.requester || '-')}${teamOf(r.requester) ? ` (${esc(teamOf(r.requester))})` : ''}</div>
   </div>
   <table>
     <thead><tr><th style="width:30%">${esc(r.ex_type)} 사진</th><th>기준코드 / 품명</th><th style="width:24%">제조사 / 제조사품번</th><th class="c" style="width:11%">수량</th></tr></thead>
@@ -149,6 +151,9 @@ export async function openAsRequest(listOrLoad, sender = '') {
     const list = typeof listOrLoad === 'function' ? await listOrLoad() : listOrLoad
     if (!list?.length) throw new Error('A/S 요청서를 만들 교환 접수를 찾지 못했습니다')
     const urls = await photoUrls(list.flatMap((r) => r.ex_photos || []))
-    win.document.open(); win.document.write(asRequestHtml(list, urls, sender)); win.document.close()
+    // 요청자 소속 — 계정 부서 (pm_todo_people: 승인된 사람 이름 · 부서). 못 읽으면 팀 표시 없이
+    const { data: ppl, error: pe } = await supabase.rpc('pm_todo_people')
+    const deptOf = pe ? null : new Map((ppl || []).map((p) => [String(p.name || '').trim(), p.dept]))
+    win.document.open(); win.document.write(asRequestHtml(list, urls, sender, deptOf)); win.document.close()
   } catch (e) { win.close(); throw e }
 }
