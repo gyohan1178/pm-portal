@@ -2,6 +2,34 @@ import { aiTeamOk } from '../lib/aiProposals'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 
+// ── 부서별 기본 메뉴 권한 (v4.310.0) ──
+//   pm_settings 'dept_menu_scope' = { 부서: [섹션 키 …] } · 회원 관리 「부서별 기본 권한」에서 관리자가 정한다
+//   계정 menu_scope 에 '@dept' 가 있으면 「부서 기본 + 이 사람에게 더 준 것」, 없으면 예전 그대로(직접 지정 · 전체)
+//   'p:/주소' = 그 화면 하나만 더 열어 줌 (분류 권한 밖이어도)
+export const DEPT_SCOPE_KEY = 'dept_menu_scope'
+let DEPT_SCOPE = null
+export const getDeptScope = () => DEPT_SCOPE
+export const setDeptScope = (v) => { DEPT_SCOPE = v && typeof v === 'object' && !Array.isArray(v) ? v : null }
+//   strict = 못 받으면 오류로 (첫 로그인 프로필 조회 — 오류면 15초마다 다시 받는다. 조용히 넘기면 부서 기본 계정이 새로고침 전까지 막힌다)
+export async function loadDeptScope(strict = false) {
+  try {
+    const { data, error } = await supabase.from('pm_settings').select('value').eq('key', DEPT_SCOPE_KEY).maybeSingle()
+    if (error) throw error
+    setDeptScope(data?.value || null)
+  } catch (e) { if (strict) throw e /* 아니면 받아 둔 값 그대로 — 넓게 열지 않는다 */ }
+  return DEPT_SCOPE
+}
+// 'p:/주소' · 고객사 화면은 'p:/customer/*/purchase' 처럼 고객사 자리를 * 로 (어느 고객사든 그 화면)
+export const extraPaths = (profile) => (Array.isArray(profile?.menu_scope) ? profile.menu_scope : [])
+  .filter((k) => typeof k === 'string' && k.startsWith('p:/')).map((k) => k.slice(2).replace(/\/+$/, ''))
+// 따로 연 화면과 주소가 정확히 같은가 (앞부분만 같은 하위 화면은 열지 않는다)
+export function matchExtra(x, pathname) {
+  const p = String(pathname || '').replace(/\/+$/, '')
+  if (!x.includes('*')) return p === x
+  return new RegExp('^' + x.split('*').map((t) => t.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+') + '$').test(p)
+}
+export const followsDept = (profile) => Array.isArray(profile?.menu_scope) && profile.menu_scope.includes('@dept')
+
 // 현재 로그인 사용자의 프로필(role, status) 조회
 export function useProfile(session) {
   return useQuery({
@@ -10,11 +38,10 @@ export function useProfile(session) {
     // 못 받았으면(인터넷 · 서버 붐빔) 15초마다 저절로 다시 — 「계정 정보를 받지 못했습니다」 화면이 혼자 풀리게 (v4.288.0)
     refetchInterval: (q) => (q.state.status === 'error' && q.state.data === undefined ? 15 * 1000 : false),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('pm_profiles')
-        .select('*')
-        .eq('id', session.user.id)
-        .maybeSingle()
+      const [{ data, error }] = await Promise.all([
+        supabase.from('pm_profiles').select('*').eq('id', session.user.id).maybeSingle(),
+        loadDeptScope(true),   // 부서별 기본 권한 — 프로필과 같이 받아야 첫 화면 권한 판단이 맞다
+      ])
       if (error) throw error
       return data
     },
@@ -75,7 +102,10 @@ export const myProfileQuery = {
   queryFn: async () => {
     const user = await myAuthUser()
     if (!user) return null
-    const { data } = await supabase.from('pm_profiles').select('*').eq('id', user.id).maybeSingle()
+    const [{ data }] = await Promise.all([
+      supabase.from('pm_profiles').select('*').eq('id', user.id).maybeSingle(),
+      DEPT_SCOPE ? null : loadDeptScope(),
+    ])
     return data
   },
 }
@@ -154,7 +184,14 @@ export function allowedSections(profile) {
   if (!profile) return []
   if (profile.role === 'field_edit' || profile.role === 'field_view') return ['floor'] // 현장 role = 현장만
   const ms = profile.menu_scope
-  if (Array.isArray(ms) && ms.length > 0) return ms
+  if (Array.isArray(ms) && ms.length > 0) {
+    const own = ms.filter((k) => k !== '@dept' && !(typeof k === 'string' && k.startsWith('p:')))
+    if (!ms.includes('@dept')) return own   // 예전 방식 — 직접 지정한 섹션
+    // 부서 기본 + 이 사람에게 더 준 섹션 · 업무 흐름 켬/끔은 사람 설정이 있으면 그것
+    const base = Array.isArray(DEPT_SCOPE?.[profile.dept]) ? DEPT_SCOPE[profile.dept] : []
+    const ownFlow = own.includes('flow') || own.includes('-flow')
+    return [...new Set([...base.filter((k) => !(ownFlow && (k === 'flow' || k === '-flow'))), ...own])]
+  }
   return null // 지정 없음 = 전체
 }
 // 업무 흐름을 볼 수 있나 — menu_scope 에 '-flow' 가 있으면 막음. 'flow' 가 있거나 둘 다 없으면(예전 계정) 허용
@@ -215,13 +252,16 @@ export function landingPath(profile) {
     if (a.includes('home') && profile?.role !== 'viewer') return '/control-tower'   // 조회 계정은 관제탑을 못 본다
     // 업무 흐름을 막은 계정 (v4.100.0) — 허용된 첫 섹션으로. 아무것도 없으면 자재 요청(누구나 접근)
     const k = a.find((x) => SECTION_LANDING[x])
-    return k ? SECTION_LANDING[k] : '/material-request'
+    return k ? SECTION_LANDING[k] : ((extraPaths(profile)[0] || '').replace('*', 'ax') || '/material-request')   // 분류 없이 화면만 연 계정은 그 화면으로 (v4.310.0)
   }
   return '/control-tower'   // 여기까지 오는 경우는 없다 (전체 접근 계정은 위에서 업무 흐름으로)
 }
 
 // 특정 경로 접근 가능? (섹션 제한 계정 대응)
 export function canAccessPath(profile, pathname) {
+  // 이 사람에게 따로 더 연 화면 (v4.310.0 · 'p:/주소') — 현장 전용 계정은 해당 없음
+  //   분류 권한 대신일 뿐 — 조회 계정 · 팀 제한(관제탑 · 할 일 · AI 제안함 · 복구) 규칙은 그대로 먼저 본다
+  const extraOK = !isFieldOnly(profile) && extraPaths(profile).some((x) => matchExtra(x, pathname))
   // 자재 요청은 누구나 접근한다 — 현장에서 요청을 내야 하기 때문이다.
   // 처리(불출·발주)는 화면 안에서 편집 권한으로 다시 가린다.
   if (pathname === '/material-request') return true
@@ -242,7 +282,7 @@ export function canAccessPath(profile, pathname) {
 
   // BOM 은 영업도 연다 — 견적 접수에 BOM 이 없으면 영업이 고객 BOM 을 올린다 (v4.92.1)
   //   기초자료(기준코드 DB · 협력사 …) 권한까지 줄 필요 없이 BOM 화면만
-  if (/^\/customer\/[^/]+\/bom$/.test(pathname)) return !isFieldOnly(profile) && (canAccessSection(profile, 'master') || canAccessSection(profile, 'sales'))
+  if (/^\/customer\/[^/]+\/bom$/.test(pathname)) return extraOK || (!isFieldOnly(profile) && (canAccessSection(profile, 'master') || canAccessSection(profile, 'sales')))
 
   // 🤖 AI 제안함 — 구매자재팀(+관리자)만 (v4.279.0 · DB 도 같은 규칙)
   if (pathname === '/ai-proposals') return aiTeamOk(profile)
@@ -257,9 +297,9 @@ export function canAccessPath(profile, pathname) {
     // 관제탑은 지정한 사람만 본다.
     // menu_scope 에 'home' 이 있어야 하며, 없으면 landingPath 로 보낸다.
     if (isFieldOnly(profile) || profile?.role === 'viewer') return false
-    return canAccessSection(profile, 'home')
+    return canAccessSection(profile, 'home') || extraOK
   }
-  return canAccessSection(profile, sec)
+  return canAccessSection(profile, sec) || extraOK
 }
 
 // 세션 없이 현재 사용자 프로필 조회 (profile prop 못 받는 컴포넌트용)

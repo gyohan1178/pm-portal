@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react'
 import { toast, toastError, toastSuccess } from '../../lib/toast'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
-import { ROLE_LABEL, SECTIONS, allowedSections, DEPTS } from '../../hooks/useProfile'
+import { ROLE_LABEL, SECTIONS, allowedSections, DEPTS, DEPT_SCOPE_KEY, getDeptScope, setDeptScope, loadDeptScope, extraPaths, followsDept, sectionOfPath } from '../../hooks/useProfile'
+import { MENU_META } from '../../components/layout/Sidebar'
 import { ResizableTable } from '../../components/ResizableTable'
 import { useTableSort } from '../../hooks/useTableSort'
 import { SkeletonRows, SkeletonCards } from '../../components/ux/Skeleton'
@@ -40,6 +41,9 @@ export default function UserManagement() {
   const [tab, setTab] = useState('pending')
   const [myId, setMyId] = useState(null)
   const [scopeEdit, setScopeEdit] = useState(null) // 메뉴권한 편집 중인 프로필
+  const [deptEdit, setDeptEdit] = useState(false)  // 부서별 기본 권한 창 (v4.310.0)
+  const [deptScope, setDeptScopeState] = useState(() => getDeptScope())
+  useEffect(() => { loadDeptScope().then((v) => setDeptScopeState(v)) }, [])
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setMyId(data?.user?.id)) }, [])
   const { data: profiles = [], isLoading } = useQuery({ queryKey: ['profiles'], queryFn: fetchProfiles })
 
@@ -128,11 +132,15 @@ export default function UserManagement() {
       <PageHead crumb="관리" title="회원 관리"
         desc="가입 신청 승인 · 부서 · 권한 설정 (관리자 / 편집 / 조회). 부서는 수주대장 화면 구분 · 알림 · 할 일 담당에 쓰고, 메뉴 권한은 보이는 메뉴만 정합니다. 「팀장급」은 첫 화면 업무 흐름에서 모든 부서를 봅니다 (그 밖은 내 부서 · 제조만)." />
 
+      <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1 bg-slate-100 rounded-lg p-1 w-fit">
         {[['pending', `승인 대기 ${pending.length}`], ['active', `활성 ${active.length}`], ['rejected', `거절 ${rejected.length}`]].map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap ${tab === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500'}`}>{label}</button>
         ))}
+      </div>
+        <button data-dept-scope-open onClick={() => setDeptEdit(true)}
+          className="ml-auto px-3 py-1.5 text-xs font-bold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">🏢 부서별 기본 권한</button>
       </div>
 
       {kakao && tab === 'active' && targets.length > 0 && (
@@ -244,7 +252,7 @@ export default function UserManagement() {
                       {tab === 'active' && (
                         <div className="mt-1">
                           <button onClick={() => setScopeEdit(p)} className="text-[11px] text-indigo-500 hover:underline">
-                            {allowedSections(p) === null ? '전체 메뉴' : `${allowedSections(p).filter((k) => k !== 'flow' && k !== '-flow').length}개 메뉴${allowedSections(p).includes('-flow') ? ' · 흐름 끔' : ''}`} ✎
+                            {scopeLabel(p)} ✎
                           </button>
                         </div>
                       )}
@@ -273,40 +281,169 @@ export default function UserManagement() {
           </div>
         </>
       )}
-      {scopeEdit && <ScopeModal profile={scopeEdit} onSave={saveScope} onClose={() => setScopeEdit(null)} />}
+      {scopeEdit && <ScopeModal profile={scopeEdit} deptScope={deptScope} onSave={saveScope} onClose={() => setScopeEdit(null)} />}
+      {deptEdit && <DeptScopeModal value={deptScope} onClose={() => setDeptEdit(false)}
+        onSaved={(v) => { setDeptScope(v); setDeptScopeState(v); qc.invalidateQueries({ queryKey: ['profiles'] }); qc.invalidateQueries({ queryKey: ['myProfile'] }); qc.invalidateQueries({ queryKey: ['profile'] }); setDeptEdit(false) }} />}
     </div>
   )
 }
 
-// 메뉴별 접근 권한 편집 모달
-function ScopeModal({ profile, onSave, onClose }) {
-  const init = allowedSections(profile)
-  const [all, setAll] = useState(init === null)
-  const [sel, setSel] = useState(new Set((init || []).filter((k) => k !== 'flow' && k !== '-flow')))
-  // 업무 흐름 (v4.100.0) — 기록이 없던 계정은 켜진 것으로 시작. 저장할 때 'flow' 또는 '-flow' 로 남긴다
-  const [flowOn, setFlowOn] = useState(!(init || []).includes('-flow'))
-  const toggle = (k) => setSel(p => { const n = new Set(p); n.has(k) ? n.delete(k) : n.add(k); return n })
+// 권한 표시 한 줄 — 전체 / 부서 기본 + 추가 / 직접 n개 (v4.310.0)
+function scopeLabel(p) {
+  const a = allowedSections(p)
+  if (a === null) return '전체 메뉴'
+  const n = a.filter((k) => k !== 'flow' && k !== '-flow').length
+  const x = extraPaths(p).length
+  const flowOff = a.includes('-flow') ? ' · 흐름 끔' : ''
+  if (followsDept(p)) return `부서 기본${x ? ` + 화면 ${x}` : ''}${flowOff}`
+  return `${n}개 메뉴${x ? ` + 화면 ${x}` : ''}${flowOff}`
+}
+
+// 따로 열어 줄 수 있는 화면 — 메뉴 이름표(MENU_META) 기준 · 고객사별 화면은 고객사 자리를 * 로 (어느 고객사든)
+const CS_SCREENS = [
+  ['/customer/*/purchase', '🛒', '구매발주 (고객사별)'], ['/customer/*/short', '🚨', '부족자재 (고객사별)'], ['/customer/*/cpo', '📑', '고객사 PO (고객사별)'],
+  ['/customer/*/forecast', '📈', '포캐스트 (고객사별)'], ['/customer/*/bom', '🧬', 'BOM (고객사별)'], ['/customer/*/reqbom', '🧮', '소요량 조회 (고객사별)'],
+]
+// 누구나 열리거나 예전 주소 · 계정 종류 · 팀으로 따로 막는 화면(관제탑 · 할 일 · AI 제안함 · 활동 이력)은 화면 하나씩 열기에서 뺀다
+const SKIP = new Set(['/restore', '/finder', '/lot', '/material-request', '/doc-request', '/flow', '/help', '/control-tower', '/todo', '/ai-proposals', '/activity', '/upload'])
+const SCREENS = [
+  ...Object.entries(MENU_META).filter(([to]) => !SKIP.has(to)).map(([to, [ic, label]]) => [to, ic, label]),
+  ...CS_SCREENS,
+]
+const secLabel = (k) => SECTIONS.find((s) => s.key === k)?.label || k
+
+// 부서별 기본 권한 — 부서 × 분류 체크표 · pm_settings 에 저장 (v4.310.0)
+function DeptScopeModal({ value, onClose, onSaved }) {
+  const KEYS = SECTIONS.map((s) => s.key)
+  const [m, setM] = useState(() => {
+    const o = {}
+    for (const d of DEPTS) o[d] = Array.isArray(value?.[d]) ? new Set(value[d].filter((k) => k !== '-flow')) : null
+    return o
+  })
+  const [busy, setBusy] = useState(false)
+  const toggle = (d, k) => setM((p) => { const n = { ...p }; const s2 = new Set(n[d] || ['flow']); s2.has(k) ? s2.delete(k) : s2.add(k); n[d] = s2; return n })
+  async function save() {
+    setBusy(true)
+    const v = {}
+    for (const d of DEPTS) if (m[d]) v[d] = [...m[d]].concat(m[d].has('flow') ? [] : ['-flow'])
+    const { error } = await supabase.from('pm_settings').upsert({ key: DEPT_SCOPE_KEY, value: v, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    setBusy(false)
+    if (error) { toastError('부서별 기본 권한 저장 실패 — ' + error.message); return }
+    toastSuccess('부서별 기본 권한 저장됨 — 「부서 기본 따르기」 계정에 바로 적용됩니다')
+    onSaved(v)
+  }
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl p-5" data-dept-scope-modal>
+        <h3 className="text-base font-bold text-slate-800 mb-1">🏢 부서별 기본 권한</h3>
+        <p className="text-xs text-slate-400 mb-3">계정 권한을 「부서 기본 따르기」로 두면 그 사람의 부서 줄이 기본 권한이 됩니다. 사람마다 더 줄 것은 계정 권한 창에서 「+ 추가」로 줍니다. 아직 안 정한 부서(— 표시)를 따르는 계정은 따로 더 준 것만 열립니다.</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs border-collapse">
+            <thead><tr className="bg-slate-50">
+              <th className="px-2 py-2 text-left border-b-2 border-slate-200 whitespace-nowrap">부서</th>
+              {SECTIONS.map((sec) => <th key={sec.key} className="px-1.5 py-2 border-b-2 border-slate-200 whitespace-nowrap font-bold text-slate-600">{sec.label}</th>)}
+            </tr></thead>
+            <tbody>{DEPTS.map((d) => (
+              <tr key={d} className="border-b border-slate-100" data-dept-row={d}>
+                <td className="px-2 py-1.5 font-bold text-slate-700 whitespace-nowrap">{d}{!m[d] && <span className="ml-1 text-slate-300 font-normal">—</span>}</td>
+                {KEYS.map((k) => (
+                  <td key={k} className="text-center py-1.5">
+                    <input type="checkbox" className="rounded" data-dept-cell={`${d}:${k}`}
+                      checked={!!m[d]?.has(k) || (k === 'flow' && !m[d])} onChange={() => toggle(d, k)} />
+                  </td>
+                ))}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <div className="flex gap-2 justify-end mt-4">
+          <button onClick={onClose} className="px-3 py-1.5 text-sm font-semibold text-slate-500 rounded-lg hover:bg-slate-100">취소</button>
+          <button onClick={save} disabled={busy} data-dept-scope-save className="px-3 py-1.5 text-sm font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50">{busy ? '저장 중…' : '저장'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// 계정 메뉴 권한 — 전체 / 부서 기본 따르기 + 추가 / 직접 지정 + 화면 하나씩 더 열기 (v4.310.0)
+function ScopeModal({ profile, deptScope, onSave, onClose }) {
+  const ms = Array.isArray(profile.menu_scope) ? profile.menu_scope : []
+  const [mode, setMode] = useState(!ms.length ? 'all' : followsDept(profile) ? 'dept' : 'direct')
+  const own = ms.filter((k) => k !== '@dept' && k !== 'flow' && k !== '-flow' && !String(k).startsWith('p:'))
+  const [sel, setSel] = useState(new Set(own))
+  // 업무 흐름 (v4.100.0) — 기록이 없던 계정은 켜진 것으로 시작. 저장할 때 'flow' 또는 '-flow' 로 남긴다
+  const deptBase = Array.isArray(deptScope?.[profile.dept]) ? deptScope[profile.dept] : null
+  const [flowOn, setFlowOn] = useState(() => ms.includes('-flow') ? false : ms.includes('flow') ? true : !(mode === 'dept' && deptBase?.includes('-flow')))
+  const [extras, setExtras] = useState(extraPaths(profile))
+  const [pick, setPick] = useState('')
+  const toggle = (k) => setSel(p => { const n = new Set(p); n.has(k) ? n.delete(k) : n.add(k); return n })
+  const baseHas = (k) => mode === 'dept' && !!deptBase?.includes(k)
+  const covered = (to) => { const sec = sectionOfPath(to); return mode === 'all' || sel.has(sec) || baseHas(sec) }
+  const choices = SCREENS.filter(([to]) => !extras.includes(to) && !covered(to))
+  function addExtra() { if (pick && !extras.includes(pick)) setExtras([...extras, pick]); setPick('') }
+  function save() {
+    if (mode === 'all') return onSave(profile.id, null)
+    const flowK = flowOn ? 'flow' : '-flow'
+    const secs = [...sel].filter((k) => !baseHas(k))
+    const px = extras.map((x) => 'p:' + x)
+    // 부서 기본 따르기 — 업무 흐름이 부서 기본과 같으면 남기지 않는다 (나중에 부서 기본을 바꾸면 따라가게)
+    const deptFlowOn = !deptBase?.includes('-flow')
+    onSave(profile.id, mode === 'dept' ? ['@dept', ...secs, ...(flowOn === deptFlowOn ? [] : [flowK]), ...px] : [...secs, flowK, ...px])
+  }
+  const meta = (to) => SCREENS.find(([t]) => t === to) || [to, '📌', to]
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-5 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()} data-scope-modal>
         <h3 className="text-base font-bold text-slate-800 mb-1">{profile.name} · 메뉴 권한</h3>
-        <p className="text-xs text-slate-400 mb-4">접근 가능한 상위 메뉴를 지정합니다. 지정 안 된 메뉴는 보이지 않고 URL 직접 접근도 차단됩니다.</p>
-        <label className="flex items-center gap-2 text-sm font-bold text-slate-700 mb-3 cursor-pointer">
-          <input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} className="rounded" />
-          전체 메뉴 접근 (제한 없음)
-        </label>
-        <div className={`space-y-2 mb-4 ${all ? 'opacity-40 pointer-events-none' : ''}`}>
-          {SECTIONS.map(sec => (
-            <label key={sec.key} className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer" data-scope={sec.key}>
-              <input type="checkbox" checked={sec.key === 'flow' ? flowOn : sel.has(sec.key)} onChange={() => (sec.key === 'flow' ? setFlowOn((v) => !v) : toggle(sec.key))} className="rounded" />
-              {sec.label}
-              {sec.key === 'flow' && <span className="text-[11px] text-slate-400">— 끄면 메뉴 · 첫 화면에서 빠짐</span>}
-            </label>
+        <p className="text-xs text-slate-400 mb-3">지정 안 된 메뉴는 보이지 않고 주소로 직접 들어와도 막힙니다. 부서: <b className="text-slate-600">{profile.dept || '없음'}</b></p>
+        <div className="flex gap-1 bg-slate-100 rounded-lg p-1 mb-3 text-xs font-semibold">
+          {[['all', '전체 메뉴'], ['dept', '부서 기본 따르기'], ['direct', '직접 지정']].map(([k, l]) => (
+            <button key={k} data-scope-mode={k} onClick={() => setMode(k)}
+              className={`flex-1 px-2 py-1.5 rounded-md ${mode === k ? 'bg-white shadow-sm text-indigo-700' : 'text-slate-500'}`}>{l}</button>
           ))}
         </div>
+        {mode === 'dept' && !deptBase && (
+          <p className="mb-3 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">⚠ 「{profile.dept || '부서 없음'}」 부서는 기본 권한을 아직 안 정했습니다 — 지금은 아래에서 더 준 것만 열립니다. 「🏢 부서별 기본 권한」에서 먼저 정해 주세요.</p>
+        )}
+        {mode !== 'all' && (<>
+          <p className="text-[11px] font-bold text-slate-500 mb-1.5">{mode === 'dept' ? '분류 — 회색 체크는 부서 기본, 나머지는 이 사람에게만 더 줌' : '분류'}</p>
+          <div className="space-y-1.5 mb-3">
+            {SECTIONS.map(sec => {
+              const base = sec.key !== 'flow' && baseHas(sec.key)
+              return (
+                <label key={sec.key} className={`flex items-center gap-2 text-sm cursor-pointer ${base ? 'text-slate-400' : 'text-slate-600'}`} data-scope={sec.key}>
+                  <input type="checkbox" disabled={base} checked={sec.key === 'flow' ? flowOn : base || sel.has(sec.key)} onChange={() => (sec.key === 'flow' ? setFlowOn((v) => !v) : toggle(sec.key))} className="rounded" />
+                  {sec.label}
+                  {base && <span className="text-[11px] text-slate-400">부서 기본</span>}
+                  {mode === 'dept' && !base && sec.key !== 'flow' && sel.has(sec.key) && <span className="text-[11px] font-bold text-indigo-600">+ 추가</span>}
+                  {sec.key === 'flow' && <span className="text-[11px] text-slate-400">— 끄면 메뉴 · 첫 화면에서 빠짐</span>}
+                </label>
+              )
+            })}
+          </div>
+          <p className="text-[11px] font-bold text-slate-500 mb-1.5">+ 화면 하나씩 더 열기 <span className="font-normal text-slate-400">— 위 분류 권한이 없어도 이 화면만 열림</span></p>
+          <div className="flex flex-wrap gap-1.5 mb-2" data-scope-extras>
+            {extras.length === 0 && <span className="text-[11px] text-slate-300">없음</span>}
+            {extras.map((to) => { const [, ic, label] = meta(to); return (
+              <span key={to} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11.5px] text-indigo-700" title={`${to} · ${secLabel(sectionOfPath(to))}`}>
+                {ic} {label}<button onClick={() => setExtras(extras.filter((x) => x !== to))} className="ml-0.5 text-indigo-400 hover:text-rose-500" title="빼기">✕</button>
+              </span>) })}
+          </div>
+          <div className="flex gap-1.5 mb-4">
+            <select value={pick} onChange={(e) => setPick(e.target.value)} data-scope-pick className="flex-1 min-w-0 px-2 py-1.5 text-xs border border-slate-200 rounded-lg">
+              <option value="">화면 고르기 ({choices.length})</option>
+              {SECTIONS.filter((sec) => choices.some(([to]) => sectionOfPath(to) === sec.key)).map((sec) => (
+                <optgroup key={sec.key} label={sec.label}>
+                  {choices.filter(([to]) => sectionOfPath(to) === sec.key).map(([to, ic, label]) => <option key={to} value={to}>{ic} {label}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <button onClick={addExtra} disabled={!pick} data-scope-add className="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 disabled:opacity-40">+ 추가</button>
+          </div>
+        </>)}
         <div className="flex gap-2 justify-end">
           <button onClick={onClose} className="px-3 py-1.5 text-sm font-semibold text-slate-500 rounded-lg hover:bg-slate-100">취소</button>
-          <button onClick={() => onSave(profile.id, all ? null : [...sel, flowOn ? 'flow' : '-flow'])} data-scope-save className="px-3 py-1.5 text-sm font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">저장</button>
+          <button onClick={save} data-scope-save className="px-3 py-1.5 text-sm font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">저장</button>
         </div>
       </div>
     </div>

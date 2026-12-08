@@ -1,5 +1,5 @@
-import { useState, useEffect, createContext, useContext, Fragment } from 'react'
-import { isFieldOnly, canAccessSection, canSeeFlow, isPurchasing, myAuthUser, sectionOfPath } from '../../hooks/useProfile'
+import { useState, useEffect, createContext, useContext } from 'react'
+import { isFieldOnly, canAccessSection, canSeeFlow, isPurchasing, myAuthUser, sectionOfPath, canAccessPath, extraPaths } from '../../hooks/useProfile'
 import { NavLink, useLocation } from 'react-router-dom'
 import { APP_VERSION, CHANGELOG } from '../../lib/version'
 import { loadChangelogOld } from '../../lib/loadChangelogOld'
@@ -58,7 +58,7 @@ function useFlowFresh(profile, on) {
 }
 
 // 즐겨찾기에 표시할 이름·아이콘
-const MENU_META = {
+export const MENU_META = {
   '/restore': ['↩','삭제 기록'],
   '/quality/lot': ['🏷','로트 관리'],
   '/quality/tech-docs': ['📚','기술 문서'],
@@ -140,6 +140,9 @@ function railGroupOf(pathname, vis = {}) {
 }
 // 새 메뉴 안에서는 분류 머리(접기)를 그리지 않고 늘 펼친다
 const RailModeCtx = createContext(false)
+// 분류 권한은 없고 그 안 화면 몇 개만 따로 연 사람 (v4.310.0) — 그 분류에서는 연 화면만 보인다
+const RestrictCtx = createContext(null)
+const extraGroupOf = (p) => (p === '/erp' || p === '/activity' || p === '/backup' ? 'etc' : railGroupOf(p))
 
 // 메뉴 개인화 — 편집 모드일 때 각 항목에 ★·숨김 버튼이 나타난다.
 // 숨김은 권한이 아니라 본인 사이드바 정리 기능이다 (주소로 접근하면 열림).
@@ -298,6 +301,7 @@ function useAlertCounts(buy = false) {
 
 function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const prefs = useContext(MenuPrefsCtx)
+  const restrict = useContext(RestrictCtx)
   // also — 같은 묶음의 다른 화면 주소 (v4.187.0 메뉴 묶음) : 그 화면에 있어도 이 줄이 켜진다
   const { pathname } = useLocation()
   const alsoOn = (also || []).some((a) => (a instanceof RegExp ? a.test(pathname) : pathname === a || pathname.startsWith(a + '/')))
@@ -306,6 +310,7 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
 
   // 편집 중이 아니면 숨긴 항목은 그리지 않는다
   if (hidden && !prefs?.editing) return null
+  if (restrict && !restrict(to)) return null
 
   const link = (
     <NavLink to={to} end={end} onClick={onNavigate}
@@ -512,11 +517,14 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     if (error) toastError('그룹 순서 저장 실패 — ' + error.message)
   }
   // 권한이 없어 안 보이는 그룹은 건너뛰고, 보이는 그룹끼리만 자리를 바꾼다.
+  // v4.310.0 — 분류 권한이 있거나, 그 분류 안 화면을 따로 연 사람에게 보인다 (그때는 연 화면만)
+  const extraGroups = new Set(fieldOnly ? [] : extraPaths(profile).map(extraGroupOf))   // 현장 전용 계정은 따로 연 화면이 막혀 있다
+  const sectionOK = (k) => canAccessSection(profile, k === 'etc' ? 'master' : k)
+  const groupOn = (k) => sectionOK(k) || extraGroups.has(k)
+  const restrictFor = (k) => (sectionOK(k) ? null : (to) => canAccessPath(profile, to))
   const groupVisible = {
-    mat: canAccessSection(profile, 'mat'), buy: canAccessSection(profile, 'buy'),
-    sales: canAccessSection(profile, 'sales'), floor: canAccessSection(profile, 'floor'),
-    quality: canAccessSection(profile, 'quality'), report: canAccessSection(profile, 'report'),
-    master: canAccessSection(profile, 'master'), etc: canAccessSection(profile, 'master'),
+    mat: groupOn('mat'), buy: groupOn('buy'), sales: groupOn('sales'), floor: groupOn('floor'),
+    quality: groupOn('quality'), report: groupOn('report'), master: groupOn('master'), etc: groupOn('etc'),
   }
   function moveGroup(k, dir) {
     const list = [...orderedGroups]
@@ -560,7 +568,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   const GROUP_EL = {
     mat: (mv) => (<>
         {/* 📦 자재 */}
-        {canAccessSection(profile, 'mat') && (
+        {groupOn('mat') && (
         <CollapseSection mover={mv} label="📦 자재" sKey="mat">
           <MenuItem to="/search"    icon="🔎" onNavigate={onNavigate}>통합 검색</MenuItem>
           <MenuItem to="/inventory" icon="📦" onNavigate={onNavigate}>재고현황</MenuItem>
@@ -575,7 +583,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
     buy: (mv) => (<>
         {/* 🛒 구매 — 부족 확인부터 발주·입고·단가까지 한 흐름 */}
-        {canAccessSection(profile, 'buy') && (
+        {groupOn('buy') && (
         <CollapseSection mover={mv} label="🛒 구매" sKey="buy">
           <MenuItem to={`/customer/${pcs}/purchase`} icon="🛒" onNavigate={onNavigate} badge={isPurchasing(profile) ? alerts['/purchase'] : 0}>구매발주</MenuItem>
           <MenuItem to="/inbound" icon="📥" onNavigate={onNavigate}>입고</MenuItem>
@@ -588,7 +596,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
     sales: (mv) => (<>
         {/* 🤝 영업 */}
-        {canAccessSection(profile, 'sales') && (
+        {groupOn('sales') && (
         <CollapseSection mover={mv} label="🤝 영업" sKey="sales">
           <MenuItem to="/orders" icon="📨" onNavigate={onNavigate} badge={isPurchasing(profile) ? alerts['/orders'] : 0}>수주대장</MenuItem>
           <MenuItem to={`/customer/${pcs}/cpo`} icon="📑" onNavigate={onNavigate}>고객사 PO</MenuItem>
@@ -600,7 +608,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
     floor: (mv) => (<>
         {/* 자재 요청 — 현장 섹션 권한이 없어도 보이게 (누구나 요청 가능) */}
-        {!canAccessSection(profile, 'floor') && (
+        {!groupOn('floor') && (
           <div className="py-1 border-b border-slate-200">
             <MenuItem to="/material-request" icon="🙋" onNavigate={onNavigate} badge={alerts['/material-request']}>자재 요청</MenuItem>
             <MenuItem to="/doc-request" icon="📎" onNavigate={onNavigate} badge={docBadge}>자료 요청</MenuItem>
@@ -608,7 +616,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         )}
 
         {/* 🏭 현장 */}
-        {canAccessSection(profile, 'floor') && (
+        {groupOn('floor') && (
         <CollapseSection mover={mv} label="🏭 현장" sKey="floor">
           <MenuItem to="/field-search" icon="🔎" onNavigate={onNavigate}>현장 검색</MenuItem>
           <MenuItem to="/material-request" icon="🙋" onNavigate={onNavigate} badge={alerts['/material-request']}>자재 요청</MenuItem>
@@ -623,7 +631,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
     quality: (mv) => (<>
         {/* 🔬 품질 — 초도품 진행관리 · 초도품(FAI) · 설계변경(CN) 이력 · 도면 배포이력 · 로트 관리 */}
-        {canAccessSection(profile, 'quality') && (
+        {groupOn('quality') && (
         <CollapseSection mover={mv} label="🔬 품질" sKey="quality">
           <MenuItem to="/quality/fa-progress" icon="🚦" onNavigate={onNavigate} also={['/quality/fai']}>초도품 (진행 · 자재 매칭)</MenuItem>
           <MenuItem to="/quality/cn" icon="🔁" onNavigate={onNavigate}>설계변경(CN) 이력</MenuItem>
@@ -636,7 +644,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
     report: (mv) => (<>
         {/* 📊 분석 */}
-        {canAccessSection(profile, 'report') && (
+        {groupOn('report') && (
         <CollapseSection mover={mv} label="📊 분석" sKey="report" defaultOpen={false}>
           <MenuItem to="/weekly"             icon="📄" onNavigate={onNavigate}>주간업무보고</MenuItem>
           <MenuItem to="/purchase-dashboard" icon="💰" onNavigate={onNavigate}>매입 대시보드</MenuItem>
@@ -652,7 +660,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
     master: (mv) => (<>
         {/* ⚙️ 기초자료 — 자주 보는 마스터만 */}
-        {canAccessSection(profile, 'master') && (
+        {groupOn('master') && (
         <CollapseSection mover={mv} label="⚙️ 기초자료" sKey="master" defaultOpen={false}>
           <MenuItem to="/master/items" icon="🗂️" onNavigate={onNavigate} also={['/master/codemap']}>기준코드 (DB · 매핑)</MenuItem>
           <MenuItem to={`/customer/${pcs}/bom`} icon="🧬" onNavigate={onNavigate}>BOM</MenuItem>
@@ -662,7 +670,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </>),
     etc: (mv) => (<>
         {/* 🔧 기타 — 가끔 쓰는 것. 기본 접힘 */}
-        {canAccessSection(profile, 'master') && (
+        {groupOn('etc') && (
         <CollapseSection mover={mv} label="🔧 기타" sKey="etc" defaultOpen={false}>
           <MenuItem to="/erp"    icon="🔗" onNavigate={onNavigate}>ERP 연동</MenuItem>
           {isAdmin && <MenuItem to="/activity" icon="🗂" onNavigate={onNavigate}>활동 이력 · 용량</MenuItem>}
@@ -844,8 +852,8 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
                 favorites.length > 0 ? <div className="py-1">{favList}</div>
                   : <p className="px-4 py-3 text-xs text-slate-400 leading-relaxed">아직 고른 메뉴가 없습니다.<br/>아래 「⚙ 메뉴 정리」를 누르고 분류를 골라 가며 ★ 를 누르면 여기에 모입니다.</p>
               )}
-              {curKey !== 'home' && curKey !== 'fav' && GROUP_EL[curKey]?.(null)}
-              {curKey === 'master' && GROUP_EL.etc(null)}
+              {curKey !== 'home' && curKey !== 'fav' && <RestrictCtx.Provider value={restrictFor(curKey)}>{GROUP_EL[curKey]?.(null)}</RestrictCtx.Provider>}
+              {curKey === 'master' && <RestrictCtx.Provider value={restrictFor('etc')}>{GROUP_EL.etc(null)}</RestrictCtx.Provider>}
             </RailModeCtx.Provider>
             {prefsBar}
             {bottomBlock}
@@ -878,7 +886,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         {prefsBar}
 
         {/* 그룹 — 계정마다 순서를 바꿀 수 있다 (메뉴 정리 ▲▼) */}
-        {orderedGroups.map((k) => <Fragment key={k}>{GROUP_EL[k]?.(mover(k))}</Fragment>)}
+        {orderedGroups.map((k) => <RestrictCtx.Provider key={k} value={restrictFor(k)}>{GROUP_EL[k]?.(mover(k))}</RestrictCtx.Provider>)}
 
         {/* 하단 고정 — 관리자/회원/도움말 */}
         {bottomBlock}
