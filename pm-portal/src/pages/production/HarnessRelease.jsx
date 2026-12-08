@@ -50,6 +50,31 @@ export const todayKST = () => new Date(Date.now() + 9 * 3600000).toISOString().s
 const N = (s) => String(s ?? '').trim().replace(/\.0$/, '')
 const P = (s) => String(s ?? '').trim().toUpperCase()
 export const pnOf = (code) => String(code || '').replace(/^AX-/i, '')
+// 표 머리 정렬 (v4.308.1) — [키, 이름, 정렬]. 빈 값은 오름 · 내림 모두 맨 아래
+const HR_SORT_KEY = 'pm.hr.sort'
+const HR_COLS = [['po', 'PO / 라인 / 납품라인', 'left'], ['pn', '품번 (도번)', 'left'], ['name', '품명', 'left'], ['rev', 'SREV / BREV', 'center'],
+  ['left', '잔량', 'right'], ['due', '납기', 'left'], ['hs', '공정관리', 'left'], ['iss', '불출', 'center']]
+const HR_COLL = new Intl.Collator('ko', { numeric: true })   // 비교기 하나만 만들어 쓴다 (줄이 많아도 가볍게)
+const cmpTxt = (a, b) => HR_COLL.compare(String(a), String(b))
+// 저장된 정렬이 깨졌으면 버린다 — 없는 칸 · 방향이 1/-1 이 아님
+const okSort = (v) => (v && HR_COLS.some(([k]) => k === v.k) && (v.d === 1 || v.d === -1) ? v : null)
+export function hrSorter(sort, st) {
+  if (!sort) return () => 0   // 원래 순서 (조회 때 납기 · PO 순)
+  const key = {
+    po: (p) => `${String(p.po_number || '').trim()}${String(N(p.order_line)).padStart(6, '0')}${String(N(p.del_line)).padStart(6, '0')}`,
+    pn: (p) => pnOf(p.items?.std_code), name: (p) => p.items?.name || '', rev: (p) => p.item_rev || '',
+    left: (p) => leftOf(p), due: (p) => String(p.promise_date || '').slice(0, 10),
+    hs: (p) => (st?.[p.id]?.printed ? String(st[p.id].at || '') : ''),
+    iss: (p) => (p.material_issued ? 3 : st?.[p.id]?.printed ? 2 : 1),
+  }[sort.k]
+  if (!key) return () => 0
+  return (a, b) => {
+    const x = key(a), y = key(b)
+    const ex = x === '' || x == null, ey = y === '' || y == null
+    if (ex || ey) return ex === ey ? 0 : ex ? 1 : -1
+    return (typeof x === 'number' && typeof y === 'number' ? x - y : cmpTxt(x, y)) * sort.d
+  }
+}
 export const leftOf = (p) => Math.max(0, Number(p.qty_remaining ?? ((p.qty_ordered || 0) - (p.qty_received || 0))) || 0)
 const dDay = (d) => { if (!d) return null; const a = new Date(String(d).slice(0, 10)), b = new Date(todayKST()); return Math.round((a - b) / 86400000) }
 
@@ -162,6 +187,13 @@ export default function HarnessRelease() {
   const [pasteOpen, setPasteOpen] = useState(false)   // 공정관리 출도 기록 붙여넣어 불출 (v4.144.0)
   const [divF, setDivF] = useState('all')   // 구분 거르기 — 하네스 · 구매품 · 전장 (v4.147.0)
   const [cartOpen, setCartOpen] = useState(false)   // 🛒 발주 담기함 (v4.150.0 — 자재요청 · 소요량과 같은 담기함)
+  // 표 머리 눌러 정렬 (v4.308.1) — 한 번 오름 · 두 번 내림 · 세 번 원래 순서(납기순). 이 브라우저에 기억
+  const [sort, setSortRaw] = useState(() => { try { return okSort(JSON.parse(localStorage.getItem(HR_SORT_KEY))) } catch { return null } })
+  const setSort = (k) => setSortRaw((cur) => {
+    const nx = !cur || cur.k !== k ? { k, d: 1 } : cur.d === 1 ? { k, d: -1 } : null
+    try { nx ? localStorage.setItem(HR_SORT_KEY, JSON.stringify(nx)) : localStorage.removeItem(HR_SORT_KEY) } catch { /* 저장 못 해도 정렬은 된다 */ }
+    return nx
+  })
   const { data: cartRows = [] } = useQuery({ queryKey: ['poCart'], queryFn: fetchCart, staleTime: 30 * 1000 })
 
   // 구분 바로잡기 (v4.150.0) — 고객사 PO 구분은 품번 앞자리로 정해져(16 하네스 · 11 전장 · 나머지 구매품) 10번대 하네스(100139060 등)가 「구매품」이 된다
@@ -281,7 +313,7 @@ export default function HarnessRelease() {
     else if (tab !== 'all' && stage(p) !== tab) return false
     if (!kw) return true
     return `${p.po_number} ${pnOf(p.items?.std_code)} ${p.items?.name || ''} ${p.items?.manufacturer || ''} ${p.items?.manufacturer_code || ''}`.toLowerCase().includes(kw)
-  }), [dpos, st, tab, kw])
+  }).sort(hrSorter(sort, st)), [dpos, st, tab, kw, sort])
 
   const selRows = rows.filter(p => sel.has(p.id))
   const allOn = rows.length > 0 && rows.every(p => sel.has(p.id))
@@ -566,14 +598,12 @@ export default function HarnessRelease() {
             <thead className="bg-slate-50 text-slate-500 sticky top-0 z-10">
               <tr>
                 <th className="px-2 py-2 w-8"><input type="checkbox" data-hr-all checked={allOn} onChange={toggleAll} className="w-4 h-4" /></th>
-                <th className="px-2 py-2 text-left">PO / 라인 / 납품라인</th>
-                <th className="px-2 py-2 text-left">품번 (도번)</th>
-                <th className="px-2 py-2 text-left">품명</th>
-                <th className="px-2 py-2 text-center">SREV / BREV</th>
-                <th className="px-2 py-2 text-right">잔량</th>
-                <th className="px-2 py-2 text-left">납기</th>
-                <th className="px-2 py-2 text-left">공정관리</th>
-                <th className="px-2 py-2 text-center">불출</th>
+                {HR_COLS.map(([k, label, al]) => (
+                  <th key={k} data-hr-sort={k} onClick={() => setSort(k)} title="눌러서 정렬 (오름 → 내림 → 원래 순서)"
+                    className={`px-2 py-2 text-${al} cursor-pointer select-none whitespace-nowrap hover:text-slate-800 ${sort?.k === k ? 'text-indigo-600' : ''}`}>
+                    {label}<span className={`ml-0.5 ${sort?.k === k ? '' : 'text-slate-300'}`}>{sort?.k === k ? (sort.d === 1 ? '▲' : '▼') : '↕'}</span>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>

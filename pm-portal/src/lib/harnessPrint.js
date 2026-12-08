@@ -13,7 +13,10 @@ import { supabase } from './supabase'
 
 export const MM2PT = 72 / 25.4
 const A4_LONG = 297 * MM2PT, A4_SHORT = 210 * MM2PT
-const BAND = 10 * MM2PT
+// 머릿말 · 꼬리말 띠 (v4.308.1) — 종이 끝 EDGE 만큼 안쪽에 BAND 높이로.
+//   예전엔 종이 끝(0~10mm)에 붙여 그려 글자 가운데가 끝에서 5mm — 프린터가 못 찍는 가장자리(4~6mm)에 걸려 글자가 반씩 잘렸다
+const EDGE = 6 * MM2PT
+const BAND = 8 * MM2PT
 const CCN_LEAD_DAYS = 7
 
 let _pdfLib = null
@@ -214,7 +217,7 @@ async function drawBands(out, pg, o, no, total, hf, box = null) {
     const h = hf[k]; if (!h?.on) continue
     const p = hfParts(h, o, no, total); if (!hfAny(p)) continue
     const img = await out.embedPng(dataBytes(bandPng(p, pw)))
-    pg.drawImage(img, { x: b.x, y: top ? b.y + ph - BAND : b.y, width: pw, height: BAND })
+    pg.drawImage(img, { x: b.x, y: top ? b.y + ph - EDGE - BAND : b.y + EDGE, width: pw, height: BAND })
   }
 }
 
@@ -235,7 +238,7 @@ async function addWo(out, bytes, o, qrPng, from, total, hf) {
 async function addDwg(out, bytes, o, from, total, hf) {
   const { PDFDocument, degrees } = await pdfLib()
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true })
-  const topB = hf.header?.on ? BAND : 0, botB = hf.footer?.on ? BAND : 0
+  const topB = hf.header?.on ? EDGE + BAND : 0, botB = hf.footer?.on ? EDGE + BAND : 0
   const idxs = src.getPageIndices()
   for (let i = 0; i < idxs.length; i++) {
     const sp = src.getPage(idxs[i])

@@ -123,6 +123,11 @@ function AxPrint({ orders, onClose, onDone }) {
   const [pick, setPick] = useState(null)        // 고른 줄 (처음엔 「준비」만)
   const [busy, setBusy] = useState('')
   const [done, setDone] = useState(null)        // { url, name, n, added, marked, recErr }
+  // 출력 방법 (v4.308.1) — full: 지시서 + 도면 · noWo: 지시서 없이 도면만(공정관리 기록 남김) · reprint: 도면 재출력(기록 안 남김)
+  //   기억하지 않는다 — 재출력으로 둔 채 다음에 처음 출력하면 「출력됨」 기록이 빠지기 때문
+  const [how, setHowRaw] = useState('full')
+  const dwgOnly = how !== 'full'
+  const setHow = (k) => { setHowRaw(k); setPick(null) }   // 방법을 바꾸면 「준비」 줄로 다시 고른다
   useEffect(() => keep(REC_KEY, rec), [rec])
   useEffect(() => keep('hr.print.hf', hf), [hf])
 
@@ -181,29 +186,42 @@ function AxPrint({ orders, onClose, onDone }) {
     return () => { off = true }
   }, [dwg.st, recs, orders, recOf])
 
-  const ready = ocr.st.phase === 'ready' && (ocr.st.idx || orders.every((x) => x.key in ocrMap))
+  const ready = dwgOnly
+    ? dwg.st.phase === 'ready' && recs !== null && orders.every((x) => x.key in dwgMap)
+    : ocr.st.phase === 'ready' && (ocr.st.idx || orders.every((x) => x.key in ocrMap))
   const rows = useMemo(() => orders.map((x) => {
+    const d = dwg.st.phase === 'ready' ? (dwgMap[x.key] || null) : null
+    if (dwgOnly) {   // 도면만 — 지시서는 보지 않고 PO REV 와 도면 REV 만 대조
+      const pr = revKey(x.order.rev), dr = d ? revKey(d.rev) : ''
+      return { ...x, ocr: null, dwg: d, j: { status: !d ? 'noDwg' : pr && dr && dr !== pr ? 'rev' : how === 'reprint' && x.isNew ? 'first' : 'ok', pr: x.order.rev || '', wr: '', dr: d ? (d.rev || '?') : '' } }
+    }
     const idx = full?.idx || ocr.st.idx
     const o = idx ? findOcr(idx, x.order) : (ocrMap[x.key] || null)
-    const d = dwg.st.phase === 'ready' ? (dwgMap[x.key] || null) : null
     return { ...x, ocr: o, dwg: d, j: judge(x.order, o, d) }
-  }), [orders, ocr.st, ocrMap, full, dwg.st, dwgMap])
+  }), [orders, ocr.st, ocrMap, full, dwg.st, dwgMap, dwgOnly, how])
   useEffect(() => { if (ready && pick === null) setPick(new Set(rows.filter((r) => r.j.status === 'ok').map((r) => r.key))) }, [ready, rows, pick])
   const sel = pick || new Set()
-  const chosen = rows.filter((r) => sel.has(r.key) && r.ocr)
-  const cnt = { ok: rows.filter((r) => r.j.status === 'ok').length, rev: rows.filter((r) => r.j.status === 'rev').length, no: rows.filter((r) => r.j.status === 'noOcr').length }
+  const can = (r) => (dwgOnly ? !!r.dwg && r.j.status !== 'first' : !!r.ocr)   // 재출력은 공정관리에 있는 건만 — 처음 뽑는 건은 「지시서 없이」로 (기록이 빠지지 않게)
+  const chosen = rows.filter((r) => sel.has(r.key) && can(r))
+  const cnt = { ok: rows.filter((r) => r.j.status === 'ok').length, rev: rows.filter((r) => r.j.status === 'rev').length, no: rows.filter((r) => r.j.status === (dwgOnly ? 'noDwg' : 'noOcr')).length }
   const dwgSheets = chosen.filter((r) => r.dwg).length
+  const nDwg = dwgOnly ? Math.max(1, rec.dwg) : rec.dwg
 
   async function make() {
     if (!chosen.length) return
     const w = window.open('', '_blank')   // 누른 순간 창을 열어 둔다 (다 만든 뒤 열면 팝업이 막힌다)
     setBusy('PDF 만드는 중…')
     try {
-      const { blob } = await buildPdf(chosen, rec, hf, (i, n) => setBusy(`PDF 만드는 중… ${i + 1} / ${n}`))
+      const { blob } = await buildPdf(chosen, dwgOnly ? { wo: 0, dwg: nDwg, first: 'dwg' } : rec, hf, (i, n) => setBusy(`PDF 만드는 중… ${i + 1} / ${n}`))
       const url = URL.createObjectURL(blob)
       const d = new Date(), p2 = (v) => String(v).padStart(2, '0')
-      const name = `하네스출력_AXCELIS_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.pdf`
+      const name = `하네스${how === 'reprint' ? '도면재출력' : dwgOnly ? '도면출력' : '출력'}_AXCELIS_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.pdf`
       if (w) w.location.href = url
+      if (how === 'reprint') {   // 도면 재출력 — 공정관리 기록 · 출력 표시를 건드리지 않는다
+        setDone({ url, name, n: chosen.length, reprint: true, opened: !!w })
+        toastSuccess(`${chosen.length}건 도면 재출력 — 공정관리 기록은 그대로`)
+        return
+      }
       setBusy('공정관리에 기록하는 중…')
       let r = null, recErr = ''
       try {
@@ -236,29 +254,40 @@ function AxPrint({ orders, onClose, onDone }) {
         </div>
         <div className="p-5 space-y-4 overflow-y-auto text-xs">
           {!canPickDir() && <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">이 브라우저는 폴더를 기억하지 못합니다 — 크롬 · 엣지에서 쓰면 한 번 고른 폴더를 기억합니다. 지금은 매번 고릅니다.</div>}
-          <div className="grid md:grid-cols-2 gap-3">
-            <FolderCard f={FOLDERS[0]} fo={ocr} extra={ocr.st.phase === 'ready' && ocr.st.handle && (
+          <div className="flex items-center gap-1 flex-wrap" data-hp-how>
+            <span className="font-bold text-slate-500 mr-1">출력 방법</span>
+            {[['full', '📄 지시서 + 도면', '작업지시서(QR)와 도면을 같이 · 공정관리에 출력 기록'],
+              ['noWo', '📐 지시서 없이 (도면만)', '지시서가 없는 건 — 도면만 뽑고 공정관리에 출력 기록 (불출 대기로 넘어감)'],
+              ['reprint', '🔁 도면 재출력', '이미 출력한 건의 도면만 다시 — 공정관리 기록은 그대로']].map(([k, l, t]) => (
+              <button key={k} type="button" data-hp-how-opt={k} title={t} onClick={() => setHow(k)} disabled={!!busy || !!done}
+                className={`px-3 py-1.5 rounded-full border font-bold disabled:opacity-50 ${how === k ? 'bg-slate-800 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-400'}`}>{l}</button>
+            ))}
+            {dwgOnly && <span className="ml-2 text-slate-400">{how === 'reprint' ? '공정관리 기록 · 출력 표시를 남기지 않습니다' : 'QR 이 붙은 지시서가 없으니 현장 스캔은 안 됩니다 — 출력 기록만 남깁니다'}</span>}
+          </div>
+          <div className={`grid gap-3 ${dwgOnly ? '' : 'md:grid-cols-2'}`}>
+            {!dwgOnly && <FolderCard f={FOLDERS[0]} fo={ocr} extra={ocr.st.phase === 'ready' && ocr.st.handle && (
               <div className="mt-1.5 text-[11px] text-slate-500">
                 {ocr.st.phase === 'ready' && !ready && <span className="inline-flex items-center gap-1"><Spin />파일 이름으로 찾는 중…</span>}
                 {ready && !full && <>이름(도번_REV 등)으로 바로 찾습니다 · <button type="button" onClick={fullScan} className="underline">🔎 폴더 전체 훑기</button> <span className="text-slate-400">(REV 다른 지시서까지 — 느림)</span></>}
                 {full?.running && <span className="inline-flex items-center gap-1.5"><Spin />훑는 중… {full.n.toLocaleString('ko-KR')}개 <button type="button" onClick={() => { stopRef.current = true }} className="px-1.5 py-0.5 rounded border border-slate-300 bg-white font-bold">그만</button></span>}
                 {full?.idx && <>전체 훑음 · PDF {full.n.toLocaleString('ko-KR')}개 <button type="button" onClick={() => setFull(null)} className="underline">이름으로 찾기로</button></>}
               </div>
-            )} />
+            )} />}
             <FolderCard f={{ ...FOLDERS[1], hint: '도면 조회 자료의 경로로 그 파일만 엶', path: dwgSuggest || FOLDERS[1].path }} fo={dwg} extra={
               <div className="mt-1.5 text-[11px] text-slate-500">{recs === null ? '도면 목록 읽는 중…' : dwgSuggest ? <>이 줄들의 도면 위치: <span className="font-mono">{dwgSuggest}</span> — 이 폴더(또는 그 위)를 연결</> : '도면 조회에 이 품번들 도면이 없습니다'}</div>
             } />
           </div>
 
           {!ready ? (
-            <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-slate-400">{ocr.st.phase === 'ready' ? '작업지시서를 이름으로 찾는 중…' : '작업지시서 폴더를 연결하면 줄마다 지시서 · 도면을 찾아 REV 를 대조합니다'}</div>
+            <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-slate-400">{dwgOnly ? (dwg.st.phase === 'ready' ? '도면을 찾는 중…' : '도면 폴더를 연결하면 줄마다 도면을 찾아 PO REV 와 대조합니다')
+              : ocr.st.phase === 'ready' ? '작업지시서를 이름으로 찾는 중…' : '작업지시서 폴더를 연결하면 줄마다 지시서 · 도면을 찾아 REV 를 대조합니다'}</div>
           ) : (
             <div className="rounded-lg border border-slate-200 overflow-hidden">
               <table className="w-full">
                 <thead className="bg-slate-50 text-slate-500 text-[11px]">
                   <tr className="text-left">
-                    <th className="px-3 py-2 w-8"><input type="checkbox" checked={rows.filter((r) => r.ocr).every((r) => sel.has(r.key)) && rows.some((r) => r.ocr)}
-                      onChange={(e) => setPick(e.target.checked ? new Set(rows.filter((r) => r.ocr).map((r) => r.key)) : new Set())} /></th>
+                    <th className="px-3 py-2 w-8"><input type="checkbox" checked={rows.filter(can).every((r) => sel.has(r.key)) && rows.some(can)}
+                      onChange={(e) => setPick(e.target.checked ? new Set(rows.filter(can).map((r) => r.key)) : new Set())} /></th>
                     <th className="px-3 py-2">도번</th><th className="px-3 py-2">PO · 라인</th><th className="px-3 py-2 text-right">수량</th>
                     <th className="px-3 py-2">납기</th><th className="px-3 py-2">REV (PO · 지시서 · 도면)</th><th className="px-3 py-2">상태</th><th className="px-3 py-2">공정관리</th>
                   </tr>
@@ -267,16 +296,16 @@ function AxPrint({ orders, onClose, onDone }) {
                   {rows.map((r) => {
                     const o = r.order, s = r.j.status
                     const tag = s === 'ok' ? (r.dwg || dwg.st.phase !== 'ready' ? ['✓ 준비', 'bg-emerald-50 text-emerald-700'] : ['지시서만 (도면 없음)', 'bg-sky-50 text-sky-700'])
-                      : s === 'rev' ? ['⚠ REV 다름 (빼 둠)', 'bg-amber-50 text-amber-700'] : ['지시서 없음', 'bg-rose-50 text-rose-600']
+                      : s === 'rev' ? ['⚠ REV 다름 (빼 둠)', 'bg-amber-50 text-amber-700'] : s === 'noDwg' ? ['도면 없음', 'bg-rose-50 text-rose-600'] : s === 'first' ? ['처음 출력 — 「지시서 없이」로', 'bg-sky-50 text-sky-700'] : ['지시서 없음', 'bg-rose-50 text-rose-600']
                     const odd = (v) => v && o.rev && v !== '?' && v.toUpperCase() !== String(o.rev).toUpperCase()
                     return (
-                      <tr key={r.key} className={`border-t border-slate-100 ${s === 'rev' ? 'bg-amber-50/40' : s === 'noOcr' ? 'bg-rose-50/30' : ''}`} data-hp-row={o.dwg_no}>
-                        <td className="px-3 py-2"><input type="checkbox" disabled={!r.ocr} checked={sel.has(r.key)} onChange={() => setPick((v) => { const x = new Set(v || []); x.has(r.key) ? x.delete(r.key) : x.add(r.key); return x })} /></td>
+                      <tr key={r.key} className={`border-t border-slate-100 ${s === 'rev' ? 'bg-amber-50/40' : s === 'noOcr' || s === 'noDwg' ? 'bg-rose-50/30' : ''}`} data-hp-row={o.dwg_no}>
+                        <td className="px-3 py-2"><input type="checkbox" disabled={!can(r)} checked={sel.has(r.key)} onChange={() => setPick((v) => { const x = new Set(v || []); x.has(r.key) ? x.delete(r.key) : x.add(r.key); return x })} /></td>
                         <td className="px-3 py-2 font-mono font-bold">{o.dwg_no}</td>
                         <td className="px-3 py-2 font-mono">{o.po} · {o.ord_ln || '-'}/{o.del_ln || '-'}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{o.qty}</td>
                         <td className="px-3 py-2 tabular-nums">{String(o.due || '').slice(5)}</td>
-                        <td className="px-3 py-2 font-mono">{r.j.pr || '?'} · <span className={odd(r.j.wr) ? 'text-amber-700 font-bold' : ''}>{r.j.wr || '—'}</span> · <span className={odd(r.j.dr) ? 'text-amber-700 font-bold' : ''}>{dwg.st.phase === 'ready' ? (x_in(dwgMap, r.key) ? (r.j.dr || '없음') : '…') : '—'}</span></td>
+                        <td className="px-3 py-2 font-mono">{r.j.pr || '?'} · <span className={odd(r.j.wr) ? 'text-amber-700 font-bold' : ''}>{dwgOnly ? '안 씀' : r.j.wr || '—'}</span> · <span className={odd(r.j.dr) ? 'text-amber-700 font-bold' : ''}>{dwg.st.phase === 'ready' ? (x_in(dwgMap, r.key) ? (r.j.dr || '없음') : '…') : '—'}</span></td>
                         <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full font-bold whitespace-nowrap ${tag[1]}`}>{tag[0]}</span></td>
                         <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{r.isNew ? '새로 등록' : '등록된 건'}</td>
                       </tr>
@@ -290,12 +319,12 @@ function AxPrint({ orders, onClose, onDone }) {
           <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 space-y-2" data-hp-opts>
             <div className="flex items-center gap-4 flex-wrap">
               <span className="font-bold text-slate-500">부수</span>
-              <label className="flex items-center gap-1">지시서 <input type="number" min="0" max="9" value={rec.wo} onChange={(e) => setRec((v) => ({ ...v, wo: Math.max(0, Math.min(9, +e.target.value || 0)) }))} className="w-12 px-1.5 py-0.5 border rounded text-right" /></label>
-              <label className="flex items-center gap-1">도면 <input type="number" min="0" max="9" value={rec.dwg} onChange={(e) => setRec((v) => ({ ...v, dwg: Math.max(0, Math.min(9, +e.target.value || 0)) }))} className="w-12 px-1.5 py-0.5 border rounded text-right" /></label>
-              <label className="flex items-center gap-1">순서
+              {!dwgOnly && <label className="flex items-center gap-1">지시서 <input type="number" min="0" max="9" value={rec.wo} onChange={(e) => setRec((v) => ({ ...v, wo: Math.max(0, Math.min(9, +e.target.value || 0)) }))} className="w-12 px-1.5 py-0.5 border rounded text-right" /></label>}
+              <label className="flex items-center gap-1">도면 <input type="number" min={dwgOnly ? 1 : 0} max="9" value={dwgOnly ? nDwg : rec.dwg} onChange={(e) => setRec((v) => ({ ...v, dwg: Math.max(0, Math.min(9, +e.target.value || 0)) }))} className="w-12 px-1.5 py-0.5 border rounded text-right" /></label>
+              {!dwgOnly && <label className="flex items-center gap-1">순서
                 <select value={rec.first} onChange={(e) => setRec((v) => ({ ...v, first: e.target.value }))} className="px-1.5 py-0.5 border rounded bg-white"><option value="wo">지시서 → 도면</option><option value="dwg">도면 → 지시서</option></select>
-              </label>
-              <span className="ml-auto text-slate-400">기본값 지시서 1 · 도면 2 · 지시서 먼저 · 바꾸면 이 PC 에 기억</span>
+              </label>}
+              <span className="ml-auto text-slate-400">{dwgOnly ? '도면만 · 부수는 이 PC 에 기억' : '기본값 지시서 1 · 도면 2 · 지시서 먼저 · 바꾸면 이 PC 에 기억'}</span>
             </div>
             <HfRows hf={hf} setHF={setHF} sample={sample} />
             <div className="text-[11px] text-slate-400">쓸 수 있는 꼬리표: {'{프로젝트} {도번} {REV} {PO} {오더라인} {납품라인} {수량} {납기} {CCN} {불출일} {페이지} {전체}'} · 이 PC 에 기억</div>
@@ -303,7 +332,7 @@ function AxPrint({ orders, onClose, onDone }) {
 
           {done && (
             <div className={`rounded-xl border px-4 py-3 ${done.recErr ? 'border-rose-200 bg-rose-50' : 'border-emerald-200 bg-emerald-50'}`} data-hp-done>
-              <b className={done.recErr ? 'text-rose-700' : 'text-emerald-700'}>{done.recErr ? '⚠ PDF 는 만들었지만 공정관리 기록이 안 됐습니다' : `✅ ${done.n}건 출력 — 공정관리 새 등록 ${done.added} · 출력 표시 ${done.marked}`}</b>
+              <b className={done.recErr ? 'text-rose-700' : 'text-emerald-700'}>{done.recErr ? '⚠ PDF 는 만들었지만 공정관리 기록이 안 됐습니다' : done.reprint ? `✅ ${done.n}건 도면 재출력 — 공정관리 기록은 그대로` : `✅ ${done.n}건 출력 — 공정관리 새 등록 ${done.added} · 출력 표시 ${done.marked}`}</b>
               {done.recErr && <div className="text-rose-600 mt-1">{done.recErr} — 이 상태로 현장에서 스캔하면 「등록할까요?」가 뜹니다. 화면을 캡처해 알려 주세요.</div>}
               <div className="mt-2 flex gap-2">
                 <a href={done.url} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg bg-white border font-bold text-slate-700">📄 PDF 열기{done.opened ? ' (새 창에 열림)' : ''}</a>
@@ -313,14 +342,17 @@ function AxPrint({ orders, onClose, onDone }) {
           )}
         </div>
         <div className="px-5 py-3 border-t border-slate-100 flex items-center gap-3 text-xs">
-          <span className="text-slate-500">{ready ? <>준비 <b className="text-slate-800">{cnt.ok}</b> · REV 다름 {cnt.rev} · 지시서 없음 {cnt.no} → 고른 {chosen.length}건 = 지시서 {chosen.length * rec.wo}부 + 도면 {dwgSheets * rec.dwg}부</> : '폴더를 연결하세요'}</span>
-          {cnt.no > 0 && <button type="button" onClick={missCopy} className="ml-auto px-3 py-2 rounded-lg border font-bold text-slate-600">📋 없는 도번 복사</button>}
+          <span className="text-slate-500">{!ready ? '폴더를 연결하세요' : dwgOnly
+            ? <>준비 <b className="text-slate-800">{cnt.ok}</b> · REV 다름 {cnt.rev} · 도면 없음 {cnt.no} → 고른 {chosen.length}건 = 도면 {chosen.length * nDwg}부</>
+            : <>준비 <b className="text-slate-800">{cnt.ok}</b> · REV 다름 {cnt.rev} · 지시서 없음 {cnt.no} → 고른 {chosen.length}건 = 지시서 {chosen.length * rec.wo}부 + 도면 {dwgSheets * rec.dwg}부</>}</span>
+          {cnt.no > 0 && !dwgOnly && <button type="button" onClick={missCopy} className="ml-auto px-3 py-2 rounded-lg border font-bold text-slate-600">📋 없는 도번 복사</button>}
           <button type="button" onClick={make} disabled={!chosen.length || !!busy || !!done} data-hp-make
-            className={`${cnt.no > 0 ? '' : 'ml-auto '}inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#6c5ce7] text-white font-bold disabled:opacity-40`}>
+            className={`${cnt.no > 0 && !dwgOnly ? '' : 'ml-auto '}inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#6c5ce7] text-white font-bold disabled:opacity-40`}>
             {busy ? <><Spin />{busy}</> : done ? '✓ 출력함 — 다시 뽑으려면 창을 닫고 다시 여세요' : `🖨 PDF 만들기 (${chosen.length}건)`}
           </button>
         </div>
-        <div className="px-5 pb-3 text-[11px] text-slate-400">만들면 PDF 가 새 창에 열리고, 공정관리에 건 등록(없으면) + 「출력됨」 표시 + 출력 이력이 남아 이 화면 「출력됨 · 불출 대기」로 넘어갑니다. 현장 폰 스캔은 지금과 같습니다.</div>
+        <div className="px-5 pb-3 text-[11px] text-slate-400">{how === 'reprint' ? '만들면 PDF 가 새 창에 열립니다. 도면 재출력은 공정관리 기록 · 출력 표시를 남기지 않습니다.'
+          : '만들면 PDF 가 새 창에 열리고, 공정관리에 건 등록(없으면) + 「출력됨」 표시 + 출력 이력이 남아 이 화면 「출력됨 · 불출 대기」로 넘어갑니다.' + (dwgOnly ? ' 지시서(QR) 없이 뽑으면 현장 폰 스캔은 안 됩니다.' : ' 현장 폰 스캔은 지금과 같습니다.')}</div>
       </div>
     </div>
   )
