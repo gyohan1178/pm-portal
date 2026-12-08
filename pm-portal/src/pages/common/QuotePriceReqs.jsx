@@ -10,7 +10,8 @@
 //              영업이 견적 작성에서 품목을 넣으면 그 줄 「비고」에 자동으로 들어간다 (lib/quoteNote)
 //   v4.177.0 — 특이사항은 아래 「단가 넣기」 입력칸에서 단가와 같이 적는다 (단가를 넣으면 이 목록에서 줄이 빠져 못 적었다)
 //              여기서는 적어 둔 것만 보여 준다. 견적 불가 부품은 「🗑 목록에서 지우기」로 이 목록에서만 안 보이게
-import { useState, useMemo } from 'react'
+//   v4.308.11 — 부품마다 체크 → 「같은 사유로 🚫 견적 불가」 한꺼번에 (교한 요청 · 목록이 많을 때). 처리 뒤 「↩ 되돌리기」
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { todayISO, kst } from '../../lib/utils'
@@ -25,6 +26,7 @@ import { useConfirm } from '../../components/ux/ConfirmDialog'
 import { PriceModal, krwTxt, rawTxt } from '../../components/PriceBoard'
 import { canPrice, MAX_PARTS, VENDOR_NAME } from '../../lib/priceLookup'
 import { saveQuotes, autoLtOf } from '../../lib/quoteBulk'
+import { useUndo } from '../../components/UndoBar'
 
 const n = (v) => Number(v || 0).toLocaleString('ko-KR')
 const md = (d) => (d ? kst(d).slice(5, 10).replace('-', '/') : '')
@@ -103,6 +105,9 @@ export default function QuotePriceReqs({ onPick }) {
   const [ask, confirmEl] = useConfirm()
   const [price, setPrice] = useState(null)      // 시세 창 (v4.267.0)
   const [priceBusy, setPriceBusy] = useState(false)
+  const [chk, setChk] = useState(() => new Set())   // 한꺼번에 견적 불가할 부품 (v4.308.11)
+  const [bulk, setBulk] = useState({ reason: '수급 불가', memo: '' })
+  const { remember, bar: undoBar } = useUndo()
 
   // 🔎 시세 — 남은 부품 중 제조사품번이 있는 것. 수량은 부품표면 대당 × 견적 수량, 품목이면 견적 수량(대당을 몰라 화면에서 고침)
   const priceRow = (p) => {
@@ -191,6 +196,8 @@ export default function QuotePriceReqs({ onPick }) {
   const parts = data?.parts || []
   const left = parts.filter((p) => !p.priced)
   const shown = onlyLeft ? left : parts
+  // 고른 부품 중 그 사이 목록에서 빠진 것(단가 들어옴 · 다른 곳에서 견적 불가)은 선택에서도 뺀다 — 다시 돌아왔을 때 몰래 골라져 있지 않게
+  useEffect(() => { setChk((s) => { if (!s.size) return s; const keep = new Set(left.map((p) => p.code)); const x = new Set([...s].filter((c) => keep.has(c))); return x.size === s.size ? s : x }) }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
   const lateReq = reqs.filter((r) => r.due_date && dday(r.due_date, today) < 0).length
   const doneN = parts.length - left.length
 
@@ -262,6 +269,57 @@ export default function QuotePriceReqs({ onPick }) {
     }
   }
 
+  // 같은 사유로 한꺼번에 견적 불가 (v4.308.11) — 부품마다 doNoquote 와 같은 일 · 하나씩 차례로 (같은 견적 줄을 겹쳐 쓰지 않게)
+  async function bulkNoquote() {
+    const list = left.filter((p) => chk.has(p.code))
+    if (!list.length) return
+    const ok = await ask({ title: `${list.length}개 부품을 「${bulk.reason}」로 견적 불가 처리할까요?`,
+      desc: `고른 부품만 단가 요청에서 빠지고(같은 품목의 다른 부품은 그대로), 영업 견적 접수에 사유가 보입니다.${bulk.memo.trim() ? ` 자세한 내용: ${bulk.memo.trim()}` : ''} 처리 뒤 위에 뜨는 「↩ 되돌리기」나 아래 「견적 불가로 표시한 부품」의 「↩ 해제」로 되돌릴 수 있습니다.`,
+      items: list.slice(0, 8).map((p) => `${keyLabel(p.code)} · ${p.item?.name || p.paste?.name || ''}`), more: Math.max(0, list.length - 8), okText: `🚫 ${list.length}개 견적 불가`, danger: true })
+    if (!ok) return
+    const entry = { reason: bulk.reason, memo: bulk.memo.trim() || null, by: profile?.name || null }
+    const done = [], fail = [], undoList = []
+    setNqBusy(true)
+    try {
+      for (const p of list) {
+        const pairs = [...new Map(p.from.map((f) => [f.line.id, f])).values()]
+        const got = []
+        try {
+          for (const f of pairs) { await setPartNoquote(f.rfq, f.line.id, p.code, { ...entry, name: p.item?.name || null }); got.push(f) }
+          done.push(p.code)
+        } catch (e) {
+          fail.push(p.code)
+          toastError(`${keyLabel(p.code)} 견적 불가 실패${got.length ? ` (견적 품목 ${got.length}/${pairs.length}개만 됨)` : ''} — ${e?.message || e}`)
+        }
+        if (got.length) undoList.push({ code: p.code, pairs: got })   // 일부 줄만 됐어도 되돌리기에 넣는다
+      }
+      setChk(new Set(fail))   // 실패한 부품만 고른 채로 남긴다 — 다시 누르면 그것만
+      if (done.length) toastSuccess(`${done.length}개 부품 견적 불가 (${bulk.reason}) — 단가 요청에서 뺐습니다 · 영업 견적 접수에 사유가 보입니다`)
+      if (undoList.length) {
+        // 되돌리기 — 지금도 「이 처리로 붙인 표시」일 때만 지운다 (그 사이 다른 사유로 다시 표시했거나 목록에서 지운 것은 그대로)
+        const ours = (x) => x && !x.hidden && x.reason === entry.reason && (x.memo || null) === entry.memo && (x.by || null) === entry.by
+        remember(`${undoList.length}개 부품 견적 불가 (${bulk.reason})`, async () => {
+          let kept = 0
+          for (const d of undoList) for (const f of d.pairs) {
+            const { data: cur, error: e1 } = await supabase.from('pm_rfq_line').select('id, nq_parts').eq('id', f.line.id).maybeSingle()
+            if (e1) throw e1
+            if (!ours(nqParts(cur).find((x) => String(x.code) === String(d.code)))) { kept++; continue }
+            await setPartNoquote(f.rfq, f.line.id, d.code, null)
+          }
+          return kept ? `되돌렸습니다 — 그 사이 바뀐 ${kept}곳은 그대로 뒀습니다` : ''
+        }, { after: () => { qc.invalidateQueries({ queryKey: PRICE_REQ_KEY }); qc.invalidateQueries({ queryKey: ['rfqs'] }); qc.invalidateQueries({ queryKey: ['flowCounts'] }) } })
+      }
+    } finally {
+      setNqBusy(false)
+      qc.invalidateQueries({ queryKey: PRICE_REQ_KEY }); qc.invalidateQueries({ queryKey: ['rfqs'] }); qc.invalidateQueries({ queryKey: ['flowCounts'] })
+    }
+  }
+  const canChk = (p) => editable && !p.priced
+  const chkable = shown.filter(canChk)
+  const chkN = left.filter((p) => chk.has(p.code)).length   // 그 사이 단가가 들어와 빠진 부품은 세지 않는다
+  const allChk = chkable.length > 0 && chkable.every((p) => chk.has(p.code))
+  const toggleChk = (code) => setChk((s) => { const x = new Set(s); x.has(code) ? x.delete(code) : x.add(code); return x })
+
   if (error) return <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800" data-price-reqs>영업 단가 요청을 불러오지 못했습니다 — {error.message}</div>
   if (isLoading) return (
     <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 flex items-center gap-2" data-price-reqs data-skeleton>
@@ -272,6 +330,7 @@ export default function QuotePriceReqs({ onPick }) {
   return (
     <div className="rounded-xl border border-amber-200 bg-white overflow-hidden" data-price-reqs>
       {confirmEl}
+      {undoBar && <div className="px-4 pt-3">{undoBar}</div>}
       {price && <PriceModal key={price.map((r) => r.key).join('|')} title="🔎 견적 단가 — 시세" desc="온라인에서 살 수 있는 부품만 나옵니다. 넣을 품목을 체크하고 「영업 견적에 넣기」 — 수량은 견적 수량이라 대당 수량이 다르면 고치세요." rows={price} onClose={() => setPrice(null)} pick={{ label: '영업 견적에 넣기', busy: priceBusy, onPick: sendPrices }} />}
       <button type="button" onClick={() => setOpen((v) => !v)} className="w-full flex flex-wrap items-center gap-2 px-4 py-3 bg-amber-50/60 text-left" data-price-reqs-toggle>
         <b className="text-sm text-slate-800">📥 영업 견적 단가 요청</b>
@@ -304,20 +363,37 @@ export default function QuotePriceReqs({ onPick }) {
                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-40">{busy ? <span className="inline-flex items-center gap-1.5"><Spin />점검 중…</span> : `🔍 다시 점검 (${n(reqs.length)}건)`}</button>}
             </div>
           </div>
+          {chkN > 0 && (   // 일괄 칸은 체크했을 때만 (화면 규칙)
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/60 px-3 py-2 text-[12px]" data-price-reqs-bulk>
+              <b className="text-rose-700">☑ {n(chkN)}개 선택 — 같은 사유로 🚫 견적 불가</b>
+              <select value={bulk.reason} onChange={(e) => setBulk({ ...bulk, reason: e.target.value })} data-price-reqs-bulk-reason
+                className="px-2 py-1 border border-rose-200 rounded-lg bg-white text-[12px]">
+                {NOQUOTES.map((h) => <option key={h} value={h}>{h}</option>)}
+              </select>
+              <input value={bulk.memo} onChange={(e) => setBulk({ ...bulk, memo: e.target.value })} data-price-reqs-bulk-memo
+                placeholder="자세한 내용 (고른 부품 모두에 같이 붙음 · 비워도 됨)" className="flex-1 min-w-[240px] px-2 py-1 border border-rose-200 rounded-lg bg-white" />
+              <button type="button" disabled={nqBusy} onClick={bulkNoquote} data-price-reqs-bulk-ok
+                className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700 disabled:opacity-50 whitespace-nowrap">{nqBusy ? <span className="inline-flex items-center gap-1.5"><Spin />처리 중…</span> : `${n(chkN)}개 견적 불가로 확정`}</button>
+              <button type="button" onClick={() => setChk(new Set())} className="px-2 py-1 text-slate-500 hover:text-slate-700 whitespace-nowrap">선택 해제</button>
+            </div>
+          )}
           <div className="overflow-x-auto max-h-[360px] overflow-y-auto rounded-lg border border-slate-100" data-price-reqs-table>
             <table className="w-full min-w-[1080px] text-xs">
               <thead className="bg-slate-50 text-slate-500 sticky top-0"><tr className="text-left">
+                <th className="pl-3 pr-1 py-2 w-8">{editable && <input type="checkbox" checked={allChk} disabled={!chkable.length} data-price-reqs-chk-all title="보이는 남은 부품 모두 고르기 · 풀기"
+                  onChange={(e) => setChk(e.target.checked ? new Set(chkable.map((p) => p.code)) : new Set())} className="w-4 h-4 accent-rose-600" />}</th>
                 <th className="px-3 py-2 font-bold">품번 · 품명</th><th className="px-3 font-bold">제조사 · 제조사품번</th>
                 <th className="px-3 font-bold">견적 건 (고객사 · 회신 기한)</th><th className="px-3 font-bold text-right">현재 매입가</th>
                 <th className="px-3 font-bold" title="「단가 넣기」에서 적습니다 · 품목에 붙어 견적 작성 줄 비고에 자동 입력">📝 견적 특이사항</th><th className="px-3 font-bold"></th>
               </tr></thead>
               <tbody>
-                {!shown.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">남은 부품이 없습니다 — 「🔍 다시 점검」을 눌러 견적 접수에 반영하세요</td></tr>}
+                {!shown.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-400">남은 부품이 없습니다 — 「🔍 다시 점검」을 눌러 견적 접수에 반영하세요</td></tr>}
                 {shown.map((p) => {
                   const rfqs = [...new Map(p.from.map((f) => [f.rfq.id, f.rfq])).values()]
                   const lines = [...new Map(p.from.map((f) => [f.line.id, f])).values()]
                   return [
-                    <tr key={p.code} className={`border-t border-slate-100 ${p.priced ? 'bg-emerald-50/40' : ''}`} data-price-req={p.code}>
+                    <tr key={p.code} className={`border-t border-slate-100 ${p.priced ? 'bg-emerald-50/40' : chk.has(p.code) ? 'bg-rose-50/50' : ''}`} data-price-req={p.code}>
+                      <td className="pl-3 pr-1 py-2">{canChk(p) && <input type="checkbox" checked={chk.has(p.code)} onChange={() => toggleChk(p.code)} data-price-req-chk={p.code} className="w-4 h-4 accent-rose-600" />}</td>
                       <td className="px-3 py-2">{p.paste ? <>
                           <div className="font-mono font-bold text-slate-700">{keyLabel(p.code)} <span className="ml-1 px-1.5 py-[1px] rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold font-sans" title="영업이 코드 부여 전 부품표로 붙인 부품 — 포털 품목이 없어 여기서 바로 단가를 적습니다 (품목 등록 안 함)">📋 부품표</span></div>
                           <div className="text-[11px] text-slate-500 truncate max-w-[260px]" title={p.paste.name}>{p.paste.name || '—'}{p.paste.qty ? <span className="text-slate-400"> · 대당 {n(p.paste.qty)}</span> : ''}</div></>
@@ -359,7 +435,7 @@ export default function QuotePriceReqs({ onPick }) {
                     </tr>,
                     nq?.code === p.code && (
                       <tr key={p.code + '-nq'} className="bg-rose-50/60" data-price-req-nq-form={p.code}>
-                        <td colSpan={6} className="px-3 py-2.5">
+                        <td colSpan={7} className="px-3 py-2.5">
                           <div className="flex flex-wrap items-center gap-2 text-[12px]">
                             <b className="text-rose-700">🚫 {keyLabel(p.code)} 견적 불가</b>
                             <select value={nq.reason} onChange={(e) => setNq({ ...nq, reason: e.target.value })} data-price-req-nq-reason
