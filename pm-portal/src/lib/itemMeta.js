@@ -10,6 +10,45 @@ import { pgQuote, ilikeAny } from './pgFilter'
 
 const isMissing = (e) => e && (e.code === '42P01' || e.code === 'PGRST202' || e.code === 'PGRST205' || /does not exist|could not find/i.test(e.message || ''))
 
+// ── 직접 등록한 대체품 (v4.308.10 · 교한 12/8) — pm_item_alt ────────────────
+//   리포트(pm_item_mfr)와 따로 둔다: 리포트를 다시 올리면 리포트에 없는 줄은 「빠짐」이 되기 때문
+//   상태 '승인' = 고객사 승인 · 'ADR' = ADR 받아야 씀 (불출표 · 라벨 「대체」에 안 나옴)
+//   표가 없으면(SQL 전) 조용히 빈 값 — 화면은 예전 그대로
+export const isAdr = (s) => /^\s*ADR\s*$/i.test(String(s || ''))
+const altRow = (r) => ({ ...r, active: true, manual: true })
+async function fetchAlts(ids) {
+  const out = {}
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from('pm_item_alt').select('id,item_id,mfr,mfr_pn,status,created_by,created_at').in('item_id', ids.slice(i, i + 200)).limit(5000)
+    if (error) return out
+    for (const r of data || []) (out[r.item_id] = out[r.item_id] || []).push(altRow(r))
+  }
+  return out
+}
+// 리포트 줄과 같은 제조사품번이면 리포트 것을 쓴다 (직접 줄은 숨김)
+const mergeAlts = (list, alts) => {
+  const have = new Set((list || []).filter(m => m.active).map(m => normPn(m.mfr_pn)))
+  return [...(list || []), ...(alts || []).filter(a => !have.has(normPn(a.mfr_pn)))]
+}
+export async function addItemAlt(itemId, { mfr, mfr_pn, status }, by) {
+  const pn = String(mfr_pn || '').trim()
+  if (!pn) throw new Error('제조사품번을 넣어 주세요')
+  const { error } = await supabase.from('pm_item_alt').insert({ item_id: itemId, mfr: String(mfr || '').trim(), mfr_pn: pn, status: status === 'ADR' ? 'ADR' : '승인', created_by: by || null })
+  if (error) {
+    if (isMissing(error)) throw new Error('대체품 표가 아직 없습니다 — 대체품직접등록_반영_261208.sql 실행 후 쓸 수 있습니다')
+    if (error.code === '23505') throw new Error(`이미 등록된 제조사품번입니다 (${pn})`)
+    throw error
+  }
+}
+export async function setItemAltStatus(id, status) {
+  const { error } = await supabase.from('pm_item_alt').update({ status: status === 'ADR' ? 'ADR' : '승인' }).eq('id', id)
+  if (error) throw error
+}
+export async function deleteItemAlt(id) {
+  const { error } = await supabase.from('pm_item_alt').delete().eq('id', id)
+  if (error) throw error
+}
+
 // 리포트 → 품목별 한 줄 (같은 품번이 여러 자리에 나오면 처음 것 · 제조사는 합침)
 export function buildMetaRows(parsed) {
   const by = new Map()
@@ -69,6 +108,9 @@ export async function fetchItemMeta(itemIds) {
       else { c.n++; if (r.vkey > c.vkey) { c.ver = r.ver; c.vkey = r.vkey } }
     }
   }
+  // 직접 등록한 대체품을 같은 목록에 (리포트에 이미 있는 품번은 빼고)
+  const alts = await fetchAlts(ids)
+  for (const k of Object.keys(alts)) mfr[k] = mergeAlts(mfr[k], alts[k])
   for (const k of Object.keys(mfr)) mfr[k].sort(byMfrRank)
   return { mfr, rev, cps }
 }
@@ -82,7 +124,8 @@ export async function fetchItemMetaDetail(itemId) {
   ])
   if (a.error) { if (isMissing(a.error)) return { missingTable: true, mfrs: [], revs: [], same: [] }; throw a.error }
   if (b.error) { if (isMissing(b.error)) return { missingTable: true, mfrs: [], revs: [], same: [] }; throw b.error }
-  const mfrs = (a.data || []).sort((x, y) => (y.active - x.active) || byMfrRank(x, y))
+  const alts = (await fetchAlts([itemId]))[itemId] || []
+  const mfrs = mergeAlts(a.data || [], alts).sort((x, y) => (y.active - x.active) || byMfrRank(x, y))
   const { data: cpsRow } = await supabase.from('pm_item_cps').select('kind,why,ver,file_name,prev_kind,changed_on,last_seen').eq('item_id', itemId).maybeSingle()
     .then(r => r, () => ({ data: null }))
   // 같은 제조사품번(ORDER BY DESCRIPTION 같은 자리표시 빼고)을 승인 목록에 가진 다른 품번
@@ -103,24 +146,27 @@ export async function searchItemIdsByMfr(pattern) {
   const { data, error } = await supabase.from('pm_item_mfr').select('item_id')
     .or(`mfr_pn.ilike.${v},mfr.ilike.${v}`).eq('active', true).limit(300)
   if (error) return []
-  return [...new Set((data || []).map(r => r.item_id))]
+  const { data: al } = await supabase.from('pm_item_alt').select('item_id').or(`mfr_pn.ilike.${v},mfr.ilike.${v}`).limit(300).then(r => r, () => ({ data: null }))
+  return [...new Set([...(data || []), ...(al || [])].map(r => r.item_id))]
 }
 
 export const realPn = (pn) => !!pn && !/^order by description$/i.test(String(pn).trim())
 
 // 상태 → 화면 표시
 export function mfrTone(status) {
+  if (isAdr(status)) return { label: 'ADR 필요', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+  if (String(status || '').trim() === '승인') return { label: '승인', cls: 'bg-emerald-50 text-emerald-700 border-emerald-100' }
   if (isDnu(status)) return { label: '사용 금지', cls: 'bg-rose-50 text-rose-600 border-rose-100' }
   if (isMfrObs(status)) return { label: '제조사 단종', cls: 'bg-amber-50 text-amber-700 border-amber-100' }
   if (/prefer/i.test(status || '')) return { label: '우선', cls: 'bg-violet-50 text-violet-700 border-violet-100' }
   if (/approv/i.test(status || '')) return { label: '승인', cls: 'bg-emerald-50 text-emerald-700 border-emerald-100' }
   return { label: status || '—', cls: 'bg-slate-50 text-slate-500 border-slate-200' }
 }
-const rank = (s) => isDnu(s) ? 4 : isMfrObs(s) ? 3 : /prefer/i.test(s || '') ? 0 : /approv/i.test(s || '') ? 1 : 2
+const rank = (s) => isDnu(s) ? 4 : isMfrObs(s) ? 3 : isAdr(s) ? 2.5 : /prefer/i.test(s || '') ? 0 : (/approv/i.test(s || '') || String(s || '').trim() === '승인') ? 1 : 2
 function byMfrRank(a, b) { return rank(a.status) - rank(b.status) || String(a.mfr).localeCompare(String(b.mfr)) }
 
 // 쓸 수 있는 승인 제조사 (사용 금지 · 제조사 단종 빼고)
-export const usableMfrs = (list) => (list || []).filter(m => !isDnu(m.status) && !isMfrObs(m.status))
+export const usableMfrs = (list) => (list || []).filter(m => !isDnu(m.status) && !isMfrObs(m.status) && !isAdr(m.status))
 
 // 우리 대표 제조사품번이 승인 목록에 있는지 — 목록이 없으면 null (판단 안 함)
 export function inApproved(item, list) {
@@ -130,7 +176,7 @@ export function inApproved(item, list) {
   const me = norm(item.manufacturer_code)
   const hit = L.find(m => norm(m.mfr_pn) === me)
   if (!hit) return 'none'
-  return isDnu(hit.status) ? 'dnu' : isMfrObs(hit.status) ? 'obs' : 'ok'
+  return isDnu(hit.status) ? 'dnu' : isMfrObs(hit.status) ? 'obs' : isAdr(hit.status) ? 'adr' : 'ok'
 }
 
 // 검색 화면용 — 검색어(q)가 승인 제조사품번에 걸리는 품목 id → items 조회 .or() 에 덧붙일 조건
@@ -138,8 +184,10 @@ export async function mfrSearchCond(q) {
   const t = String(q || '').trim()
   if (t.length < 2) return ''
   const { data, error } = await supabase.from('pm_item_mfr').select('item_id').or(ilikeAny(['mfr_pn'], t)).eq('active', true).limit(200)
-  if (error || !data?.length) return ''
-  return `id.in.(${[...new Set(data.map(r => r.item_id))].join(',')})`
+  const { data: al } = await supabase.from('pm_item_alt').select('item_id').or(ilikeAny(['mfr_pn'], t)).limit(200).then(r => r, () => ({ data: null }))
+  const ids = [...new Set([...(error ? [] : data || []), ...(al || [])].map(r => r.item_id))]
+  if (!ids.length) return ''
+  return `id.in.(${ids.join(',')})`
 }
 
 // 검색 결과에 승인 제조사 붙이기 — it.mfrs = [...] (표가 없거나 실패하면 그대로)
@@ -165,7 +213,8 @@ export function splitMfrs(item, list) {
   const rest = L.filter(m => m !== mine)
   return {
     mine,
-    alts: rest.filter(m => !isDnu(m.status) && !isMfrObs(m.status)),
+    alts: rest.filter(m => !isDnu(m.status) && !isMfrObs(m.status) && !isAdr(m.status)),
+    adr: rest.filter(m => isAdr(m.status)),   // ADR 받아야 쓰는 것 (직접 등록) — 「대체」에는 안 넣는다
     obs: rest.filter(m => isMfrObs(m.status) && !isDnu(m.status)),
     dnu: rest.filter(m => isDnu(m.status)),
     total: L.length,

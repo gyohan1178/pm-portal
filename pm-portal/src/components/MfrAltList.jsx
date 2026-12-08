@@ -20,10 +20,10 @@ function Part({ m, q, strike }) {
 export default function MfrAltList({ item, list, cps, q = '', max = 4, className = '' }) {
   const kind = cps ?? item?.cps ?? null
   const L = list || []
-  const { mine, alts, obs, dnu } = splitMfrs(item, L)
+  const { mine, alts, obs, dnu, adr } = splitMfrs(item, L)
   const mineBad = mine && (isDnu(mine.status) ? 'dnu' : isMfrObs(mine.status) ? 'obs' : null)
   const noMine = !mine && item?.manufacturer_code && L.some(m => realPn(m.mfr_pn))
-  if (!kind && !alts.length && !obs.length && !dnu.length && !mineBad && !noMine) return null
+  if (!kind && !alts.length && !obs.length && !dnu.length && !adr.length && !mineBad && !noMine) return null
   const ci = kind && CPS_INFO[kind]
   const Row = ({ label, lc, data, children }) => (
     <div data-mfr-row={data} className="flex items-baseline gap-1.5 text-[11px] text-slate-400 leading-snug">
@@ -46,6 +46,7 @@ export default function MfrAltList({ item, list, cps, q = '', max = 4, className
         {alts.slice(0, max).map((m, i) => <Part key={'a' + i} m={m} q={q} />)}
         {alts.length > max && <span title={alts.slice(max).map(m => `${m.mfr} ${m.mfr_pn}`).join('\n')}>+{alts.length - max}</span>}
       </Row>}
+      {adr.length > 0 && <Row data="adr" label="ADR 필요" lc="text-amber-600">{adr.map((m, i) => <Part key={'r' + i} m={m} q={q} />)}</Row>}
       {obs.length > 0 && <Row data="obs" label="단종" lc="text-amber-600">{obs.map((m, i) => <Part key={'o' + i} m={m} q={q} />)}</Row>}
       {dnu.length > 0 && <Row data="dnu" label="사용 금지" lc="text-rose-500">{dnu.map((m, i) => <Part key={'d' + i} m={m} q={q} strike />)}</Row>}
     </div>
