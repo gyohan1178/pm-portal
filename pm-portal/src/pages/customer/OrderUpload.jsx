@@ -11,7 +11,9 @@ import { toastError, toastSuccess } from '../../lib/toast'
 import { fetchSkipRules, saveSkipRules, rulesFor, skipRuleOf, ruleLabel, ruleFromLine } from '../../lib/orderSkip'
 import { swallow } from '../../lib/errorLog'
 import { runEdAfterOrder } from '../../lib/edAfterOrder'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { loadMainAssy, hogiMains, hasHogi, HOGI_HELP } from '../../lib/edMainAssy'
 
 const fmt = (v) => (v == null || v === '' ? '—' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: 2 }))
 
@@ -168,7 +170,11 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
   const anyEtc = files.some((f) => etcOf(f.po))
   useEffect(() => { if (anyEtc) fetchEtcNames().then(setEtcNames).catch(swallow('수주 올리기 · 기타 업체 이름 읽기')) }, [anyEtc])
 
-  const blocked = (f) => !f.po.kind || !f.po.customer || !f.po.po_no || !f.lines.length || !nameOk(f.po) || (f.po.warns.length > 0 && !f.force) || (!!f.reissue && !f.reissueChoice)
+  // 「프로젝트 #호기」 — 메인 ASSY 가 든 Edwards · 기타 새 PO 는 필수 (v4.308.4 · 황주현 12/8 요청 2). 줄 메모 PROJECT … #n 이 있어도 됨
+  const { data: mainAssy } = useQuery({ queryKey: ['edMainAssy'], queryFn: () => loadMainAssy(supabase), staleTime: 300000 })
+  const mainsOf = (f) => hogiMains(f?.po?.customer, (f?.lines || []).map((l) => l.item?.std_code || l.pn), mainAssy?.list)
+  const hogiBad = (f) => !!f && !f.existing && mainsOf(f).length > 0 && !hasHogi(f.po.project) && !(f.lines || []).some((l) => /PROJECT\s+[^\n]*#\s*\d/i.test(String(l.note || '')))
+  const blocked = (f) => hogiBad(f) || !f.po.kind || !f.po.customer || !f.po.po_no || !f.lines.length || !nameOk(f.po) || (f.po.warns.length > 0 && !f.force) || (!!f.reissue && !f.reissueChoice)
   // 이미 있는 PO — 바뀐 것이 없어도 빈 칸(납품처 · Rev · 품목 연결 …)을 채울 것이 있으면 저장 가능 (v4.90.1)
   const fillOf = (f) => (f?.existing && f.diff ? fillPlan(f.existing, f.po, f.lines, f.diff.pair) : null)
   const canSave = (f) => f && !f.saved && !blocked(f) && !(f.existing && f.diff?.same && !fillOf(f)?.any)
@@ -200,7 +206,7 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
       toastSuccess(r.created ? `${cur.po.po_no} 등록 — 품목 ${r.lines}${r.linked ? ` (발주 예정 ${r.linked}건 확정)` : ''}`
         : [`${cur.po.po_no}`, r.changed ? `변경 ${r.changed}건 반영` : '', r.fills?.length ? `빈 칸 채움: ${r.fills.join(' · ')}` : ''].filter(Boolean).join(' — '))
       onSaved?.()
-      if (cur.po.customer === 'ED') await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
+      if (cur.po.customer === 'ED' || mainsOf(cur).length) await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
     }
     catch (e) { toastError('등록 실패: ' + e.message) }
     setBusy(false)
@@ -221,7 +227,7 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
     }
     setProg(null)
     if (n) { toastSuccess(`점검 통과 ${n}건 등록${bad.length ? ` · 실패 ${bad.length}건` : ''}`); onSaved?.() }
-    if (n && todo.some((i) => files[i].po.customer === 'ED')) await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
+    if (n && todo.some((i) => files[i].po.customer === 'ED' || mainsOf(files[i]).length)) await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
     if (bad.length) toastError(`등록 실패 ${bad.length}건 — ${bad.slice(0, 3).join(' / ')}`)
     setBusy(false)   // v4.90.5 에서 빠졌던 것 — 등록 뒤 「읽는 중」에 멈춰 있던 문제
   }
@@ -339,7 +345,16 @@ export default function OrderUpload({ onClose, onSaved, meName, readLines }) {
                       <datalist id="upload-etc-names">{etcNames.map((n) => <option key={n} value={n} />)}</datalist>
                     </span>
                   )}
-                  {cur.po.project && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600" title="프로젝트 · 호기 — 수주대장 메모 칸에 들어갑니다" data-po-project>{cur.po.project}</span>}
+                  {(['ED', 'ETC'].includes(cur.po.customer) && !cur.existing && !cur.saved)
+                    ? <span className="flex items-center gap-1" data-po-hogi-box>
+                        <input key={`${sel}-hogi-${cur.po.project || ''}`} defaultValue={cur.po.project || ''} disabled={busy}
+                          onBlur={(e) => { const v = e.target.value.trim(); if (v !== String(cur.po.project || '')) setCur({ po: { ...cur.po, project: v || null } }) }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                          placeholder={mainsOf(cur).length ? '프로젝트 #호기 (필수)' : '프로젝트 #호기'} title={`프로젝트 · 호기 — 수주대장 메모 칸에 들어갑니다\n${HOGI_HELP}`} data-po-hogi
+                          className={`w-44 text-xs font-bold border rounded-lg px-2 py-1 ${hogiBad(cur) ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'}`} />
+                        {hogiBad(cur) && <span className="text-[11px] font-bold text-rose-600" data-field-error="project">메인 ASSY({mainsOf(cur).map((m) => m.name).join(' · ')}) — 「#호기」를 넣어야 등록됩니다 (예: AZ #5)</span>}
+                      </span>
+                    : cur.po.project && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600" title="프로젝트 · 호기 — 수주대장 메모 칸에 들어갑니다" data-po-project>{cur.po.project}</span>}
                   <span className="text-xs text-slate-400">{cur.po.kind ? FORMAT_LABEL[cur.po.kind] : '양식 모름'}{cur.po.order_date ? ` · 발주일 ${cur.po.order_date}` : ''}{cur.po.currency ? ` · ${cur.po.currency}` : ''}{cur.po.ccn ? ` (CCN ${cur.po.ccn})` : ''}</span>
                   {cur.po.total != null && !cur.po.warns.some((w) => /합계/.test(w)) && <span className="ml-auto px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">합계 {fmt(cur.po.total)} = 읽은 줄 합계</span>}
                 </div>

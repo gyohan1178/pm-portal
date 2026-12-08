@@ -21,7 +21,7 @@ import { chipsOf, loadFilterMem, saveFilterMem, loadViews, saveViews, periodText
 import { loadMainAssy, saveMainAssy, fetchMainAssyLines, mainAssyIndex, mainAssyUse, MAIN_ASSY_SEED } from '../../lib/edMainAssy'
 import EdNeedMatch, { fetchEdProjects, useEdNeed } from './EdNeedMatch'
 import { fetchEdOrderGroups, orderIndex, orderOf, planEdImport, planEdText, applyEdImport, applyEdDue, fetchEdDelivery, fetchEdPoList, markEdDone, dlvState } from '../../lib/edOrderSync'
-import { fetchEdPartnerLines, planEdPartner, planEdPartnerText, applyEdPartner } from '../../lib/edPartner'
+import { planEdPartnerText, applyEdPartner, partnerInfo } from '../../lib/edPartner'
 import { fetchCskOrderUnits, planCskImport, planCskText, applyCskImport } from '../../lib/cskOrderSync'
 import { ruleKindOf, KINDS } from '../../lib/edForecast'
 import { bomGroupOf } from '../../lib/edNeed'
@@ -506,9 +506,9 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       plan.done = rows.filter(r => r.status !== '완료' && !autoDone(r) && dlvState(dl.map.get(String(r.id))) === 'done')   // 자동 완료 뒤 사람이 되돌린 줄은 그대로 (SQL 과 같은 기준)
       plan.reopen = rows.filter(r => r.status === '완료' && autoDone(r) && ['part', 'none'].includes(dlvState(dl.map.get(String(r.id)))))
     }
-    // 협력사(남일 · 두웰 …) 발주 — 「기타」 고객사 중 BOM 기준이 Edwards 인 업체 (v4.134.0)
-    let pplan = { ins: [], upd: [], same: [] }
-    try { pplan = planEdPartner(await fetchEdPartnerLines(supabase), rows) } catch (e) { toastError('협력사 발주 읽기 실패 — Edwards 발주만 불러옵니다: ' + e.message) }
+    // 협력사(남일 · SNG …) 발주 — v4.308.4 부터 「발주 한 줄 = 한 줄」을 만들지 않는다.
+    //   메인 ASSY 가 든 기타 고객사 PO 는 위 묶음(pm_ed_order_groups)에 고객사 이름과 함께 들어온다 (황주현 12/8 요청 1)
+    const pplan = { ins: [], upd: [], same: [] }
     const pN = pplan.ins.length + pplan.upd.length
     if (!plan.ins.length && !plan.due.length && !pN && !plan.done?.length && !plan.reopen?.length) {
       toastSuccess(`새로 만들 줄이 없습니다 — 이미 있음 ${plan.exist.length + pplan.same.length}줄${plan.noHogi.lines ? ` · 호기 번호 없는 발주 ${plan.noHogi.lines}줄` : ''}`)
@@ -895,10 +895,16 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
     }
     return s
   }, [isED, rows, edOrd, edDlv, edOrderIdx])
+  // 호기가 없는 메인 ASSY 수주 (v4.308.4 · 황주현 12/8 요청 2) — 줄을 못 만드니 위에 알림. SIC 는 원래 호기 없이 씀
+  const edNoHogi = useMemo(() => (isED && edOrd?.setup
+    ? (edOrd.groups || []).filter(g => (!String(g.proj || '').trim() || !g.hogiNums.length) && !['SIC', '단품', '미분류', ''].includes(String(g.part || '').trim().toUpperCase()))
+    : []), [isED, edOrd])
   const filtered = useMemo(() => {
     let r = rows.filter(x => showDone || x.status !== '완료')
     // 3rd party(동신 · 동원파츠 …) 줄은 품번과 상관없이 Sub Assy
-    r = r.filter(x => (isMainRow(x.pn, csCode) && !isTpRow(x)) === (mainTab === 'main'))
+    //   v4.308.4 — Edwards 는 구분 없이 한 목록. 예전 협력사 「발주 한 줄 = 한 줄」(하위 품번)은 안 보임 (수주대장에서 확인)
+    if (isED) r = r.filter(x => !partnerInfo(x))
+    else r = r.filter(x => (isMainRow(x.pn, csCode) && !isTpRow(x)) === (mainTab === 'main'))
     // Edwards 는 정한 납기(없으면 납품요청일) 순으로 묶는다
     if (isED) r = r.filter(x => edPass(x, edF, edRules, edSite?.map))
     if (isED && !showNoMain && edNoMain.size) r = r.filter(x => !edNoMain.has(x.id))
@@ -964,7 +970,8 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
   }, [rows, mdMap, mainVer])
 
   // ⭐ 주요 관리 | Sub Assy | 🧵 HARN ASSY(AXCELIS 만 · v4.242.0 — 하네스 작업 순서표, 보기 전용)
-  const mainTabs = (
+  //   v4.308.4 — Edwards 는 메인 ASSY 전용 일정표라 구분 없음 (황주현 12/8 요청 1 · 토글 하나로)
+  const mainTabs = isED ? null : (
     <div className="flex gap-1 p-0.5 bg-indigo-100/70 rounded-lg" data-main-tabs>
       <button onClick={() => { setMainTab('main') }} className={`px-2.5 py-1 text-xs font-bold rounded-md ${mainTab==='main'?'bg-white text-indigo-700 shadow-sm':'text-indigo-400'}`}>⭐ 주요 관리</button>
       <button onClick={() => { setMainTab('sub'); setView('list') }} className={`px-2.5 py-1 text-xs font-bold rounded-md ${mainTab==='sub'?'bg-white text-slate-700 shadow-sm':'text-slate-500'}`}>{isED ? 'Sub Assy · 협력사' : 'Sub Assy'}</button>
@@ -1056,21 +1063,28 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
 
       {isED && !isLoading && view === 'list' && (
         <>
-          <EdSummary rows={showNoMain || !edNoMain.size ? rows : rows.filter(x => !edNoMain.has(x.id))} rules={edRules} quick={edF.quick} setQuick={(q) => setEdF(s => ({ ...s, quick: q }))} />
+          <EdSummary rows={(showNoMain || !edNoMain.size ? rows : rows.filter(x => !edNoMain.has(x.id))).filter(x => !partnerInfo(x))} rules={edRules} quick={edF.quick} setQuick={(q) => setEdF(s => ({ ...s, quick: q }))} />
+          {edNoHogi.length > 0 && (
+            <div className="mb-2 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-[11px] text-amber-800" data-ed-nohogi
+              title={edNoHogi.map(g => `${g.cust || ''} ${g.pos.join(', ')} · ${g.part}${g.proj ? ` · ${g.proj}` : ''} · 납기 ${g.due || '-'}`).join('\n')}>
+              ⚠ 호기가 없는 메인 ASSY 수주 <b>{edNoHogi.length}</b>건 — 생산관리에 줄이 생기지 않습니다. 수주대장에서 PO 를 열어 「프로젝트 · 호기」를 넣어 주세요 (영업 · 구매자재):{' '}
+              <span className="font-mono">{edNoHogi.slice(0, 6).map(g => `${g.cust ? g.cust + ' ' : ''}${g.pos.join(', ')} (${g.part})`).join(' · ')}{edNoHogi.length > 6 ? ` 외 ${edNoHogi.length - 6}` : ''}</span>
+            </div>
+          )}
           {edNoMain.size > 0 && (
             <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500" data-ed-nomain>
               <span>메인 ASSY 발주에 안 걸린 진행 중 줄 <b className="text-slate-700">{edNoMain.size}</b>개 {showNoMain ? '보는 중' : '숨김'} — 메인 ASSY PO 가 들어오면 그 파트 줄이 새로 생깁니다</span>
               <button type="button" onClick={() => setShowNoMain(v => !v)} data-ed-nomain-toggle className="px-2 py-0.5 rounded border border-slate-200 bg-white font-semibold text-slate-600 hover:bg-slate-50">{showNoMain ? '숨기기' : '보기'}</button>
             </div>
           )}
-          <EdFilters f={edF} setF={setEdF} chips={chipsOf((rows || []).filter(x => (showDone || x.status !== '완료') && (showNoMain || !edNoMain.has(x.id))), (edMain?.list || []).map(m => m.part || m.name))}
+          <EdFilters f={edF} setF={setEdF} chips={chipsOf((rows || []).filter(x => (showDone || x.status !== '완료') && !partnerInfo(x) && (showNoMain || !edNoMain.has(x.id))), (edMain?.list || []).map(m => m.part || m.name))}
             views={edViewsErr ? null : edViews || null} viewsErr={!!edViewsErr} canView={canProd} roleText={edRoleText(me)}
             onSaveView={() => setViewsEdit({ add: { kinds: [...(edF.kinds || [])], po: edF.po || 'all' } })} onManageViews={() => setViewsEdit({ add: null })}
             onPrint={() => {
               const list = filtered.filter(x => !x._month)
               if (!list.length) { toastError('출력할 호기가 없습니다 — 조건을 풀어 보세요'); return }
               const cond = [edF.kinds?.length ? `파트 ${edF.kinds.join(' · ')}` : '', edF.po === 'no' ? '발주서 미접수' : edF.po === 'yes' ? '발주서 접수' : '', periodText(edF.period),
-                edF.quick ? '요약 칸 거름' : '', dq.trim() ? `검색 「${dq.trim()}」` : '', showDone ? '완료 포함' : '', mainTab === 'sub' ? 'Sub Assy · 협력사' : ''].filter(Boolean).join(' · ')
+                edF.quick ? '요약 칸 거름' : '', dq.trim() ? `검색 「${dq.trim()}」` : '', showDone ? '완료 포함' : ''].filter(Boolean).join(' · ')
               setEdPrint({ n: Date.now(), rows: edPrintRows(list, { dateOf: edDateOf, mainOf: edMainOf, siteMap: edSite?.map, rules: edRules }), cond })
             }} />
           {edSiteErr && <p className="mb-2 text-[11px] font-bold text-red-600">현장작업일을 읽지 못했습니다 — {edSiteErr.message}</p>}

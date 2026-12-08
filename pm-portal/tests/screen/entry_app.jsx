@@ -611,6 +611,16 @@ if (_qs.get('prodmix')) S.DATA.production.push(
   { id: 'pc1', customer_code: 'CSK', pn: 'SCS0195S-0L1-ON084', name: 'SCSB116084AF', hogi: 'JS2611-01', status: 'PO접수', req_date: '2026-12-09', missing_parts: [] },
   { id: 'pc2', customer_code: 'CSK', pn: 'SCS0195S-0L1-ON062', name: 'SCSB116062AC', hogi: 'JS2611-02', status: 'PO접수', req_date: '2026-12-03', missing_parts: [] },
   { id: 'pc3', customer_code: 'CSK', pn: 'SCS0195S-0L1-ON084', name: 'SCSB116084AF', hogi: 'JS2611-03', status: 'PO접수', req_date: '2026-12-15', missing_parts: [] })
+// v4.308.4 메인 ASSY 전용 (황주현 12/8) — ?edetc=1 (edsync=1 과 같이): 남일 HVM 호기 줄 · 예전 협력사 하위 품번 줄(안 보여야 함) · 호기 없는 SNG BDM 묶음(알림)
+if (_qs.get('edetc') && window.__edGroups) {
+  S.DATA.production.push(
+    { id: 'pn1', customer_code: 'ED', company: '남일인스트루먼트', pn: 'AZ', name: 'AZ', hogi: '#5', status: 'PO접수', part: 'HVM', req_date: '2026-12-10', missing_parts: [] },
+    { id: 'pn2', customer_code: 'ED', company: '남일인스트루먼트', pn: 'IE0041666', name: 'CABLE DETAIL MFM CABINET EXTRA', hogi: '1EA', status: 'PO접수', part: null, req_date: '2026-12-10', missing_parts: [],
+      changes: [{ type: '수주대장 불러오기 (협력사)', pkey: 'ETC|NI2K-RQ-170215-9149|5/1', po: 'NI2K-RQ-170215-9149', line: '5/1' }] })
+  window.__edGroups.push(
+    { proj: 'AZ', hogi: '5', part: 'HVM', sub: null, pos: ['NI2K-RQ-170215-9149'], n_lines: 6, amt: 0, due: '2026-12-10', due_last: '2026-12-10', guessed: 0, cust: '남일인스트루먼트' },
+    { proj: '', hogi: null, part: 'BDM', sub: null, pos: ['2026/12/21-1'], n_lines: 2, amt: 0, due: '2026-12-21', due_last: '2026-12-21', guessed: 0, cust: 'SNG ENG' })
+}
 if (_qs.get('edsync') && _qs.get('edsync') !== 'nofn') S.RPCFN.pm_ed_order_groups =() => window.__edGroups.map((g) => ({ ...g }))
 // v4.121.0 CSK ← 수주대장 — ?cskimp=1 (csk=1 과 같이) · ?cskimp=nofn 은 함수 없음(SQL 전)
 if (_qs.get('cskimp') && _qs.get('cskimp') !== 'nofn') S.RPCFN.pm_csk_order_units = () => [

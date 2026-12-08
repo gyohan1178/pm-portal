@@ -8,7 +8,9 @@ import { toastError, toastSuccess } from '../../lib/toast'
 import { todayISO } from '../../lib/utils'
 import { swallow } from '../../lib/errorLog'
 import { runEdAfterOrder } from '../../lib/edAfterOrder'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { loadMainAssy, hogiMains, hasHogi, HOGI_HELP } from '../../lib/edMainAssy'
 
 const fmt = (v) => (v == null || v === '' ? '—' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: 2 }))
 const inCls = 'w-full h-9 px-2.5 text-[13px] border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-violet-500'
@@ -36,7 +38,7 @@ function OneEntry({ init, onClose, onSaved, meName }) {
   const qc = useQueryClient()   // Edwards 생산관리 화면 새로 고침 (v4.295.0)
   const [kind, setKind] = useState(init ? 'po' : 'verbal')
   const [cust, setCust] = useState(init?.cust || 'VM')
-  const [f, setF] = useState({ po_no: '', slip_no: '', order_date: todayISO(), ship_to: init?.ship_to || '', req_channel: '메일', req_person: '', po_due: '', customer_name: init?.customer_name || '', note: init?.note || '', currency: init?.currency || undefined, ccn: init?.ccn || undefined })
+  const [f, setF] = useState({ po_no: '', slip_no: '', order_date: todayISO(), ship_to: init?.ship_to || '', req_channel: '메일', req_person: '', po_due: '', customer_name: init?.customer_name || '', project: '', note: init?.note || '', currency: init?.currency || undefined, ccn: init?.ccn || undefined })
   // 기타 고객사 (동원파츠 · 동신 · 두웰 …) — 업체 이름 직접 입력 · 전에 쓴 이름은 고르기 목록 (v4.107.0)
   const etc = isManualCust(cust)
   const [etcNames, setEtcNames] = useState(ETC_NAME_SEED)
@@ -69,16 +71,21 @@ function OneEntry({ init, onClose, onSaved, meName }) {
     try { setLines([...lines, ...(await match(raw))]); setOne({ pn: '', qty: '', price: '', due: '', desc: '', plnd: '' }) } catch (e) { toastError('품번 찾기 실패: ' + e.message) }
   }
   const amount = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.price) || 0), 0)
+  // 「프로젝트 #호기」 — 메인 ASSY 가 든 Edwards · 기타 PO 는 필수 (v4.308.4 · 황주현 12/8 요청 2)
+  const hogiCust = cust === 'ED' || etc
+  const { data: mainAssy } = useQuery({ queryKey: ['edMainAssy'], queryFn: () => loadMainAssy(supabase), enabled: hogiCust, staleTime: 300000 })
+  const mains = kind === 'planned' ? [] : hogiMains(cust, lines.map((l) => l.item?.std_code || l.pn), mainAssy?.list)
+  const hogiBad = mains.length > 0 && !hasHogi(f.project)
   const unreg = lines.filter((l) => !l.item).length
 
   async function save() {
-    if (etc && !f.customer_name.trim()) { setTried(true); return }
+    if ((etc && !f.customer_name.trim()) || hogiBad) { setTried(true); if (hogiBad) toastError('메인 ASSY 가 든 PO 는 「프로젝트 #호기」를 넣어야 합니다'); return }
     setBusy(true)
     try {
-      const r = await registerEntry({ kind, cust, ...f, customer_name: etc ? f.customer_name : null, lines: lines.map((l) => ({ ...l, qty: Number(l.qty) || 0, price: l.price == null || l.price === '' ? null : Number(l.price) })) }, meName)
+      const r = await registerEntry({ kind, cust, ...f, hogiMains: mains, customer_name: etc ? f.customer_name : null, lines: lines.map((l) => ({ ...l, qty: Number(l.qty) || 0, price: l.price == null || l.price === '' ? null : Number(l.price) })) }, meName)
       toastSuccess(`${KINDS[kind]} 등록 — ${r.po_no} · 품목 ${r.lines}`)
       onSaved?.(r); onClose()
-      if (cust === 'ED') runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0) · 창은 먼저 닫음
+      if (cust === 'ED' || mains.length) runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0) · 창은 먼저 닫음
     } catch (e) { toastError(e.message) }
     setBusy(false)
   }
@@ -155,6 +162,16 @@ function OneEntry({ init, onClose, onSaved, meName }) {
               <Label>납품처</Label>
               <input value={f.ship_to} onChange={(e) => set('ship_to', e.target.value)} className={inCls} placeholder="예: 아산 · 평택 · 안성" />
             </div>
+            {kind !== 'planned' && hogiCust && (
+              <div className="md:col-span-2" data-entry-hogi-box>
+                <Label req={mains.length > 0}>프로젝트 #호기</Label>
+                <input value={f.project} onChange={(e) => set('project', e.target.value)} data-entry-hogi
+                  placeholder="예: AZ #5" className={`${inCls} ${tried && hogiBad ? 'border-rose-400' : ''}`} />
+                {tried && hogiBad
+                  ? <p className="text-[11px] font-bold text-rose-600 mt-1" data-field-error="project">메인 ASSY({mains.map((m) => m.name).join(' · ')})가 든 PO 는 「#호기」까지 넣어야 저장됩니다 — {HOGI_HELP}</p>
+                  : <Help>{mains.length ? `메인 ASSY(${mains.map((m) => m.name).join(' · ')})가 든 PO — 필수. ` : ''}{HOGI_HELP}</Help>}
+              </div>
+            )}
             {kind !== 'planned' && (
               <div className="md:col-span-2">
                 <Label>특이사항 메모</Label>
@@ -258,6 +275,8 @@ function ExcelEntry({ onClose, onSaved, meName }) {
   const [pv, setPv] = useState(null)            // { fileName, orders:[{...order, lines(matched), result}], errors }
   const [busy, setBusy] = useState(false)
   const ref = useRef(null)
+  const { data: mainAssy } = useQuery({ queryKey: ['edMainAssy'], queryFn: () => loadMainAssy(supabase), staleTime: 300000 })
+  const mainsOf = (o) => (o.kind === 'planned' ? [] : hogiMains(o.cust, (o.lines || []).map((l) => l.item?.std_code || l.pn), mainAssy?.list))
 
   async function read(file) {
     if (!file) return
@@ -278,12 +297,12 @@ function ExcelEntry({ onClose, onSaved, meName }) {
     const out = []
     for (const o of pv.orders) {
       if (o.result?.ok) { out.push(o); continue }
-      try { const r = await registerEntry(o, meName); out.push({ ...o, result: { ok: true, po_no: r.po_no, lines: r.lines } }) } catch (e) { out.push({ ...o, result: { ok: false, msg: e.message } }) }
+      try { const r = await registerEntry({ ...o, hogiMains: mainsOf(o) }, meName); out.push({ ...o, result: { ok: true, po_no: r.po_no, lines: r.lines } }) } catch (e) { out.push({ ...o, result: { ok: false, msg: e.message } }) }
     }
     setPv({ ...pv, orders: out })
     const ok = out.filter((o) => o.result?.ok).length
     if (ok) { toastSuccess(`엑셀 등록 — ${ok}건`); onSaved?.() }
-    if (out.some((o) => o.result?.ok && o.cust === 'ED')) await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
+    if (out.some((o) => o.result?.ok && (o.cust === 'ED' || mainsOf(o).length))) await runEdAfterOrder(meName, qc)   // Edwards → 생산관리 바로 (v4.295.0)
     if (out.some((o) => !o.result?.ok)) toastError(`등록 못 한 건 ${out.filter((o) => !o.result?.ok).length} — 사유를 보세요`)
     setBusy(false)
   }

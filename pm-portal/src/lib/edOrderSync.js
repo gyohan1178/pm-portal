@@ -5,6 +5,7 @@
 //   · 있는 줄 → 발주서 · 품목 줄 · 금액 표시
 //   이미 있는 줄은 건드리지 않는다 (상태 · 날짜 · 불출 · 미불출 · 비고 그대로)
 //   호기 번호가 없는 발주(IS Factored · KFA · 단품류 …)는 만들지 않는다
+//   v4.308.4 (황주현 12/8) — 고객사 무관: 기타 고객사(남일 · SNG …) PO 도 메인 ASSY 가 들었으면 같은 묶음 (cust = 고객사 이름)
 //     단 SIC 는 호기 없이 오는 발주라 프로젝트 하나 = 한 줄(호기 「-」)로 만든다 (2026-10-29)
 import { normProj, hasOrderMark } from './edForecast'
 import { projOf } from './edMonthly'
@@ -104,7 +105,7 @@ export function rowFromGroup(g, by) {
   const now = new Date().toISOString()
   return {
     id: newId(), customer_code: 'ED', created_at: now, updated_at: now,
-    company: 'Edwards',                                     // 비우면 DB 기본값 「AXCELIS」가 들어갔다 (v4.136.0)
+    company: String(g.cust || '').trim() || 'Edwards',     // 비우면 DB 기본값 「AXCELIS」가 들어갔다 (v4.136.0) · v4.308.4 기타 고객사(남일 · SNG …) 메인 ASSY 는 그 이름
     name: pn, pn, hogi: g.hogiNums.length ? '#' + g.hogiNums.join(',') : '-',
     part: g.part === '미분류' ? null : g.part, part2: g.sub || null, part3: null,
     status: 'PO접수', po_received: true,                   // 수주대장에 발주서가 있으니 접수

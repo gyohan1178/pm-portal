@@ -9,18 +9,17 @@ import { EmptyRow } from '../../components/ui/EmptyState'
 //
 //   ⚠ 정한 납기 · 불출 예정은 lib/edForecast.js 에서 계산한다 (저장값 아님).
 //     사람이 넣는 값: 확정 납기(due_fix) · Frame 확정(arrival_date) · 발주서(po_received) · 불출 · 품질 · 미불출 · 비고
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { KINDS, kindOf, ruleKindOf, dueOf, issueDueOf, issueBaseOf, qcDueOf } from '../../lib/edForecast'
 import { bomGroupOf, bomProjectFor } from '../../lib/edNeed'
 import Spin from '../../components/ux/Spin'
-import { orderOf, edHogiKey, dlvState } from '../../lib/edOrderSync'
+import { orderOf, dlvState } from '../../lib/edOrderSync'
 import { partnerInfo } from '../../lib/edPartner'
 import { siteText, recentDueChange, dueHistory, dueHistText } from '../../lib/edSiteWork'
 import { partGroupOf, inPeriod, siteOfRow, PERIOD_LABEL, periodText, viewText, sameView } from '../../lib/edView'
 import { kst } from '../../lib/utils'
-import { prodGroupKey, groupByKind, isDataRow } from '../../lib/prodGroup'
-import KindHeadRow from './KindHeadRow'
+import { isDataRow } from '../../lib/prodGroup'
 
 const dayMs = 86400000
 export function dday(d) {
@@ -184,7 +183,7 @@ function DueCell({ r }) {
   const chg = recentDueChange(r)       // v4.296.0 (요청서 3번) — 수주대장 납기가 바뀌어 반영된 지 3일 안
   const hist = dueHistory(r)
   return (
-    <td data-no-select className="px-2 py-2 border-l border-slate-100 text-center whitespace-nowrap"
+    <td data-no-select className="px-1.5 py-2 border-l border-slate-100 text-center whitespace-nowrap"
       title={d ? (d.po ? `PO 납기 (수주대장 가장 빠른 발주 납기 · 수정 발주서를 따라감)${d.oldFix ? ` · 예전 확정 납기 ${d.oldFix}` : ''}${d.fc ? ` · 포캐스트 ${d.fc}` : ''}` : d.fixed ? `예전 확정 납기 (수주대장 발주 없음) · 포캐스트 ${d.fc || '없음'}` : `포캐스트 ${src} 기준 (발주서 없음)`)
         : '납품요청일'} data-ed-due={d?.fixed ? 'fix' : d?.po ? 'po' : d ? 'fc' : 'req'}>
       {d
@@ -210,7 +209,7 @@ function SiteCell({ w, setup, canSite, onSite, cls = '' }) {
     : `현장작업일 (고객사 방문 로컬작업 · 호기 단위)${w?.updated_by ? `\n마지막 수정 ${w.updated_by} ${String(w.updated_at || '').slice(0, 10)}` : ''}${canSite ? '\n누르면 입력 · 수정' : '\n입력 · 수정은 영업 · 구매자재'}`
   return (
     <td data-no-select data-ed-site={t || ''} title={tip} onClick={e => { if (setup && canSite) { e.stopPropagation(); onSite() } }}
-      className={`px-2 py-2 border-l border-slate-100 text-center whitespace-nowrap ${setup && canSite ? 'cursor-pointer hover:bg-sky-50' : ''} ${cls}`}>
+      className={`px-1.5 py-2 border-l border-slate-100 text-center whitespace-nowrap ${setup && canSite ? 'cursor-pointer hover:bg-sky-50' : ''} ${cls}`}>
       {!setup ? <span className="text-[11px] text-slate-200">—</span>
         : t ? <span className="font-semibold text-sky-700">{t}</span>
         : <span className={canSite ? 'text-slate-300 hover:text-sky-600' : 'text-slate-200'}>{canSite ? '+ 입력' : '—'}</span>}
@@ -241,18 +240,18 @@ function FrameCell({ r, onField, ro = false }) {
     if (v !== (manual || '')) onField(r.id, 'arrival_date', v || null)
   }
   if (ro) {   // v4.296.0 (요청서 6번) — 조회만
-    return <td data-no-select className="px-2 py-2 border-l border-slate-100 text-center whitespace-nowrap" title={done ? 'Frame 입고 완료' : manual ? '확정 Frame 입고' : val ? '포캐스트 Frame 입고' : ''}>
+    return <td data-no-select className="px-1.5 py-2 border-l border-slate-100 text-center whitespace-nowrap" title={done ? 'Frame 입고 완료' : manual ? '확정 Frame 입고' : val ? '포캐스트 Frame 입고' : ''}>
       {done ? <span className="font-bold text-amber-600">✔ 입고</span> : val ? <span className={manual ? 'font-semibold text-slate-700' : 'text-slate-400'}>{md(val)}</span> : <span className="text-slate-200">—</span>}
     </td>
   }
   if (done) {
-    return <td data-no-select className="px-2 py-2 border-l border-slate-100 cursor-pointer text-center" onClick={() => onField(r.id, 'machine_recv', false)} title="누르면 입고 취소">
+    return <td data-no-select className="px-1.5 py-2 border-l border-slate-100 cursor-pointer text-center" onClick={() => onField(r.id, 'machine_recv', false)} title="누르면 입고 취소">
       <span className="font-bold text-amber-600">✔ 입고</span>
       {val && <span className="block text-[11px] text-slate-300">{md(val)}</span>}
     </td>
   }
   if (editing) {
-    return <td className="px-2 py-2 border-l border-slate-100">
+    return <td className="px-1.5 py-2 border-l border-slate-100">
       <input type="date" autoFocus defaultValue={val || ''}
         onBlur={e => save(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') save(e.target.value); if (e.key === 'Escape') setEditing(false) }}
@@ -260,10 +259,10 @@ function FrameCell({ r, onField, ro = false }) {
     </td>
   }
   if (!val) {
-    return <td data-no-select className="px-2 py-2 border-l border-slate-100 cursor-pointer text-center text-slate-300 hover:text-indigo-500" onClick={() => setEditing(true)}>+ 날짜</td>
+    return <td data-no-select className="px-1.5 py-2 border-l border-slate-100 cursor-pointer text-center text-slate-300 hover:text-indigo-500" onClick={() => setEditing(true)}>+ 날짜</td>
   }
   return (
-    <td data-no-select className="px-2 py-2 border-l border-slate-100 cursor-pointer text-center group whitespace-nowrap"
+    <td data-no-select className="px-1.5 py-2 border-l border-slate-100 cursor-pointer text-center group whitespace-nowrap"
       title={manual ? `확정 Frame 입고 · 포캐스트 ${auto || '없음'} · 누르면 입고` : '포캐스트 Frame 입고 · 누르면 입고 · ✎ 로 확정일 입력'}
       onClick={() => onField(r.id, 'machine_recv', true)}>
       <span className={manual ? 'font-semibold text-slate-700 border-b-2 border-emerald-400' : 'text-slate-400 group-hover:text-amber-600'}>{md(val)}</span>
@@ -285,7 +284,7 @@ function IssueCell({ r, rules, which, onField, need, bom, onNeed, ro = false }) 
   const live = r.status !== '완료'
   const cls = !live ? 'text-slate-400' : n == null ? 'text-slate-300' : n < 0 ? 'text-red-600 font-bold' : n <= 7 ? 'text-orange-600 font-bold' : 'text-slate-500'
   return (
-    <td data-no-select className={`px-2 py-2 ${ro ? '' : 'cursor-pointer'} text-center whitespace-nowrap group ${which === 'harn' ? 'border-l border-slate-100' : ''}`}
+    <td data-no-select className={`px-1.5 py-2 ${ro ? '' : 'cursor-pointer'} text-center whitespace-nowrap group ${which === 'harn' ? 'border-l border-slate-100' : ''}`}
       title={done ? `${name} 불출 완료 · 누르면 취소`
         : due ? `${name} 불출 예정 ${due} = ${issueBaseOf(r)?.src} ${issueBaseOf(r)?.date} − ${w}일 (불출 기준)\n누르면 불출 완료`
         : (w === null || w === undefined) && k ? `${k} 불출 기준(일수)이 없습니다 — 「⚙ 불출·검수 기준」 에서 정하면 예정일이 나옵니다 · 누르면 ${name} 불출 완료`
@@ -309,7 +308,7 @@ function QualityCell({ r, rules, onField, ro = false }) {
   const live = r.status !== '완료'
   const cls = !live ? 'text-slate-400' : n == null ? 'text-slate-300' : n < 0 ? 'text-red-600 font-bold' : n <= 3 ? 'text-orange-600 font-bold' : 'text-slate-500'
   return (
-    <td data-no-select className={`px-2 py-2 border-l border-slate-100 ${ro ? '' : 'cursor-pointer'} text-center whitespace-nowrap group`} data-ed-qc={due || ''}
+    <td data-no-select className={`px-1.5 py-2 border-l border-slate-100 ${ro ? '' : 'cursor-pointer'} text-center whitespace-nowrap group`} data-ed-qc={due || ''}
       title={done ? '품질검수 완료 · 누르면 취소' : due ? `품질검수 예정 ${due} = ${issueBaseOf(r)?.src} ${issueBaseOf(r)?.date} − ${rules?.qcDays ?? 4}일\n누르면 품질검수 완료` : '납기가 없어 검수 예정을 계산할 수 없습니다 · 누르면 품질검수 완료'}
       onClick={() => { if (!ro) onField(r.id, 'quality_recv', !done) }}>
       {done ? <span className="text-rose-600 font-bold">✔ 완료</span>
@@ -321,54 +320,28 @@ function QualityCell({ r, rules, onField, ro = false }) {
 
 function MemoCell({ r, onField, ro = false }) {
   const [draft, setDraft] = useState(null)
-  if (ro) return <td className="px-2 py-2 border-l border-slate-100 text-left max-w-[110px] overflow-hidden text-ellipsis text-[11px] text-slate-600" title={r.memo || ''}>{r.memo || <span className="text-slate-200">—</span>}</td>
+  if (ro) return <td className="px-1.5 py-2 border-l border-slate-100 text-left max-w-[110px] overflow-hidden text-ellipsis text-[11px] text-slate-600" title={r.memo || ''}>{r.memo || <span className="text-slate-200">—</span>}</td>
   return (
     <td data-no-select className="px-1 py-2 border-l border-slate-100 text-left">
       <input title={draft ?? r.memo ?? ''} value={draft ?? r.memo ?? ''}
         onChange={e => setDraft(e.target.value)}
         onBlur={e => { const v = e.target.value; if (v !== (r.memo || '')) onField(r.id, 'memo', v || null); setDraft(null) }}
         placeholder="—"
-        className="w-24 px-1 py-0.5 text-[11px] bg-transparent border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none" />
+        className="w-20 px-1 py-0.5 text-[11px] bg-transparent border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none" />
     </td>
   )
 }
 
 // ── 표 ──────────────────────────────────────────────────────────────
-export const ED_COLS = 12   // v4.260.0 — 「구분」을 파트 옆으로 (노트북 1366 에 다 들어오게) · v4.296.0 🏗 현장작업 칸 (요청서 3번)
-//   v4.118.0 — 「🗂 호기로 묶기」: 프로젝트 #호기 한 줄 아래에 파트 줄 (접고 펼치기) · 「🧾 발주서」 칸 (수주대장 발주 · 줄 · 금액)
-const GROUP_KEY = 'pm.edGrouped.v1'
-export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, mainOf = null, dlv = null, site = null, canProd = true, canSite = false, onSite = () => {}, emptyAction = null, onPos = null, kind = null }) {
+//   v4.308.4 (황주현 12/8 요청 1) — 메인 ASSY 전용 일정표: 한 줄 = 메인 ASSY 1건 · 납기순 · 호기로 묶지 않음
+//   프로젝트 | 호기 | 파트 | 고객사 | 📅 고객 납기 | 🏗 현장작업 | 🧾 발주서 | 상태 | 가공물 | 하네스 · 전장 불출 | 품질 | 미불출 | 비고
+export const ED_COLS = 15
+// 고객사 — 생산관리 줄의 업체 칸 (수주대장 PO 고객사). 비었거나 예전 기본값(AXCELIS)이면 Edwards
+export const edCustOf = (r) => { const c = String(r?.company || '').trim(); return !c || c.toUpperCase() === 'AXCELIS' ? 'Edwards' : c }
+
+export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing, rules, statusOpts, statusColor, partColor, projects = [], need = {}, onNeed, orderIdx = null, orderSetup = false, dlv = null, site = null, canProd = true, canSite = false, onSite = () => {}, emptyAction = null, onPos = null }) {
   const ids = list.filter(isDataRow).map(r => r.id)
-  // v4.300.0 — 품목군(파트) 색 띠 · 「🎨 품목군으로 묶기」 (kind = { on, set, color, order })
-  const kindOn = !!kind?.on
-  const kindList = useMemo(() => (kindOn ? groupByKind(list, { isED: true, dateOf: edDateOf, order: kind?.order || [] }) : null), [kindOn, list, kind?.order])
-  const barOf = (r) => (kind?.color ? kind.color(prodGroupKey(r, true)).bar : null)
-  const [grouped, setGroupedRaw] = useState(() => { try { return localStorage.getItem(GROUP_KEY) !== '0' } catch { return true } })
-  const setGrouped = (v) => { setGroupedRaw(v); try { localStorage.setItem(GROUP_KEY, v ? '1' : '0') } catch { /* */ } }
-  // 호기 묶음 — 목록 순서(정한 납기 순) 그대로, 처음 나온 자리에
-  const groups = useMemo(() => {
-    const m = new Map()
-    for (const r of list) {
-      if (r._month) continue
-      const k = edHogiKey(r.pn, r.hogi)
-      if (!m.has(k)) m.set(k, { key: k, pn: r.pn, hogi: r.hogi, rows: [] })
-      m.get(k).rows.push(r)
-    }
-    return [...m.values()].map((g) => {
-      const dates = g.rows.filter(r => r.status !== '완료').map(r => edDateOf(r)).filter(Boolean).sort()
-      return { ...g, first: dates[0] || null }
-    })
-  }, [list])
-  // 접고 펼치기 — 기본: 가장 빠른 납기가 14일 안이면 펼침. 「모두 펼치기 · 접기」를 누르면 그 기준
-  //   v4.294.0 — 메인 ASSY 대응표가 있으면 기본은 모두 접음 (하위 오더 = 하네스 등은 펼칠 때만 · 요청서 1번)
-  const [base, setBase] = useState(null)          // null 기본 · 'open' · 'close'
-  const [flipped, setFlipped] = useState(() => new Set())
-  const defOpen = (g) => (base === 'open' ? true : base === 'close' ? false : mainOf ? false : (() => { const n = dday(g.first); return n != null && n <= 14 })())
-  const isOpen = (g) => defOpen(g) !== flipped.has(g.key)
-  const flip = (g) => setFlipped((s) => { const n = new Set(s); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n })
-  const setAll = (o) => { setBase(o ? 'open' : 'close'); setFlipped(new Set()) }
   // 구분2 = 포캐스트 품번 · 구분3 = 이 줄이 쓰는 BOM (하네스 · 전장)
-  //   월간 실적(PO 업로드)의 구분2 · 3 은 마우스를 올리면 보인다.
   const bomCode = (r, which) => {
     const k = ruleKindOf(r)
     if (!k) return undefined
@@ -382,36 +355,36 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
       </td>
     </tr>
   )
-  // 파트 한 줄 (호기로 묶어 볼 때는 호기 줄 아래에 들어감)
-  //   v4.118.3 — 파트 | 구분 | 발주서 | 납기 | 상태 | 가공물 입고 | 하네스 · 전장 불출 | 품질 | 미불출 | 비고
-  const partRow = (r, inGroup = false) => {
+  const partRow = (r) => {
     const o = orderOf(orderIdx, r)
     const pos = o?.pos || []
     const mp = Array.isArray(r.missing_parts) ? r.missing_parts : []
     const first = mp[0]
     const pi = partnerInfo(r)
+    const cust = edCustOf(r)
+    const edit = { 'data-no-select': true, onClick: () => { if (canProd) onEdit(r) }, title: `${r.pn} ${r.hogi || ''} · ${r.part || '파트 없음'}${canProd ? ' — 누르면 편집' : ''}` }
     return (
       <tr key={r.id}
         onMouseDown={e => rowSel.start(r.id, e, sel.has(r.id))}
         onMouseEnter={e => rowSel.over(r.id, e)}
-        data-ed-part={inGroup ? '1' : undefined}
         className={`border-b border-slate-100 hover:bg-slate-50 text-center select-none ${sel.has(r.id) ? 'bg-indigo-50/50' : 'bg-white'} ${r.status === '완료' ? 'text-slate-400' : ''}`}>
-        <td className="px-1 py-2" data-kind-bar={barOf(r) || undefined} style={barOf(r) ? { boxShadow: `inset 3px 0 0 ${barOf(r)}` } : undefined}><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
-        <td data-no-select className={`py-2 text-left ${canProd ? 'cursor-pointer' : ''} whitespace-normal ${inGroup ? 'pl-7 pr-2' : 'px-2'}`} onClick={() => { if (canProd) onEdit(r) }}
-          title={`${r.pn} ${r.hogi || ''} · ${r.part || '파트 없음'}${canProd ? ' — 누르면 편집' : ''}`}>
-          {pi && !r.part ? <PartnerChip p={pi} /> : r.part ? <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${partColor(r.part)}`}>{r.part}</span> : <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-400">미분류</span>}
-          {!inGroup && <span className="ml-2 text-slate-700 hover:text-indigo-600">{r.pn} <span className="font-mono font-bold text-indigo-600">{r.hogi || ''}</span></span>}
+        <td className="px-1 py-2"><input type="checkbox" checked={sel.has(r.id)} readOnly className="pointer-events-none" /></td>
+        <td {...edit} data-ed-proj className={`px-1.5 py-2 text-left max-w-[170px] overflow-hidden text-ellipsis ${canProd ? 'cursor-pointer hover:text-indigo-600' : ''} text-slate-700`}>
+          {r.pn}
           {r.fc_new && <span className="ml-1 px-1 rounded bg-sky-50 text-sky-600 text-[11px] font-bold align-middle" title="포캐스트로 만든 줄">FC</span>}
+        </td>
+        <td {...edit} data-ed-hogi className={`px-1.5 py-2 text-left ${canProd ? 'cursor-pointer' : ''}`}><span className="font-mono font-bold text-indigo-600">{r.hogi || '-'}</span></td>
+        <td {...edit} data-ed-partcell className={`px-1.5 py-2 text-left ${canProd ? 'cursor-pointer' : ''}`}>
+          {pi && !r.part ? <PartnerChip p={pi} /> : r.part ? <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${partColor(r.part)}`}>{r.part}</span> : <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-400">미분류</span>}
           {r.part2 && r.part2 !== r.part && <span data-ed-part2 className="ml-1.5 text-[11px] text-slate-500" title={`구분 ${r.part2}`}>{r.part2}</span>}
         </td>
-        {pi && !o ? (
-          <td className="px-2 py-2 text-left whitespace-nowrap" data-ed-order={pi.po} title={`협력사 발주서 ${pi.po} ${pi.line} (수주대장 · 기타 ${pi.company})`}>
-            <span className="font-mono text-[11px] text-fuchsia-700">{pi.po}</span><span className="text-[11px] text-slate-400"> {pi.line}</span>
-          </td>
-        ) : !orderSetup || !o ? (
-          <td className="px-2 py-2 text-left text-[11px] text-slate-300" title={orderSetup ? '수주대장에 진행 중인 발주가 없습니다' : 'Edwards생산_수주불러오기_반영_261029.sql 실행 전'}>{orderSetup ? '발주 없음' : '—'}</td>
-        ) : (<>
-          <td data-no-select className="px-2 py-2 text-left whitespace-nowrap" data-ed-order={pos.join(',')}
+        <td data-ed-cust={cust} className={`px-1.5 py-2 text-left max-w-[78px] overflow-hidden text-ellipsis ${cust === 'Edwards' ? 'text-slate-500' : 'font-semibold text-fuchsia-700'}`} title={`고객사 ${cust}`}>{cust}</td>
+        <DueCell r={r} />
+        <SiteCell w={siteOfRow(site?.map, r)} setup={!!site?.setup} canSite={canSite} onSite={() => onSite(r.pn, r.hogi)} />
+        {!orderSetup || !o ? (
+          <td className="px-1.5 py-2 text-left text-[11px] text-slate-300 border-l border-slate-100" title={orderSetup ? '수주대장에 진행 중인 발주가 없습니다' : 'Edwards생산_수주불러오기_반영_261029.sql 실행 전'}>{orderSetup ? '발주 없음' : '—'}</td>
+        ) : (
+          <td data-no-select className="px-1.5 py-2 text-left whitespace-nowrap border-l border-slate-100 max-w-[104px] overflow-hidden text-ellipsis" data-ed-order={pos.join(',')}
             title={`발주서 ${pos.join(', ')}\n납기 ${o.due || '-'}${o.due_last && o.due_last !== o.due ? ` ~ ${o.due_last}` : ''}${onPos ? '\n누르면 PO 목록' : ''}`}>
             <button type="button" disabled={!onPos} data-ed-pos-open onMouseDown={e => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onPos?.([r], `${r.pn} ${r.hogi || ''} · ${r.part || '미분류'}`) }}
@@ -419,10 +392,8 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
               <span className="font-mono text-[11px] text-indigo-600">{pos[0]}</span>{pos.length > 1 && <span className="text-[11px] text-slate-400"> 외 {pos.length - 1}</span>}
             </button>
           </td>
-        </>)}
-        <DueCell r={r} />
-        <SiteCell w={siteOfRow(site?.map, r)} setup={!!site?.setup} canSite={canSite} onSite={() => onSite(r.pn, r.hogi)} cls={inGroup ? 'text-[11px] opacity-70' : ''} />
-        <td data-no-select className="px-2 py-2">
+        )}
+        <td data-no-select className="px-1.5 py-2">
           <select value={r.status || 'PO접수'} disabled={!canProd} onChange={e => onField(r.id, 'status', e.target.value)} onClick={e => e.stopPropagation()}
             className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-400 ${statusColor[r.status] || 'bg-slate-100 text-slate-500'}`}>
             {statusOpts.map(s => <option key={s} value={s}>{s}</option>)}
@@ -433,7 +404,7 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
         <IssueCell r={r} rules={rules} which="harn" onField={onField} need={need[`${r.id}|harn`]} bom={bomCode(r, 'harn')} onNeed={onNeed} ro={!canProd} />
         <IssueCell r={r} rules={rules} which="elec" onField={onField} need={need[`${r.id}|elec`]} bom={bomCode(r, 'elec')} onNeed={onNeed} ro={!canProd} />
         <QualityCell r={r} rules={rules} onField={onField} ro={!canProd} />
-        <td data-no-select className={`px-2 py-2 border-l border-slate-100 ${canProd ? 'cursor-pointer' : ''} text-left max-w-[130px] overflow-hidden text-ellipsis`} onClick={() => { if (canProd) onMissing(r) }}
+        <td data-no-select className={`px-1.5 py-2 border-l border-slate-100 ${canProd ? 'cursor-pointer' : ''} text-left max-w-[130px] overflow-hidden text-ellipsis`} onClick={() => { if (canProd) onMissing(r) }}
           title={mp.length ? mp.map(m => `${m.pn || ''} ${m.name || ''} ${m.qty ? '× ' + m.qty : ''}`.trim()).join('\n') : canProd ? '누르면 미불출 자재 입력' : ''}>
           {mp.length
             ? <><span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 text-[11px] font-bold">{mp.length}건</span>
@@ -445,122 +416,33 @@ export function EdTable({ list, sel, setSel, rowSel, onField, onEdit, onMissing,
     )
   }
   return (
-    <>
-    <div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-slate-100 bg-white" data-ed-groupbar>
-      <span className="inline-flex bg-slate-100 rounded-lg p-0.5">
-        {[['hogi', '🗂 호기로 묶기'], ['flat', '파트별 펼침'], ...(kind ? [['kind', '🎨 품목군으로 묶기']] : [])].map(([v, l]) => {
-          const cur = kindOn ? 'kind' : grouped ? 'hogi' : 'flat'
-          return (
-            <button key={v} type="button" data-ed-grouped={v === 'hogi' ? '1' : v === 'flat' ? '0' : undefined} data-kind-view={v === 'kind' ? '1' : undefined}
-              onClick={() => { if (v === 'kind') { kind.set(true); return } kind?.set(false); setGrouped(v === 'hogi') }}
-              className={`px-2.5 py-1 text-[11px] font-semibold rounded-md ${cur === v ? 'bg-slate-800 text-white' : 'text-slate-500'}`}>{l}</button>
-          )
-        })}
-      </span>
-      {kindOn && <span className="text-[11px] text-slate-400">같은 파트(메인 ASSY)끼리 — 왼쪽 색 띠 = 파트 · 묶음 안은 납기 순</span>}
-      {grouped && !kindOn && <>
-        <button type="button" onClick={() => setAll(true)} data-ed-openall className="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50">모두 펼치기</button>
-        <button type="button" onClick={() => setAll(false)} data-ed-closeall className="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50">모두 접기</button>
-        <span className="text-[11px] text-slate-400">호기 {groups.length} · 파트 {ids.length} — 보라 줄을 누르면 파트가 접히고 펼쳐집니다 {mainOf ? '(처음엔 모두 접힘 · 이름 = 메인 ASSY)' : '(납기 14일 안 호기는 펼쳐 둠)'} · 파트를 누르면 편집</span>
-      </>}
-    </div>
-    <table className="pm-lines w-full text-xs whitespace-nowrap">
+    <table className="pm-lines w-full text-xs whitespace-nowrap" data-ed-flat>
       <thead>
         <tr className="border-b-2 border-slate-200 bg-slate-50 text-slate-500 text-center">
           <th className="px-1 py-2 w-7">
-            <input type="checkbox" checked={ids.length > 0 && ids.every(id => sel.has(id))}
-              onChange={e => setSel(e.target.checked ? new Set(ids) : new Set())} />
+            <input type="checkbox" checked={ids.length > 0 && ids.every(id => sel.has(id))} onChange={e => setSel(e.target.checked ? new Set(ids) : new Set())} />
           </th>
-          <th className="px-2 py-2 text-left font-bold" title="구분 = H2D HP · H2D LH 등 (발주서 메모 두 번째 칸)">프로젝트 #호기 / 파트 · 구분</th>
-          <th className="px-2 py-2 text-left font-bold" title="수주대장의 진행 중 발주 (같은 프로젝트 · 호기 · 파트)">🧾 발주서</th>
-          <th className="px-2 py-2 font-bold text-indigo-600 border-l border-slate-200" title="수주대장 PO 납기(가장 빠른 발주 납기 · 수정 발주서를 따라감) → 발주서 없으면 예전 확정 납기 · 포캐스트. 고칠 수 없음 · 「변경됨」 = 3일 안에 바뀜">📅 납기</th>
-          <th className="px-2 py-2 font-bold text-sky-700 border-l border-slate-200" title="현장작업일 — 고객사 방문 로컬작업 (호기 단위 · 영업이 입력)">🏗 현장<br />작업</th>
-          <th className="px-2 py-2 font-bold">상태</th>
-          <th className="px-2 py-2 font-bold text-amber-600 border-l border-slate-200" title="Frame · 누르면 입고 · ✎ 로 확정일">⚙ 가공물<br />입고</th>
-          <th className="px-2 py-2 font-bold text-teal-600 border-l border-slate-200" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 하네스<br />불출</th>
-          <th className="px-2 py-2 font-bold text-blue-600" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 전장<br />불출</th>
-          <th className="px-2 py-2 font-bold text-rose-600 border-l border-slate-200" title={`납기 − ${rules?.qcDays ?? 4}일 · 누르면 검수 완료`}>✅ 품질</th>
-          <th className="px-2 py-2 text-left font-bold text-red-600 border-l border-slate-200">⚠ 미불출</th>
-          <th className="px-2 py-2 text-left font-bold border-l border-slate-200">비고</th>
+          <th className="px-1.5 py-2 text-left font-bold">프로젝트</th>
+          <th className="px-1.5 py-2 text-left font-bold">호기</th>
+          <th className="px-1.5 py-2 text-left font-bold" title="파트 = 메인 ASSY (⚙ 메인 ASSY 대응표)">파트</th>
+          <th className="px-1.5 py-2 text-left font-bold" title="수주대장 PO 고객사 — Edwards 또는 남일 · SNG 같은 기타 고객사">고객사</th>
+          <th className="px-1.5 py-2 font-bold text-indigo-600 border-l border-slate-200" title="수주대장 PO 납기(가장 빠른 발주 납기 · 수정 발주서를 따라감) → 발주서 없으면 예전 확정 납기 · 포캐스트. 고칠 수 없음 · 「변경됨」 = 3일 안에 바뀜">📅 고객 납기</th>
+          <th className="px-1.5 py-2 font-bold text-sky-700 border-l border-slate-200" title="현장작업일 — 고객사 방문 로컬작업 (호기 단위 · 영업이 입력)">🏗 현장<br />작업</th>
+          <th className="px-1.5 py-2 text-left font-bold border-l border-slate-200" title="수주대장의 진행 중 발주 (같은 프로젝트 · 호기 · 파트)">🧾 발주서</th>
+          <th className="px-1.5 py-2 font-bold">상태</th>
+          <th className="px-1.5 py-2 font-bold text-amber-600 border-l border-slate-200" title="Frame · 누르면 입고 · ✎ 로 확정일">⚙ 가공물<br />입고</th>
+          <th className="px-1.5 py-2 font-bold text-teal-600 border-l border-slate-200" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 하네스<br />불출</th>
+          <th className="px-1.5 py-2 font-bold text-blue-600" title="납기 − EUV 35일 · H2D 20일 · 누르면 불출 완료">⚡ 전장<br />불출</th>
+          <th className="px-1.5 py-2 font-bold text-rose-600 border-l border-slate-200" title={`납기 − ${rules?.qcDays ?? 4}일 · 누르면 검수 완료`}>✅ 품질</th>
+          <th className="px-1.5 py-2 text-left font-bold text-red-600 border-l border-slate-200">⚠ 미불출</th>
+          <th className="px-1.5 py-2 text-left font-bold border-l border-slate-200">비고</th>
         </tr>
       </thead>
       <tbody>
-        {kindOn
-          ? kindList.map((r) => (r._grp ? <KindHeadRow key={'k' + r._grp} g={r} cols={ED_COLS} color={kind.color(r._grp)} /> : partRow(r)))
-          : grouped
-          ? groups.flatMap((g) => [<GroupRow key={'g' + g.key} g={g} mains={mainOf ? mainOf(g.pn, g.hogi) : null} dlv={dlv} site={site} canSite={canSite} onSite={onSite} open={isOpen(g)} onToggle={() => flip(g)} sel={sel} setSel={setSel} statusOpts={statusOpts} statusColor={statusColor} partColor={partColor} orderIdx={orderIdx} orderSetup={orderSetup} onPos={onPos} />,
-              ...(isOpen(g) ? g.rows.map((r) => partRow(r, true)) : [])])
-          : list.map((r, i) => (r._month ? monthRow(r, i) : partRow(r)))}
+        {list.map((r, i) => (r._month ? monthRow(r, i) : partRow(r)))}
         {!ids.length && <EmptyRow cols={ED_COLS} title={emptyAction ? '이 조건의 줄이 없습니다' : '보여줄 줄이 없습니다'} desc={emptyAction?.desc} action={emptyAction?.node} />}
       </tbody>
     </table>
-    </>
-  )
-}
-
-// 🗂 호기 줄 — 파트 칩 · 발주 합계 · 가장 빠른 납기 · 가장 늦은 파트 상태 · 진행 칸 수 (목업 모양)
-function GroupRow({ g, mains, dlv, site, canSite, onSite, open, onToggle, sel, setSel, statusOpts, statusColor, partColor, orderIdx, orderSetup, onPos = null }) {
-  const rows = g.rows
-  const ords = [...new Set(rows.map(r => orderOf(orderIdx, r)).filter(Boolean))]
-  const pis = rows.map(r => partnerInfo(r)).filter(Boolean)
-  const oPos = [...new Set([...ords.flatMap(o => o.pos || []), ...pis.map(p => p.po)])]
-  const all = rows.every(r => sel.has(r.id))
-  const live = rows.filter(r => r.status !== '완료')
-  const order = (s) => { const i = statusOpts.indexOf(s || 'PO접수'); return i < 0 ? 0 : i }
-  const low = live.length ? live.reduce((a, r) => (order(r.status) < order(a) ? r.status || 'PO접수' : a), live[0].status || 'PO접수') : '완료'
-  const n = g.first ? dday(g.first) : null
-  const cnt = (f) => rows.filter(f).length
-  const frame = cnt(r => truthy(r.machine_recv)), harn = cnt(r => truthy(r.harness_recv)), elec = cnt(r => truthy(r.part_issue)), qual = cnt(r => truthy(r.quality_recv))
-  const miss = rows.reduce((t, r) => t + (Array.isArray(r.missing_parts) ? r.missing_parts.length : 0), 0)
-  const frac = (a, cls) => <span className={a === rows.length ? `${cls} font-bold` : a ? 'text-slate-600 font-semibold' : 'text-slate-300'}>{a}/{rows.length}</span>
-  const dot = (s) => { const i = order(s); return s === '완료' ? 'bg-emerald-600' : i >= 5 ? 'bg-emerald-500' : i >= 4 ? 'bg-amber-500' : i >= 3 ? 'bg-indigo-400' : i >= 1 ? 'bg-indigo-200' : 'bg-slate-200' }
-  return (
-    <tr data-ed-group={g.key} onClick={onToggle} className="border-b border-violet-100 bg-violet-50/50 hover:bg-violet-50 cursor-pointer text-center">
-      <td className="px-1 py-2.5" onClick={e => e.stopPropagation()}>
-        <input type="checkbox" checked={all} onChange={e => setSel(s => { const x = new Set(s); rows.forEach(r => (e.target.checked ? x.add(r.id) : x.delete(r.id))); return x })} />
-      </td>
-      <td className="px-2 py-2 text-left whitespace-normal max-w-[270px]">
-        {mains?.length > 0 && (
-          <div className="whitespace-nowrap" data-ed-main={mains.map(m => m.name).join('+')}
-            title={`메인 ASSY — ${mains.map(m => `${m.name} (${m.code} · 발주서 ${m.pos.join(', ')})`).join('\n')}${mains[0].guess ? '\n프로젝트 이름 앞부분만 같아 추정' : ''}`}>
-            <span className="inline-block w-3 text-[11px] text-violet-500">{open ? '▼' : '▶'}</span>
-            <span className="font-extrabold text-slate-900 text-[13px]">{mains.map(m => m.name).join(' + ')}</span>
-            {mains[0].guess && <span className="ml-1 text-[11px] font-bold text-amber-600">추정</span>}
-          </div>
-        )}
-        <div className={`whitespace-nowrap ${mains?.length ? 'pl-3' : ''}`}>{!mains?.length && <span className="inline-block w-3 text-[11px] text-violet-500">{open ? '▼' : '▶'}</span>}
-        <span className={mains?.length ? 'text-[11px] text-slate-600' : 'font-bold text-slate-800'}>{g.pn}</span>
-        <span className="ml-1.5 px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-extrabold font-mono text-[11px]">{g.hogi || '-'}</span></div>
-        <div className="mt-0.5 pl-3 flex flex-wrap gap-y-0.5">{rows.map((r, i) => { const p = !r.part && partnerInfo(r); return p ? <span key={i} className="mr-1"><PartnerChip p={p} /></span> : <span key={i} className={`mr-1 whitespace-nowrap px-1.5 py-0.5 rounded text-[11px] font-bold ${r.part ? partColor(r.part) : 'bg-slate-100 text-slate-400'}`}>{r.part || '미분류'}</span> })}</div>
-      </td>
-      <td className="px-2 py-2.5 text-left" title={oPos.length ? `발주서 ${oPos.join(', ')}` : '수주대장에 진행 중인 발주가 없습니다'}>
-        {(orderSetup || pis.length) && oPos.length
-          ? (onPos
-            ? <button type="button" data-ed-pos-open onClick={(e) => { e.stopPropagation(); onPos(rows, `${g.pn} ${g.hogi || '-'}`) }} className="text-[11px] font-bold text-indigo-600 hover:underline">발주 {oPos.length}건 ▾</button>
-            : <span className="text-[11px] font-bold text-slate-700">발주 {oPos.length}건</span>)
-          : <span className="text-[11px] text-slate-300">{orderSetup ? '발주 없음' : '—'}</span>}
-      </td>
-      <td className="px-2 py-2.5 border-l border-violet-100 whitespace-nowrap" title="가장 빠른 파트 납기">
-        {g.first ? <span className={n != null && n < 0 ? 'text-red-600 font-bold' : n != null && n <= 7 ? 'text-orange-600 font-bold' : 'text-slate-700'}>{md(g.first)}{n != null && n >= 0 && <span className="ml-1 text-[11px] font-bold">{n === 0 ? 'D-Day' : `D-${n}`}</span>}</span> : <span className="text-slate-300">—</span>}
-        {(() => { const ch = rows.filter(r => recentDueChange(r)); return ch.length ? <ChangedBadge block hist={ch.flatMap(r => dueHistory(r).map(c => ({ ...c, src: `${r.part || '미분류'} · ${c.src}` })))} /> : null })()}
-      </td>
-      <SiteCell w={siteOfRow(site?.map, rows[0])} setup={!!site?.setup} canSite={canSite} onSite={() => onSite(g.pn, g.hogi)} cls="border-violet-100 font-bold" />
-      <td className="px-2 py-2.5 whitespace-normal" title="가장 늦은 파트 기준 · 칸 하나 = 파트 하나">
-        <span className="inline-flex gap-0.5 align-middle mr-1">{rows.map((r, i) => <span key={i} className={`w-2 h-2 rounded-sm ${dot(r.status)}`} title={`${r.part || '-'} ${r.status || 'PO접수'}`} />)}</span>
-        <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${statusColor[low] || 'bg-slate-100 text-slate-500'}`}>{low}</span>
-        {(() => { const ds = rows.map(r => dlv?.get(String(r.id))).filter(d => d && d.n_lines); if (!ds.length) return null
-          const sum = { n_lines: ds.reduce((a, d) => a + d.n_lines, 0), n_done: ds.reduce((a, d) => a + d.n_done, 0), n_part: ds.reduce((a, d) => a + (d.n_part || 0), 0), pos: [...new Set(ds.flatMap(d => d.pos || []))], last_at: ds.map(d => d.last_at).filter(Boolean).sort().pop() || null }
-          return <DlvBadge d={sum} /> })()}
-      </td>
-      <td className="px-2 py-2.5 border-l border-violet-100 text-[11px]" title="가공물(Frame) 입고">{frac(frame, 'text-amber-600')}</td>
-      <td className="px-2 py-2.5 border-l border-violet-100 text-[11px]" title="하네스 불출">{frac(harn, 'text-teal-600')}</td>
-      <td className="px-2 py-2.5 text-[11px]" title="전장 불출">{frac(elec, 'text-blue-600')}</td>
-      <td className="px-2 py-2.5 border-l border-violet-100 text-[11px]" title="품질">{frac(qual, 'text-rose-600')}</td>
-      <td className="px-2 py-2.5 border-l border-violet-100 text-left">
-        {miss ? <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 text-[11px] font-bold">미불출 {miss}건</span> : <span className="text-slate-200">—</span>}
-      </td>
-      <td className="px-2 py-2.5 border-l border-violet-100" />
-    </tr>
   )
 }
 

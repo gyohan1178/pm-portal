@@ -41,6 +41,7 @@ const OrderMrModal = lazy(() => import('./OrderMrModal'))
 import { mrTagOf, fetchOrderMrMap } from '../../lib/orderMr'
 import OrderEntry, { downloadTemplate } from './OrderEntry'
 import { runEdAfterOrder } from '../../lib/edAfterOrder'
+import { loadMainAssy, hogiMains, hogiHead, hasHogi, withHogi, HOGI_HELP } from '../../lib/edMainAssy'
 import { cacheGet, cacheSet, cacheDel } from '../../lib/localCache'
 import { KINDS, KIND_SHORT, KIND_TONE, kindOf, isTempPo, CANCEL_REASONS, cancelLines, uncancelLines, promotePo, renamePo, setSlipNo } from '../../lib/orderEntry'
 // AX PO 엑셀 — 고객사 PO · 생산관리 · 수주대장을 한 번에 (v4.101.0). 엑셀 읽기가 무거워 누를 때만 받는다
@@ -458,6 +459,8 @@ const cacheAgo = (at) => {
 export default function OrderIntake() {
   const qc = useQueryClient()
   const { data: profile, isLoading: pLoading } = useMyProfile()
+  // 메인 ASSY 대응표 — PO 상세 「프로젝트 #호기」 필수 여부 (v4.308.4) · 생산관리와 같은 캐시
+  const { data: mainAssy } = useQuery({ queryKey: ['edMainAssy'], queryFn: () => loadMainAssy(supabase), staleTime: 300000 })
   // 관리자는 「영업 화면으로 보기」로 영업 · 타부서가 보는 화면을 그대로 미리 볼 수 있다 (v4.93.2)
   const isAdmin = profile?.role === 'admin'
   const [asSales, setAsSales] = useState(false)
@@ -1543,6 +1546,11 @@ export default function OrderIntake() {
           onRev={(l, v) => revMut.mutate({ l: { ...l, o: l.o || byOrder.get(poOpen) }, v })} revBusy={revMut.isPending}
           onConfirm={(o) => headMut.mutate({ id: o.id, patch: { confirmed_at: new Date().toISOString(), confirmed_name: meName } })}
           onShipTo={(o, v) => headMut.mutate({ id: o.id, patch: { ship_to: v || null }, log: { field: 'ship_to', before_val: o.ship_to || null, after_val: v || null } })}
+          canHogi={editable && ['ED', 'ETC'].includes(String(byOrder.get(poOpen)?.customer_code || '').toUpperCase()) && (isPurchasing(profile) || profile?.dept === '영업' || profile?.role === 'admin')}
+          hogiNeed={(() => { const po = byOrder.get(poOpen); return po ? hogiMains(po.customer_code, (po.lines || []).filter((l) => !l.cancelled).map((l) => l.items?.std_code || l.raw_pn), mainAssy?.list) : [] })()}
+          onHogi={(o, memo) => headMut.mutate({ id: o.id, patch: { memo }, log: { field: 'memo', before_val: o.memo || null, after_val: memo } }, {
+            onSuccess: () => { const need = hogiMains(o.customer_code, (o.lines || []).filter((l) => !l.cancelled).map((l) => l.items?.std_code || l.raw_pn), mainAssy?.list); if (need.length) runEdAfterOrder(meName, qc) },
+          })}
           onDelete={async (o) => {
             // 지우면 되돌릴 수 없다 → 무엇이 지워지는지 보여 주고 묻는다 (v4.104.0)
             const ls = o.lines || []
@@ -1651,7 +1659,7 @@ function RevEdit({ l, ax, busy, onSave }) {
 }
 
 function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoading, onClose, onReply, onReplyAsync, meName, faMap, replyBusy, onDlv, dlvBusy, onRelease, onRev, revBusy, onConfirm, onShipTo, onDelete,
-  onCancel, cancelBusy, onUncancel, onPromote, promoteBusy, onRename, renameBusy, onSlip, onNote }) {
+  onCancel, cancelBusy, onUncancel, onPromote, promoteBusy, onRename, renameBusy, onSlip, onNote, canHogi = false, onHogi = null, hogiNeed = [] }) {
   const { data: changes = [] } = useQuery({
     queryKey: ['orderChanges', o.id, o.updated_at, o.lines.map((l) => l.updated_at || '').join()],
     queryFn: async () => {
@@ -1663,6 +1671,7 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
   const [ship, setShip] = useState(o.ship_to || '')
   const [slip, setSlip] = useState(o.slip_no || '')
   const [note, setNote] = useState(o.note || '')          // 특이사항 메모 (v4.109.0)
+  const [hogi, setHogi] = useState(hogiHead(o.memo))      // 프로젝트 #호기 (v4.308.4 · 황주현 12/8 요청 2)
   const [newNo, setNewNo] = useState('')
   const [renOpen, setRenOpen] = useState(false)   // PO 번호 고치기 (v4.225.0)
   const [renNo, setRenNo] = useState('')
@@ -1728,11 +1737,30 @@ function PoDrawer({ o, isBuy, editable, fx, oddMap, onOddOk, prodMap, histLoadin
               {o.po_due && <span className={o.po_due < todayISO() && isTempPo(o) ? 'text-red-600 font-bold' : 'text-slate-600'}><span className="text-[11px] text-slate-400 mr-1">정식 PO 받을 날</span>{o.po_due}</span>}
             </div>
           )}
+          {/* 프로젝트 #호기 (v4.308.4 · 황주현 12/8 요청 2) — Edwards · 기타 PO. 메인 ASSY 가 들었으면 필수 · 생산관리 줄이 이걸로 생김. 고치기 = 영업 · 구매자재 */}
+          {!o.planned && ['ED', 'ETC'].includes(String(o.customer_code || '').toUpperCase()) && (canHogi || hogiNeed.length > 0) && (
+            <div className={`mt-3 rounded-lg border px-3 py-2 ${hogiNeed.length && !hasHogi(o.memo) ? 'border-rose-300 bg-rose-50/60' : 'border-violet-200 bg-violet-50/40'}`} data-po-hogi-edit>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-violet-800">🏷 프로젝트 #호기{hogiNeed.length > 0 && <span className="text-red-500"> *</span>}</span>
+                {canHogi
+                  ? <input value={hogi} onChange={(e) => setHogi(e.target.value)} placeholder="예: AZ #5" data-po-hogi-input className="w-56 px-1.5 py-0.5 text-xs border border-slate-200 rounded bg-white" />
+                  : <b className="text-xs text-slate-700">{hogiHead(o.memo) || '—'}</b>}
+                {canHogi && hogi.trim() !== hogiHead(o.memo) && (
+                  <button type="button" data-po-hogi-save onClick={() => {
+                    if (hogiNeed.length && !hasHogi(hogi)) { toastError('메인 ASSY 가 든 PO 는 「#호기」까지 넣어야 합니다 — 예: AZ #5'); return }
+                    onHogi?.(o, withHogi(o.memo, hogi))
+                  }} className="text-[11px] font-bold text-violet-600">저장</button>
+                )}
+                {hogiNeed.length > 0 && !hasHogi(o.memo) && <span className="text-[11px] font-bold text-rose-600" data-po-hogi-missing>호기 없음 — 생산관리에 줄이 안 생깁니다</span>}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">{hogiNeed.length ? `메인 ASSY(${hogiNeed.map((m) => m.name).join(' · ')}) — 필수. ` : ''}{HOGI_HELP}{canHogi ? '' : ' · 고치기는 영업 · 구매자재'}</p>
+            </div>
+          )}
           {/* 특이사항 메모 — 발주서 적요 · 참고 사항 · 사용처처럼 PO 에 따라붙는 말 (v4.109.0). 영업 · 구매자재 누구나 고칠 수 있다 */}
           <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2" data-po-note>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold text-amber-800">📝 특이사항 메모</span>
-              {o.memo && <span className="text-[11px] text-slate-400 truncate" title="프로젝트 · 모델 (발주서 · 매출관리에서 들어온 값)">프로젝트 {o.memo}</span>}
+              {o.memo && !canHogi && !hogiNeed.length && <span className="text-[11px] text-slate-400 truncate" title="프로젝트 · 모델 (발주서 · 매출관리에서 들어온 값)">프로젝트 {o.memo}</span>}
               {editable && note.trim() !== (o.note || '').trim() && <button type="button" onClick={() => onNote(o, note)} data-po-note-save className="ml-auto text-[11px] font-bold text-violet-600">저장</button>}
             </div>
             {editable

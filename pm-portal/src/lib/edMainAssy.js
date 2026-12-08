@@ -101,7 +101,7 @@ export async function fetchMainAssyLines(supabase, list) {
   const out = []
   for (const l of lines) {
     const h = heads.get(l.order_id)
-    if (!h || l.cancelled || h.cancelled || s(h.customer_code).toUpperCase() !== 'ED') continue
+    if (!h || l.cancelled || h.cancelled || !['ED', 'ETC'].includes(s(h.customer_code).toUpperCase())) continue   // v4.308.4 고객사 무관 (남일 · SNG …)
     const p = parseProject(l.note) || parseHeadMemo(h.memo)
     if (!p) continue
     out.push({ code: items.get(l.item_id), proj: p.proj, nums: p.nums, po: s(h.po_no), line: s(l.line_no),
@@ -159,3 +159,28 @@ export function mainAssyUse(lines) {
   }
   return Object.fromEntries([...m].map(([k, v]) => [k, v.size]))
 }
+
+// ── 수주 「프로젝트 #호기」 (v4.308.4 · 황주현 12/8 요청 2) ─────────────────
+//   호기는 따로 칸을 두지 않고 지금처럼 수주대장 PO 메모(memo) 앞부분 「AZ #5」 · 「Gen2 Plus_SS H2D #10 (NKB973)」 에 둔다.
+//   생산관리(pm_ed_order_lines)가 이 글에서 프로젝트 · 호기를 읽어 줄을 만든다.
+//   필수 = 고객사 Edwards · 기타(남일 · SNG …) 중 메인 ASSY 품번이 든 PO. SIC 는 원래 호기 없이 쓰므로 뺌. AX · VM · CSK 는 그대로
+export const HOGI_CUSTS = ['ED', 'ETC']
+export const hogiHead = (memo) => s(memo).split(' / ')[0]
+export const hasHogi = (text) => /#\s*\d/.test(hogiHead(text))
+// 이 PO 줄들 중 메인 ASSY → [{ code, name, part }] (SIC 뺌) — 비면 호기 필수 아님
+export function hogiMains(cust, codes, list) {
+  if (!HOGI_CUSTS.includes(s(cust).toUpperCase())) return []
+  const m = new Map(cleanMainList(list).map((x) => [x.code, x]))
+  const out = new Map()
+  for (const c of codes || []) {
+    const x = m.get(mainCode(c))
+    if (x && s(x.part || x.name).toUpperCase() !== 'SIC') out.set(x.code, x)
+  }
+  return [...out.values()]
+}
+// 메모 앞부분만 바꾸기 — 「/ 뒤」(발주서 비고)는 그대로
+export function withHogi(memo, head) {
+  const rest = s(memo).split(' / ').slice(1).join(' / ')
+  return [s(head), rest].filter(Boolean).join(' / ') || null
+}
+export const HOGI_HELP = '예: AZ #5 · SS H2D #20 · Hynix #33,34 — 「#」 뒤 숫자가 호기 (생산관리 줄이 이걸로 생김)'
