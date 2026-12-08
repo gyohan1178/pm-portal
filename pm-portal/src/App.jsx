@@ -80,6 +80,7 @@ const BoardPage = lazy(() => import('./pages/production/ProcessBoard').then((m) 
 const DrawingSearch = lazy(() => import('./pages/production/DrawingSearch'))
 const HarnessRelease = lazy(() => import('./pages/production/HarnessRelease'))
 const ProdTargets = lazy(() => import('./pages/production/ProdTargets'))
+import MoveNotice from './components/MoveNotice'   // 12/10 서버 이전 사전 공지 — 현장 QR 스캔 화면에도 (v4.308.2)
 const ScanPage = lazy(() => import('./pages/production/ScanView').then((m) => ({ default: m.ScanPage })))
 
 function ControlTowerRoute() {
@@ -195,7 +196,7 @@ export default function App() {
       {/* AI 연결 허용 (v4.278.0) — 로그인 전이면 화면이 로그인으로 보냈다가 다시 데려온다 */}
       <Route path="/oauth/consent" element={<OAuthConsent session={session} profile={profile} />} />
       <Route path="/board" element={<ProtectedRoute session={session}><BoardPage /></ProtectedRoute>} />
-      <Route path="/scan" element={<ProtectedRoute session={session}><ScanPage /></ProtectedRoute>} />
+      <Route path="/scan" element={<ProtectedRoute session={session}><MoveNotice /><ScanPage /></ProtectedRoute>} />
       <Route path="/kakao/callback" element={<ProtectedRoute session={session}><KakaoCallback /></ProtectedRoute>} />
       <Route element={<ProtectedRoute session={session}><AccessGuard profile={profile}><Layout profile={profile} /></AccessGuard></ProtectedRoute>}>
         {/* 첫 화면 — 업무 흐름 (v4.122.0). 관제탑은 /control-tower (menu_scope 에 'home' 이 있는 계정만) */}

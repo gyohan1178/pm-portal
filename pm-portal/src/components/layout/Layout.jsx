@@ -15,6 +15,7 @@ import { pushLogout } from '../../lib/push'
 import PageHelp from '../PageHelp'
 import CommandPalette from '../CommandPalette'
 import NetBanner from '../NetBanner'
+import MoveNotice from '../MoveNotice'   // 12/10 서버 이전 사전 공지 (v4.308.2 · 12/10 14:00 지나면 저절로 사라짐)
 import { cacheClear } from '../../lib/localCache'
 import { resetFlowCounts } from '../../lib/flowSeen'
 import { getSidebarCollapsed, setSidebarCollapsed } from '../../lib/viewPrefs'
@@ -233,6 +234,7 @@ export default function Layout({ profile }) {
             </div>
           )
         })()}
+        <MoveNotice />
         <NetBanner />
         <main className="pm-main flex-1 overflow-y-auto p-4 lg:p-5">
           <Suspense fallback={<div className="flex items-center justify-center py-20 text-sm text-slate-400">불러오는 중…</div>}>
