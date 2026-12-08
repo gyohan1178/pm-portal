@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.308.2'
+export const APP_VERSION = 'v4.308.3'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,14 @@ export const APP_VERSION = 'v4.308.2'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.308.3',
+    date: '2026-12-08',
+    changes: [
+      '하네스 도면 출력 — PO REV 가 빈 줄(DS PO 등)에서 개정(컨버팅) 도면 대신 고객 원본(…_DRW_E_9_REL)이 나가던 것 고침: 최신 REV 를 정한 뒤 그 REV 도면들 가운데 개정 도면을 먼저 고릅니다 (도면 조회 대표 규칙과 같음)',
+      '하네스 도면 출력 — PO REV 가 있으면 늘 그 REV 도면만 씁니다. 그 REV 도면이 없으면 다른 REV 로 바꿔 뽑지 않고 「⚠ 도면 REV x 없음 (빼 둠)」으로 빼 둡니다 (최신 REV 는 PO REV 가 빈 줄만)',
+    ],
+  },
   {
     version: 'v4.308.2',
     date: '2026-12-08',

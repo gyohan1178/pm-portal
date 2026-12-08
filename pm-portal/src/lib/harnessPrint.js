@@ -338,11 +338,21 @@ export async function fetchDwgRecords(codes) {
   }
   return out
 }
-// 한 품번에 쓸 도면 — PO REV 와 같은 것 우선, 없으면 최신. 컨버팅(사내 작업용)이 있으면 그것
+// 한 품번에 쓸 도면 (v4.308.3 · 교한 규칙) — 같은 REV 면 컨버팅(사내 개정 · 현장용)이 대표
+//   · PO REV 가 있으면 늘 그 REV 만. 그 REV 도면이 없으면 다른 REV 로 바꾸지 않고 null (화면에 「도면 REV 없음」)
+//   · PO REV 가 비었을 때만(DS PO 등) 최신 REV — is_latest 로 REV 를 정하고 그 REV 도면들 가운데 컨버팅
+//     (예전엔 is_latest 표시가 붙은 한 장만 봐서, 표시가 원본 …_DRW_E_9_REL 에 붙은 품번은 원본이 나갔다)
+const revGroup = (r) => { const s = String(r ?? '').trim(); const m = /^([A-Za-z]{1,2})(?![A-Za-z])/.exec(s); return m ? m[1].toUpperCase() : revKey(s) }
 export function pickDwgRecord(recs, rev) {
   if (!recs?.length) return null
   const rv = revKey(rev)
-  const pool = (rv && recs.filter((r) => revKey(r.rev) === rv).length) ? recs.filter((r) => revKey(r.rev) === rv) : recs.filter((r) => r.is_latest).length ? recs.filter((r) => r.is_latest) : recs
+  let pool = rv ? recs.filter((r) => revKey(r.rev) === rv) : []
+  if (rv && !pool.length) return null   // PO REV 를 지킨다 — 다른 REV 도면으로 바꿔 뽑지 않는다
+  if (!pool.length) {
+    const latest = recs.filter((r) => r.is_latest)
+    const top = [...(latest.length ? latest : recs)].sort((a, b) => revRank(revGroup(b.rev)) - revRank(revGroup(a.rev)) || (b.rev_order || 0) - (a.rev_order || 0))[0]
+    pool = recs.filter((r) => revGroup(r.rev) === revGroup(top.rev))
+  }
   return [...pool].sort((a, b) => (b.is_conv ? 1 : 0) - (a.is_conv ? 1 : 0) || (b.rev_order || 0) - (a.rev_order || 0))[0]
 }
 // 경로들의 공통 앞부분 — 「이 폴더를 연결하세요」 안내용

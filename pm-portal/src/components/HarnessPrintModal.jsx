@@ -165,7 +165,10 @@ function AxPrint({ orders, onClose, onDone }) {
       .then((r) => { if (!off) setRecs(r) }).catch((e) => { if (!off) { setRecs([]); toastError(e.message) } })
     return () => { off = true }
   }, [orders])
-  const recOf = useMemo(() => { const m = {}; (recs || []).forEach((r) => { (m[r.std_code] ||= []).push(r) }); return (o) => pickDwgRecord(m['AX-' + o.dwg_no], o.rev) }, [recs])
+  const recMap = useMemo(() => { const m = {}; (recs || []).forEach((r) => { (m[r.std_code] ||= []).push(r) }); return m }, [recs])
+  const recOf = useMemo(() => (o) => pickDwgRecord(recMap['AX-' + o.dwg_no], o.rev), [recMap])
+  // PO REV 는 있는데 그 REV 도면이 없음 (다른 REV 도면은 있음) — 다른 REV 로 바꿔 뽑지 않고 빼 둔다 (v4.308.3)
+  const revMiss = (o) => !!revKey(o.rev) && (recMap['AX-' + o.dwg_no] || []).length > 0 && !recOf(o)
   const dwgSuggest = useMemo(() => commonDir(orders.map((x) => recOf(x.order)?.file_path)), [orders, recOf])
   useEffect(() => {
     if (dwg.st.phase !== 'ready' || !recs) return
@@ -188,22 +191,26 @@ function AxPrint({ orders, onClose, onDone }) {
 
   const ready = dwgOnly
     ? dwg.st.phase === 'ready' && recs !== null && orders.every((x) => x.key in dwgMap)
-    : ocr.st.phase === 'ready' && (ocr.st.idx || orders.every((x) => x.key in ocrMap))
+    : ocr.st.phase === 'ready' && recs !== null && (ocr.st.idx || orders.every((x) => x.key in ocrMap))   // 도면 목록까지 받아야 REV 없음을 가른다
   const rows = useMemo(() => orders.map((x) => {
     const d = dwg.st.phase === 'ready' ? (dwgMap[x.key] || null) : null
     if (dwgOnly) {   // 도면만 — 지시서는 보지 않고 PO REV 와 도면 REV 만 대조
       const pr = revKey(x.order.rev), dr = d ? revKey(d.rev) : ''
-      return { ...x, ocr: null, dwg: d, j: { status: !d ? 'noDwg' : pr && dr && dr !== pr ? 'rev' : how === 'reprint' && x.isNew ? 'first' : 'ok', pr: x.order.rev || '', wr: '', dr: d ? (d.rev || '?') : '' } }
+      const miss = !d && revMiss(x.order)
+      return { ...x, ocr: null, dwg: d, j: { status: miss ? 'noRev' : !d ? 'noDwg' : pr && dr && dr !== pr ? 'rev' : how === 'reprint' && x.isNew ? 'first' : 'ok', pr: x.order.rev || '', wr: '', dr: d ? (d.rev || '?') : miss ? '없음' : '' } }
     }
     const idx = full?.idx || ocr.st.idx
     const o = idx ? findOcr(idx, x.order) : (ocrMap[x.key] || null)
-    return { ...x, ocr: o, dwg: d, j: judge(x.order, o, d) }
-  }), [orders, ocr.st, ocrMap, full, dwg.st, dwgMap, dwgOnly, how])
+    const j = judge(x.order, o, d)
+    // 지시서는 있는데 PO REV 도면이 없음 — 지시서만 뽑히지 않게 빼 둔다
+    if (o && j.status === 'ok' && revMiss(x.order)) return { ...x, ocr: o, dwg: d, j: { ...j, status: 'noRev', dr: '없음' } }
+    return { ...x, ocr: o, dwg: d, j }
+  }), [orders, ocr.st, ocrMap, full, dwg.st, dwgMap, dwgOnly, how, recMap, recOf]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ready && pick === null) setPick(new Set(rows.filter((r) => r.j.status === 'ok').map((r) => r.key))) }, [ready, rows, pick])
   const sel = pick || new Set()
-  const can = (r) => (dwgOnly ? !!r.dwg && r.j.status !== 'first' : !!r.ocr)   // 재출력은 공정관리에 있는 건만 — 처음 뽑는 건은 「지시서 없이」로 (기록이 빠지지 않게)
+  const can = (r) => (dwgOnly ? !!r.dwg && r.j.status !== 'first' : !!r.ocr && r.j.status !== 'noRev')   // PO REV 도면 없는 줄은 지시서만 나가지 않게 · 재출력은 공정관리에 있는 건만 — 처음 뽑는 건은 「지시서 없이」로 (기록이 빠지지 않게)
   const chosen = rows.filter((r) => sel.has(r.key) && can(r))
-  const cnt = { ok: rows.filter((r) => r.j.status === 'ok').length, rev: rows.filter((r) => r.j.status === 'rev').length, no: rows.filter((r) => r.j.status === (dwgOnly ? 'noDwg' : 'noOcr')).length }
+  const cnt = { ok: rows.filter((r) => r.j.status === 'ok').length, rev: rows.filter((r) => r.j.status === 'rev' || r.j.status === 'noRev').length, no: rows.filter((r) => r.j.status === (dwgOnly ? 'noDwg' : 'noOcr')).length }
   const dwgSheets = chosen.filter((r) => r.dwg).length
   const nDwg = dwgOnly ? Math.max(1, rec.dwg) : rec.dwg
 
@@ -296,10 +303,10 @@ function AxPrint({ orders, onClose, onDone }) {
                   {rows.map((r) => {
                     const o = r.order, s = r.j.status
                     const tag = s === 'ok' ? (r.dwg || dwg.st.phase !== 'ready' ? ['✓ 준비', 'bg-emerald-50 text-emerald-700'] : ['지시서만 (도면 없음)', 'bg-sky-50 text-sky-700'])
-                      : s === 'rev' ? ['⚠ REV 다름 (빼 둠)', 'bg-amber-50 text-amber-700'] : s === 'noDwg' ? ['도면 없음', 'bg-rose-50 text-rose-600'] : s === 'first' ? ['처음 출력 — 「지시서 없이」로', 'bg-sky-50 text-sky-700'] : ['지시서 없음', 'bg-rose-50 text-rose-600']
+                      : s === 'rev' ? ['⚠ REV 다름 (빼 둠)', 'bg-amber-50 text-amber-700'] : s === 'noRev' ? [`⚠ 도면 REV ${o.rev} 없음 (빼 둠)`, 'bg-amber-50 text-amber-700'] : s === 'noDwg' ? ['도면 없음', 'bg-rose-50 text-rose-600'] : s === 'first' ? ['처음 출력 — 「지시서 없이」로', 'bg-sky-50 text-sky-700'] : ['지시서 없음', 'bg-rose-50 text-rose-600']
                     const odd = (v) => v && o.rev && v !== '?' && v.toUpperCase() !== String(o.rev).toUpperCase()
                     return (
-                      <tr key={r.key} className={`border-t border-slate-100 ${s === 'rev' ? 'bg-amber-50/40' : s === 'noOcr' || s === 'noDwg' ? 'bg-rose-50/30' : ''}`} data-hp-row={o.dwg_no}>
+                      <tr key={r.key} className={`border-t border-slate-100 ${s === 'rev' || s === 'noRev' ? 'bg-amber-50/40' : s === 'noOcr' || s === 'noDwg' ? 'bg-rose-50/30' : ''}`} data-hp-row={o.dwg_no}>
                         <td className="px-3 py-2"><input type="checkbox" disabled={!can(r)} checked={sel.has(r.key)} onChange={() => setPick((v) => { const x = new Set(v || []); x.has(r.key) ? x.delete(r.key) : x.add(r.key); return x })} /></td>
                         <td className="px-3 py-2 font-mono font-bold">{o.dwg_no}</td>
                         <td className="px-3 py-2 font-mono">{o.po} · {o.ord_ln || '-'}/{o.del_ln || '-'}</td>
@@ -417,6 +424,7 @@ function EdPrint({ orders, onClose }) {
   }, [root.st, recs, rows])
   const stOf = (r) => {
     if (!recs) return ['…', 'bg-slate-100 text-slate-400', 'wait']
+    if (!r.rec && revKey(r.order.rev) && byCode[r.order.std_code]?.length) return [`⚠ 도면 REV ${r.order.rev} 없음 (빼 둠)`, 'bg-amber-50 text-amber-700', 'rev']   // PO REV 를 지킨다 (v4.308.3)
     if (!r.rec) return ['도면 없음 (도면 조회에 없음)', 'bg-rose-50 text-rose-600', 'none']
     if (root.st.phase !== 'ready') return ['폴더 연결 필요', 'bg-slate-100 text-slate-500', 'wait']
     if (!(r.key in files)) return ['찾는 중…', 'bg-slate-100 text-slate-400', 'wait']
