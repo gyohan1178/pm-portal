@@ -1,6 +1,7 @@
 import { EmptyRow } from '../../components/ui/EmptyState'
 import { codeCandidates } from '../../lib/custPrefix'
 import { useState, useMemo, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { downloadQuoteExcel, SUPPLIER, SUPPLIER_KO } from '../../lib/quoteExcel'
 import { quoteFileBase } from '../../lib/quoteFileName'
@@ -199,6 +200,14 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
   const [history, setHistory] = useState({})
   const [savedNo, setSavedNo] = useState('')
   const [openParts, setOpenParts] = useState({})
+  // 부품 창 (v4.308.17) — 열려 있으면 어디에 커서가 있든 Esc 로 닫힘
+  const partsOpenAny = Object.values(openParts).some(Boolean)
+  useEffect(() => {
+    if (!partsOpenAny) return
+    const onKey = (e) => { if (e.key === 'Escape') setOpenParts({}) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [partsOpenAny])
   const [partsOpen, setPartsOpen] = useState(false)   // 📋 부품표로 ASSY — 코드 부여 전 견적 (v4.148.0)
   // 마진 시뮬레이션 — 줄 key 또는 'all'(견적 전체)
   const [simFor, setSimFor] = useState(null)
@@ -504,7 +513,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
     } finally { setAdding(false) }
   }
 
-  // 부품표 붙여넣기로 만든 ASSY 줄 (v4.148.0) — BOM 없이 이 견적 안에서만 (부품 단가 · 제외는 「▼ 부품」에서)
+  // 부품표 붙여넣기로 만든 ASSY 줄 (v4.148.0) — BOM 없이 이 견적 안에서만 (부품 단가 · 제외는 「🔍 부품」 창에서)
   async function addPastedAssy({ code, name, qty, labor, matched }) {
     // 저장해 둔 부품표는 L/T · MOQ 가 없다 → 품목 마스터 값으로 채운다 (못 받아도 줄은 넣는다)
     try { matched = await hydratePasteItems(matched) } catch (e) { toastError('부품 L/T 를 못 불러왔습니다 — 부품표에서 직접 적어 주세요 (' + e.message + ')') }
@@ -519,7 +528,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
     })
     nl.unitPrice = isSales ? linePrice(nl, currency, sellRate, mcfg) : 0
     setLines((ls) => [...ls, nl])
-    setOpenParts((o) => ({ ...o, [nl.key]: noPrice > 0 }))   // 단가 없는 부품이 있으면 부품표를 펼쳐 둔다
+    if (noPrice > 0) setOpenParts({ [nl.key]: true })   // 단가 없는 부품이 있으면 부품 창을 띄워 둔다 (창은 한 번에 하나)
     setPartsOpen(false)
     toastSuccess(`「${name}」 부품 ${parts.length}개로 추가${noPrice ? ` — 단가 없음 ${noPrice}개는 부품표에서 적어 주세요` : ''}`)
   }
@@ -1530,7 +1539,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
           <thead>
             <tr className="border-b border-slate-300 text-slate-500">
               <th className="py-2 w-8 text-left">{ko ? '번호' : 'NO'}</th>
-              <th className="py-2 text-left">{ko ? '품번' : 'Item no.'}</th>
+              <th className="py-2 w-[150px] text-left">{ko ? '품번' : 'Item no.'}</th>
               <th className="py-2 text-left">{ko ? '품명' : 'Description'}</th>
               <th className="py-2 w-12 text-center">REV</th>
               <th className="py-2 w-12 text-center">{ko ? '단위' : 'Unit'}</th>
@@ -1615,8 +1624,8 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                       const used = ps.filter((x) => prevOf(x, currency) != null)
                       const warn = used.filter((x) => prevWarn(x.buyKrw, prevOf(x, currency), currency, sellRate, mcfg.tiers)).length
                       return (
-                        <button type="button" onClick={() => setOpenParts((o) => ({ ...o, [l.key]: true }))} data-sale-assy={l.key}
-                          title="같은 고객사에 전에 낸 부품 판매가를 그대로 씁니다 — ▼ 부품에서 부품마다 「지금 계산가로」 바꿀 수 있습니다"
+                        <button type="button" onClick={() => setOpenParts({ [l.key]: true })} data-sale-assy={l.key}
+                          title="같은 고객사에 전에 낸 부품 판매가를 그대로 씁니다 — 🔍 부품 창에서 부품마다 「지금 계산가로」 바꿀 수 있습니다"
                           className="no-print block text-left text-[11px] text-emerald-700 mt-0.5 hover:underline">
                           🏷 판매 실적가 부품 {used.length}/{ps.length}
                           {warn > 0 && <span className="ml-1 font-bold text-rose-600">⚠ 마진 낮음 {warn}</span>}
@@ -1642,9 +1651,10 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                       className="qi w-full text-right" />
                     {l.kind === 'assy' && (
                       <button type="button"
-                        onClick={() => setOpenParts((o) => ({ ...o, [l.key]: !o[l.key] }))}
-                        className="text-[10px] text-indigo-500 hover:text-indigo-700 mt-0.5 underline">
-                        {openParts[l.key] ? '▲ 접기' : `▼ 부품 ${l.partCount}`}
+                        onClick={() => setOpenParts({ [l.key]: true })} data-parts-open={l.key}
+                        title="세부견적 부품 목록을 큰 창으로 엽니다"
+                        className="no-print text-[10px] text-indigo-500 hover:text-indigo-700 mt-0.5 underline">
+                        {`🔍 부품 ${l.partCount}`}
                         {l.noPrice > 0 && <span className="text-amber-600 font-bold"> · 단가없음 {l.noPrice}</span>}
                         {(() => { const k = (l.parts || []).filter((x) => x.status === 'skip' && !x.excluded).length
                           return k > 0 ? <span className="text-slate-400 font-semibold" data-skip-count title="소요량 0 · 스펙 · 문서 — 단가가 필요 없는 줄"> · 단가 제외 {k}</span> : null })()}
@@ -1697,21 +1707,31 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                     </td>
                   </tr>
                 ))}
-                {openParts[l.key] && l.parts && (
-                  <tr key={l.key + '-p'} className="no-print bg-slate-50/80">
-                    <td colSpan={14} className="px-3 py-3">
+                {/* 세부견적 부품 — 줄 아래 펼치던 것을 큰 팝업으로 (v4.308.17) · 닫기 버튼 · Esc 로만 닫힘 (고친 값은 바로 반영) */}
+                {openParts[l.key] && l.parts && createPortal(
+                  <div className="no-print fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" data-parts-modal={l.key}>
+                    <div className="bg-white rounded-xl shadow-xl w-[min(1500px,96vw)] max-h-[90vh] flex flex-col" role="dialog" aria-modal="true">
+                      <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-800">🔍 세부견적 부품 — <span className="font-mono">{l.std_code}</span> <span className="font-normal text-slate-500">{l.description}</span></div>
+                          <div className="text-[11px] text-slate-400">견적 수량 {num(l.qty).toLocaleString('ko-KR')} · 고친 값은 견적에 바로 반영됩니다</div>
+                        </div>
+                        <span className="ml-auto text-xs font-bold text-slate-700 whitespace-nowrap">자재비 {won(l.materialKrw)}원</span>
+                        <button type="button" autoFocus onClick={() => setOpenParts({})} data-parts-close
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">✕ 닫기</button>
+                      </div>
+                      <div className="px-4 py-3 overflow-y-auto">
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-[11px] font-bold text-slate-500">
-                          세부견적 — {l.std_code} 부품 {l.parts.length}건
+                          부품 {l.parts.length}건
                           {(() => { const b = l.parts.filter((x) => x.supplyBuy).length, k = l.parts.filter((x) => x.supplySkip).length
                             return b > 0 ? <span className="ml-2 font-normal text-indigo-500" data-supply-sum>· 🛒 구매 조립품 {b} — 하위 {k}줄은 상위 단가에 포함</span> : null })()}
                           <span className="ml-2 font-normal text-slate-400">
                             체크 해제하면 원가에서 빠지고, 매입가를 고치면 견적단가가 다시 계산됩니다.
                           </span>
                         </p>
-                        <span className="text-[11px] font-bold text-slate-700">자재비 {won(l.materialKrw)}원</span>
                       </div>
-                      <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white overflow-x-auto">
+                      <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
                         <table className="w-full text-[11px]">
                           <thead className="bg-slate-50 text-slate-400 sticky top-0">
                             <tr>
@@ -1743,7 +1763,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                                     onChange={() => patchPart(l.key, pt.uid, { excluded: !pt.excluded })} />
                                 </td>
                                 <td className="px-2 py-1 text-slate-400">L{pt.level}</td>
-                                <td className="px-2 py-1 font-mono text-slate-700"
+                                <td className="px-2 py-1 font-mono text-slate-700 whitespace-nowrap"
                                   style={{ paddingLeft: `${8 + (Number(pt.level) || 0) * 10}px` }}>{pt.std_code || '—'}</td>
                                 <td className="px-2 py-1 text-slate-600 max-w-[260px]" title={pt.name}>
                                   <div className="truncate">{pt.name}</div>
@@ -1759,10 +1779,11 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                                 <td className="px-2 py-1 text-slate-500 truncate max-w-[140px]" title={pt.manufacturer}>{pt.manufacturer || '-'}</td>
                                 <td className="px-2 py-1 font-mono text-slate-500 truncate max-w-[200px]" title={pt.manufacturer_code}>{pt.manufacturer_code || '-'}</td>
                                 <td className="px-2 py-1 text-right">
-                                  <input type="number" value={pt.buyKrw ?? ''}
-                                    onChange={(e) => patchPart(l.key, pt.uid, {
-                                      buyKrw: e.target.value === '' ? null : Number(e.target.value),
-                                      status: e.target.value === '' ? (pt.skip ? 'skip' : 'noprice') : 'ok',
+                                  {/* 천 단위 쉼표 (v4.308.17) — 치는 동안은 친 글자 그대로(소수점 가능), 칸을 나가면 쉼표 */}
+                                  <MoneyIn value={pt.buyKrw}
+                                    onValue={(v) => patchPart(l.key, pt.uid, {
+                                      buyKrw: v,
+                                      status: v == null ? (pt.skip ? 'skip' : 'noprice') : 'ok',
                                     })}
                                     placeholder={pt.supplySkip ? '단가 불필요' : pt.status === 'skip' ? '단가 제외' : pt.isParentNode && pt.excluded ? '중간 어셈블리' : '미등록'}
                                     title={pt.status === 'skip' ? `단가 제외 — ${pt.skip}. 값을 넣으면 원가에 들어갑니다` : undefined}
@@ -1817,9 +1838,9 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                         · <b className="text-slate-500">L/T·MOQ 는 반대로 품목 마스터에 바로 저장됩니다</b> — 한 번 적어두면 다음 견적에서 그대로 떠오릅니다.
                         MOQ 는 이 줄 수량까지 곱한 소요량과 견줘 미달이면 주황색으로 표시합니다.
                       </p>
-                    </td>
-                  </tr>
-                )}
+                      </div>
+                    </div>
+                  </div>, document.body)}
                 </>
               )
             })}
@@ -2061,6 +2082,24 @@ function Mini({ label, value, accent }) {
 }
 
 // 판매 실적가 표시 (v4.162.0) — 값 · 견적번호 · 날짜 · 지금 매입가 기준 마진 경고 · 「지금 계산가로 / 실적가로」
+// 천 단위 쉼표 숫자 칸 (v4.308.17) — 포커스 중엔 친 글자를 그대로 두고(「1.」 같은 중간값) 나가면 쉼표로 · 빈칸 = null
+function MoneyIn({ value, onValue, ...rest }) {
+  const [draft, setDraft] = useState(null)
+  const shown = draft != null ? draft : value == null || value === '' ? '' : Number(value).toLocaleString('ko-KR', { maximumFractionDigits: 2 })
+  return (
+    <input type="text" inputMode="decimal" {...rest} value={shown}
+      onFocus={() => setDraft(value == null || value === '' ? '' : String(value))}
+      onBlur={() => setDraft(null)}
+      onChange={(e) => {
+        let raw = String(e.target.value).replace(/[^0-9.]/g, '')
+        const dot = raw.indexOf('.')
+        if (dot >= 0) raw = raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, '')
+        setDraft(raw)
+        onValue(raw === '' || raw === '.' ? null : Number(raw))
+      }} />
+  )
+}
+
 function SalePrevTag({ x, buyKrw, currency, sellRate, tiers, compact, parent, onToggle }) {
   const sp = x.salePrev
   if (!sp) return null
