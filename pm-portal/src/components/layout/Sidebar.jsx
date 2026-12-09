@@ -308,6 +308,7 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const alsoOn = (also || []).some((a) => (a instanceof RegExp ? a.test(pathname) : pathname === a || pathname.startsWith(a + '/')))
   const fav = prefs?.favorites?.includes(to)
   const hidden = prefs?.hidden?.includes(to)
+  const rail = useContext(RailModeCtx)   // 새 메뉴 — 글씨 · 줄 간격 크게 (v4.311.1 교한 요청)
 
   // 편집 중이 아니면 숨긴 항목은 그리지 않는다
   if (hidden && !prefs?.editing) return null
@@ -316,11 +317,11 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const link = (
     <NavLink to={to} end={end} onClick={onNavigate}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 px-4 py-[11px] md:py-[5px] text-[15px] md:text-[13px] font-medium relative transition-colors
+        `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[9px] text-[15px] md:text-[14.5px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px]'} font-medium relative transition-colors
         ${isActive || alsoOn
           ? 'text-indigo-600 bg-indigo-50 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.5 before:bg-indigo-600 before:rounded-r'
           : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
-      <span className="text-sm w-4 text-center flex-shrink-0">{icon}</span>
+      <span className={`${rail ? 'text-base w-5' : 'text-sm w-4'} text-center flex-shrink-0`}>{icon}</span>
       <span className="flex-1 min-w-0 truncate">{children}</span>
       {badge > 0 && (
         <span key={badge} data-menu-badge={to} className="pm-pop flex-shrink-0 min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold text-center leading-tight">
@@ -829,14 +830,14 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     return (
       <MenuPrefsCtx.Provider value={prefs}>
         <div data-menu-rail className="h-full flex">
-          <nav className="w-16 min-w-[64px] h-full bg-white border-r border-slate-200 flex flex-col items-center py-2 gap-0.5 overflow-y-auto">
+          <nav className="w-16 min-w-[64px] h-full bg-white border-r border-slate-200 flex flex-col items-center py-2 gap-1.5 overflow-y-auto">
             <div className="mb-1.5 w-12 flex justify-center [&_img]:max-w-[44px] [&_img]:!h-auto"><BrandMark /></div>
             {railKeys.map((k) => {
               const r = RAIL_GROUPS[k], on = k === curKey, n = railBadge[k] || 0
               return (
                 <button key={k} data-rail={k} onClick={() => choose(k)} title={r.title + ' — ' + r.desc}
-                  className={`relative w-14 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] leading-tight ${on ? 'bg-indigo-50 text-indigo-600 font-extrabold' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
-                  <span className="text-lg leading-6">{r.icon}</span>{r.label}
+                  className={`relative w-14 py-2 rounded-xl flex flex-col items-center gap-1 text-[12.5px] font-semibold leading-tight ${on ? 'bg-indigo-50 text-indigo-600 font-extrabold' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
+                  <span className="text-xl leading-6">{r.icon}</span>{r.label}
                   {n > 0 && <span className="absolute top-0 right-1 min-w-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-4 text-center">{n > 99 ? '99+' : n}</span>}
                 </button>
               )
@@ -844,7 +845,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           </nav>
           <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
             {header}
-            <p className="px-4 pt-2 text-[11px] text-slate-400">{g?.desc}</p>
+            <p className="px-4 pt-2.5 pb-1 text-[12.5px] text-slate-400">{g?.desc}</p>
             <RailModeCtx.Provider value={true}>
               {curKey === 'home' && <>
                 {homeBlock}

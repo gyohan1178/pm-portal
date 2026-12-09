@@ -110,9 +110,20 @@ export default function RfqBoard({ customers = [], onWrite }) {
 
   async function run(id, fn, ok) {
     setBusy(id)
-    try { await fn(); if (ok) toastSuccess(ok); refresh() } catch (e) { toastError(e.message || String(e)) } finally { setBusy(null) }
+    try { await fn(); if (ok) toastSuccess(ok); refresh() } catch (e) { toastError(e.message || String(e)) } finally { setBusy((b) => (b === id ? null : b)) }
   }
   const check = (r) => run(r.id, () => checkRfq(r), '점검했습니다')
+  // 상세에 들어가면 저절로 다시 점검 (v4.311.1 교한 요청) — BOM · 단가를 넣은 뒤 「🔍 다시 점검」을 안 눌러도 숫자가 맞게
+  //   진행 중 · 점검을 한 번 한 건만 · 같은 건은 1분 안에 다시 안 함 · 실패해도 화면은 그대로 (버튼으로 다시 할 수 있음)
+  const autoChecked = useRef({})
+  useEffect(() => {
+    if (!openKey || !openRow || !editable || openRow.status !== '진행' || form || pasteFor || busy) return   // 수정 · 붙이기 · 다른 작업 중엔 안 함
+    if (!['bom', 'noprice', 'price', 'ready', 'nqp'].includes(openRow.stage)) return
+    const last = autoChecked.current[openKey] || 0
+    if (Date.now() - last < 60000) return
+    autoChecked.current[openKey] = Date.now()
+    run(openRow.id, () => checkRfq(openRow))
+  }, [openKey, !!openRow, editable])   // eslint-disable-line react-hooks/exhaustive-deps
   // 🏷 임시코드로 단가 요청 (v4.160.0) — 등록 안 된 단품 부품을 TMP- 임시코드로 등록(있는 품목은 그대로 연결) → 구매자재 단가 요청
   async function tempIssue(r) {
     const ts = tempTargets(r)
