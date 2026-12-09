@@ -40,8 +40,8 @@ const SUM_COLS = [
   { key: 'total',  label: '원자재 합계', defaultWidth: 126, style: { textAlign: 'right' } },
   { key: 'cover',  label: '단가 반영률', defaultWidth: 96, style: { textAlign: 'right' } },
   { key: 'harn',   label: '하네스',     defaultWidth: 72, style: { textAlign: 'right' } },
-  // 마진율 (v4.281.0) — 최근 매출견적의 견적가 · 작업비를 그대로 불러와 계산
-  { key: 'labor',  label: '작업비',     defaultWidth: 90, style: { textAlign: 'right' } },
+  // 마진율 (v4.281.0) — 최근 매출견적의 견적가 · 인건비를 그대로 불러와 계산
+  { key: 'labor',  label: '인건비',     defaultWidth: 90, style: { textAlign: 'right' } },
   { key: 'cost',   label: '원가 합계',  defaultWidth: 112, style: { textAlign: 'right' } },
   { key: 'quote',  label: '최근 견적',  defaultWidth: 230 },
   { key: 'qkrw',   label: '견적가 (원)', defaultWidth: 112, style: { textAlign: 'right' } },
@@ -364,7 +364,7 @@ export default function CostSummary({ csId, csName }) {
                   qkrw: <td className={`${td} text-right`}>{m ? won(m.price) : '—'}</td>,
                   margin: <td className={`${td} text-right${dim}`} title={tip} data-cost-margin={r.project_code}>
                     {!m ? '—' : !ok ? <span className="text-[11px] text-rose-500">확인중</span> : <span className={`px-1.5 rounded font-extrabold ${marginTone(m.pct)}`}>{pct(m.pct)}</span>}</td>,
-                  then: <td className={`${td} text-right text-slate-400 text-[11px]`} title="그 견적을 낼 때 저장된 원가(자재비 + 작업비)로 본 마진">
+                  then: <td className={`${td} text-right text-slate-400 text-[11px]`} title="그 견적을 낼 때 저장된 원가(자재비 + 인건비)로 본 마진">
                     {m?.thenPct != null ? <>{pct(m.thenPct)}{m.drop != null && Math.abs(m.drop) >= 0.005 && <span className={m.drop < 0 ? 'text-rose-500 ml-1' : 'text-emerald-600 ml-1'}>{m.drop < 0 ? '▼' : '▲'}{Math.abs(m.drop * 100).toFixed(1)}</span>}</> : '—'}</td>,
                 }
                 return (
@@ -461,7 +461,7 @@ export default function CostSummary({ csId, csName }) {
         · <b>하네스</b>는 고객사마다 합계 포함 여부가 다릅니다. 엑셀 표지의 산출 기준을 보세요.<br />
         · 하위 부품이 별도로 산정된 어셈블리는 중복 산정을 피하기 위해 합계에서 뺍니다.<br />
         · <b>단가 반영률 {Math.round(COVER_MIN * 100)}% 미만</b>인 상위품번은 금액을 내지 않고 「단가 확인중」으로 둡니다. 붉게 표시되며 합계에 들어가지 않습니다.<br />
-        · <b>마진율</b> = (최근 매출견적가 원화 − 원가 합계) ÷ 견적가 · 원가 합계 = 지금 원자재 합계 + 그 견적의 작업비 · 0% 미만 빨강 · 15% 미만 주황 (견적이력 「품번별」 마진과 같은 식) · 실주 견적은 뺌 · 「견적 당시」는 견적 낼 때 저장된 원가로 본 마진(▼ 는 그 뒤 원가가 올라 깎인 만큼)
+        · <b>마진율</b> = (최근 매출견적가 원화 − 원가 합계) ÷ 견적가 · 원가 합계 = 지금 원자재 합계 + 그 견적의 인건비 · 0% 미만 빨강 · 15% 미만 주황 (견적이력 「품번별」 마진과 같은 식) · 실주 견적은 뺌 · 「견적 당시」는 견적 낼 때 저장된 원가로 본 마진(▼ 는 그 뒤 원가가 올라 깎인 만큼)
       </p>
     </div>
   )

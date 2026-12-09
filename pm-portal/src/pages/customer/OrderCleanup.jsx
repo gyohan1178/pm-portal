@@ -99,7 +99,7 @@ export default function OrderCleanup({ orders, editable, meName, onChanged }) {
                   <tr key={x.key} className={`border-t border-slate-100 align-top ${x.guessNon ? 'bg-amber-50/40' : ''}`} data-cl-row={x.pn}>
                     <td className="pl-3 py-2">{editable && <input type="checkbox" checked={pick.has(x.key)} onChange={() => togglePick(x.key)} data-cl-pick={x.pn} />}</td>
                     <td className="px-2 py-2"><div className="font-mono font-bold">{x.pn}{x.rev && <span className="ml-1 px-1 rounded bg-slate-100 text-slate-500 text-[11px]">Rev {x.rev}</span>}</div><div className="text-[11px] text-slate-400 truncate max-w-[260px]" title={x.desc}>{x.desc || '—'}</div>
-                      {x.guessNon && <div className="text-[11px] text-amber-700 font-bold">코드 아님? (작업비 · 외주 · 묶음 이름)</div>}</td>
+                      {x.guessNon && <div className="text-[11px] text-amber-700 font-bold">코드 아님? (인건비 · 외주 · 묶음 이름)</div>}</td>
                     <td className="px-2 py-2">{editable ? <input value={x.code} onChange={(e) => setE(x.key, { code: e.target.value.toUpperCase() })} data-cl-code={x.pn} className="w-44 h-7 px-1.5 text-[11.5px] font-mono border border-slate-200 rounded text-[#5b6ee8]" /> : <span className="font-mono text-[#5b6ee8]">{x.code}</span>}</td>
                     <td className="px-2 py-2">{editable ? (
                       <select value={x.cat} onChange={(e) => setE(x.key, { cat: e.target.value })} data-cl-cat={x.pn} className="h-7 px-1 text-[11.5px] border border-slate-200 rounded">

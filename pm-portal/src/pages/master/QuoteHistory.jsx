@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { logActivity } from '../../lib/activityLog'
 import { fetchAll } from '../../lib/paginate'
 import { toastError, toastSuccess } from '../../lib/toast'
+import { EXTRA_LABEL, extraQtyText, extraPriceVal } from '../../lib/quoteExtras'
 import { ResizableTable } from '../../components/ResizableTable'
 import { todayISO } from '../../lib/utils'
 import { SkeletonRows } from '../../components/ux/Skeleton'
@@ -25,7 +26,7 @@ const ITEM_COLS = [
   { key: 'name',   label: '품명',          defaultWidth: 240 },
   { key: 'price',  label: '최근 단가',      defaultWidth: 110, align: 'right' },
   { key: 'buy',    label: '자재비/매입가',  defaultWidth: 120, align: 'right' },
-  { key: 'labor',  label: '작업비(원)',     defaultWidth: 100, align: 'right' },
+  { key: 'labor',  label: '인건비(원)',     defaultWidth: 100, align: 'right' },
   { key: 'margin', label: '마진율',        defaultWidth: 80,  align: 'right' },
   { key: 'po',     label: 'PO',           defaultWidth: 130, align: 'center' },
   { key: 'date',   label: '최근 견적일',    defaultWidth: 100, align: 'center' },
@@ -39,15 +40,21 @@ const STATUS = {
   lost:  { label: '실주',   cls: 'bg-rose-100 text-rose-600' },
 }
 
+const Q_COLS = 'id, quote_no, quote_kind, quote_date, currency, project_name, issued_to, customer_id, total_amount, total_cost_krw, margin_pct, status, memo'
 async function fetchQuotes(kind) {
-  const rows = await fetchAll(() => supabase
+  const run = (cols) => fetchAll(() => supabase
     .from('pm_quotes')
-    .select('id, quote_no, quote_kind, quote_date, currency, project_name, issued_to, customer_id, total_amount, total_cost_krw, margin_pct, status, memo')
+    .select(cols)
     .eq('quote_kind', kind)
     .order('quote_date', { ascending: false })
     .order('created_at', { ascending: false }).order('id', { ascending: true }))
-  return rows
+  // 추가 비용 칸(extra_costs · v4.308.16)은 매출견적_추가비용_반영_261209.sql 뒤에 생긴다 — 없으면 빼고 다시
+  try { return await run(Q_COLS + ', extra_costs') } catch (e) {
+    if (/extra_costs/.test(e?.message || '')) return run(Q_COLS)
+    throw e
+  }
 }
+const extraRowsOf = (q) => (Array.isArray(q?.extra_costs?.rows) ? q.extra_costs.rows : [])
 
 async function fetchItems(quoteIds) {
   if (!quoteIds.length) return []
@@ -112,13 +119,13 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
 
   const qMap = useMemo(() => Object.fromEntries(quotes.map((x) => [x.id, x])), [quotes])
 
-  // 품번별 관리 현황 — 매입가·작업비·마진율
+  // 품번별 관리 현황 — 매입가·인건비·마진율
   const allCodes = useMemo(
     () => [...new Set(items.map((i) => i.std_code).filter(Boolean))],
     [items])
 
   const { data: statusMap = {} } = useQuery({
-    // 품목 수만 키로 쓰면 작업비가 바뀌어도 갱신되지 않는다
+    // 품목 수만 키로 쓰면 인건비가 바뀌어도 갱신되지 않는다
     queryKey: ['quoteItemStatus', kind, allCodes.join(',')],
     enabled: allCodes.length > 0 && kind === 'sales',
     queryFn: async () => {
@@ -154,12 +161,12 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
     staleTime: 60 * 1000,
   })
 
-  // 견적 삭제 — 품목·작업비 이력까지 함께 정리된다
+  // 견적 삭제 — 품목·인건비 이력까지 함께 정리된다
   async function deleteQuote(q) {
     const nLines = items.filter((it) => it.quote_id === q.id).length
     if (!(await ask({
       title: `${q.quote_no} 견적을 삭제할까요?`,
-      desc: `견적 품목${nLines ? ` ${nLines}줄` : ''}이 모두 삭제되고, 이 견적에서 기록된 작업비 이력도 함께 삭제됩니다. 되돌릴 수 없습니다.`,
+      desc: `견적 품목${nLines ? ` ${nLines}줄` : ''}이 모두 삭제되고, 이 견적에서 기록된 인건비 이력도 함께 삭제됩니다. 되돌릴 수 없습니다.`,
       items: [[q.quote_date, q.project_name, q.issued_to].filter(Boolean).join(' · ') || q.quote_no],
       okText: '삭제', danger: true,
     }))) return
@@ -197,7 +204,7 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
     qc.invalidateQueries({ queryKey: ['quoteItemStatus'], exact: false })
   }
 
-  // 작업비 저장 → pm_labor_costs 에 오늘 날짜로 기록.
+  // 인건비 저장 → pm_labor_costs 에 오늘 날짜로 기록.
   // 견적서에서 그 품번을 담으면 pm_labor_latest 가 이 값을 자동으로 불러온다.
   // 같은 날 다시 저장하면 덮어쓴다(upsert). 0 을 넣으면 오늘 기록을 지운다.
   async function saveLabor(code, val) {
@@ -207,27 +214,27 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
     if (val === '' || labor === 0) {
       const { error } = await supabase.from('pm_labor_costs')
         .delete().eq('std_code', code).eq('effective_date', today).eq('source', 'manual')
-      if (error) { toastError('작업비 삭제 실패: ' + error.message); return }
-      toastSuccess(`${code} 오늘 작업비 기록 삭제`)
+      if (error) { toastError('인건비 삭제 실패: ' + error.message); return }
+      toastSuccess(`${code} 오늘 인건비 기록 삭제`)
       qc.invalidateQueries({ queryKey: ['quoteItemStatus'], exact: false })
       return
     }
-    if (!Number.isFinite(labor) || labor < 0) { toastError('작업비는 숫자여야 합니다'); return }
+    if (!Number.isFinite(labor) || labor < 0) { toastError('인건비는 숫자여야 합니다'); return }
 
     const { error } = await supabase.from('pm_labor_costs').upsert({
       std_code: code, labor_krw: labor,
       effective_date: today,
       source: 'manual', quote_no: null, memo: '견적이력에서 직접 입력',
     }, { onConflict: 'std_code,effective_date,source,quote_no' })
-    if (error) { toastError('작업비 저장 실패: ' + error.message); return }
-    toastSuccess(`${code} 작업비 ${won(labor)}원 저장 — 다음 견적에서 자동 적용`)
+    if (error) { toastError('인건비 저장 실패: ' + error.message); return }
+    toastSuccess(`${code} 인건비 ${won(labor)}원 저장 — 다음 견적에서 자동 적용`)
     qc.invalidateQueries({ queryKey: ['quoteItemStatus'], exact: false })
   }
 
-  // 작업비 이력 조회 (행 펼쳤을 때)
+  // 인건비 이력 조회 (행 펼쳤을 때)
   async function loadLaborHistory(code) {
     const { data, error } = await supabase.rpc('pm_labor_history', { p_code: code })
-    if (error) { toastError('작업비 이력 조회 실패: ' + error.message); return [] }
+    if (error) { toastError('인건비 이력 조회 실패: ' + error.message); return [] }
     return data || []
   }
 
@@ -275,6 +282,19 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
 
   // 내보낼 행 만들기 (엑셀·CSV 공용)
   function buildExportRows() {
+    // 추가 비용 (v4.308.16) — 견적마다 인건비 · 잡자재비 · 기업이윤 · 관리비 줄을 뒤에 붙인다 (견적번호로 거르면 같이 보임)
+    const qIds = [...new Set(items.map((it) => it.quote_id))]
+    const extraOut = qIds.flatMap((id) => extraRowsOf(qMap[id]).map((r) => {
+      const qq = qMap[id]
+      return {
+        견적구분: qq.quote_kind === 'sales' ? '매출' : '매입', 견적번호: qq.quote_no, 견적일: qq.quote_date,
+        상대처: qq.issued_to, 건명: qq.project_name, 품번: '', 품명: EXTRA_LABEL[r.key]?.ko || r.key, REV: '', 구분: '추가비용',
+        수량: extraQtyText(r), 통화: qq.currency, 단가: extraPriceVal(r), 금액: r.amount, 상태: STATUS[qq.status]?.label || qq.status,
+      }
+    }))
+    return [...buildItemRows(), ...extraOut]
+  }
+  function buildItemRows() {
     return items.map((it) => {
       const qq = qMap[it.quote_id] || {}
       const st = statusMap[it.std_code] || {}
@@ -289,10 +309,10 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
         수량: num(it.qty), 통화: qq.currency,
         단가: num(it.unit_price), 금액: num(it.qty) * num(it.unit_price),
         '자재비(원)': it.material_krw == null ? '' : num(it.material_krw),
-        '작업비(원)': num(it.labor_krw),
+        '인건비(원)': num(it.labor_krw),
         '원가(원)': it.cost_krw == null ? '' : num(it.cost_krw),
         '현재매입가(원)': num(st.purchase_price) || '',
-        '현재작업비(원)': num(st.last_labor) || '',
+        '현재인건비(원)': num(st.last_labor) || '',
         '현재원가(원)': cost || '',
         '견적단가(원)': Math.round(pk) || '',
         마진율: pk > 0 && cost > 0 ? ((pk - cost) / pk * 100).toFixed(1) + '%' : '',
@@ -443,7 +463,9 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
                       <td className="px-3 py-2 text-center text-slate-500">{x.quote_date}</td>
                       <td className="px-3 py-2 text-slate-700">{x.project_name || '-'}</td>
                       <td className="px-3 py-2 text-slate-500">{x.issued_to || '-'}</td>
-                      <td className="px-3 py-2 text-right font-bold">{amt(x.total_amount, x.currency)}</td>
+                      <td className="px-3 py-2 text-right font-bold">{amt(x.total_amount, x.currency)}
+                        {extraRowsOf(x).length > 0 && <div className="text-[10px] font-semibold text-violet-600" data-qh-extra title={extraRowsOf(x).map((r) => `${EXTRA_LABEL[r.key]?.ko || r.key} ${amt(r.amount, x.currency)}`).join(' · ')}>
+                          + {extraRowsOf(x).map((r) => EXTRA_LABEL[r.key]?.ko || r.key).join(' · ')}</div>}</td>
                       {isSales && <td className="px-3 py-2 text-right text-slate-600">{pct(x.margin_pct)}</td>}
                       <td className="px-3 py-2 text-center">
                         <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${st.cls}`}>{st.label}</span>
@@ -459,7 +481,7 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
                       )}
                       <td className="px-3 py-2 text-center">
                         <button onClick={(e) => { e.stopPropagation(); deleteQuote(x) }}
-                          title="견적 삭제 — 품목과 작업비 이력도 함께 삭제됩니다"
+                          title="견적 삭제 — 품목과 인건비 이력도 함께 삭제됩니다"
                           className="px-1.5 py-0.5 text-[11px] rounded border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-600">
                           삭제
                         </button>
@@ -478,7 +500,7 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
                                 <th className="text-right w-14">수량</th>
                                 <th className="text-right w-24">단가</th>
                                 <th className="text-right w-24">금액</th>
-                                {isSales && <th className="text-right w-24">작업비(원)</th>}
+                                {isSales && <th className="text-right w-24">인건비(원)</th>}
                               </tr>
                             </thead>
                             <tbody>
@@ -497,6 +519,30 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
                                 </tr>
                               ))}
                             </tbody>
+                            {extraRowsOf(x).length > 0 && (
+                              <tfoot data-qh-extras>
+                                <tr className="border-t border-slate-300">
+                                  <td colSpan={5} className="py-1 text-right pr-2 text-slate-500">품목 소계</td>
+                                  <td className="py-1 text-right">{amt(x.extra_costs.items, x.currency)}</td>
+                                  {isSales && <td></td>}
+                                </tr>
+                                {extraRowsOf(x).map((r) => (
+                                  <tr key={r.key} className="border-t border-slate-200/60 text-violet-700">
+                                    <td></td><td></td>
+                                    <td className="py-1 font-semibold">{EXTRA_LABEL[r.key]?.ko || r.key}</td>
+                                    <td className="py-1 text-right">{extraQtyText(r)}</td>
+                                    <td className="py-1 text-right">{amt(extraPriceVal(r), x.currency)}</td>
+                                    <td className="py-1 text-right font-semibold">{amt(r.amount, x.currency)}</td>
+                                    {isSales && <td></td>}
+                                  </tr>
+                                ))}
+                                <tr className="border-t border-slate-300 font-bold">
+                                  <td colSpan={5} className="py-1 text-right pr-2">합계</td>
+                                  <td className="py-1 text-right">{amt(x.total_amount, x.currency)}</td>
+                                  {isSales && <td></td>}
+                                </tr>
+                              </tfoot>
+                            )}
                           </table>
                           {x.memo && <p className="mt-2 text-[11px] text-slate-400">메모: {x.memo}</p>}
                         </td>
@@ -517,7 +563,7 @@ export default function QuoteHistory({ onRevise, customer = null } = {}) {
 }
 
 // 품번별 행 — 펼치면 그 품번의 견적 변동 이력
-// 품번별 행 — 펼치면 단가 변동 이력. 매입가·작업비를 여기서 바로 수정한다.
+// 품번별 행 — 펼치면 단가 변동 이력. 매입가·인건비를 여기서 바로 수정한다.
 function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor }) {
   const [open, setOpen] = useState(false)
   const [laborHist, setLaborHist] = useState(null)
@@ -573,12 +619,12 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
           )}
         </td>
 
-        {/* 작업비 — 직접 수정 */}
+        {/* 인건비 — 직접 수정 */}
         <td className="px-3 py-2 text-right">
           <input type="number" defaultValue={st?.last_labor ?? ''} placeholder="—"
             onChange={(e) => setLaborEdit(e.target.value)}
             onBlur={(e) => { if (laborEdit !== null && e.target.value !== '') { onSaveLabor(r.code, e.target.value); setLaborEdit(null) } }}
-            title={st?.labor_date ? `최근 ${st.labor_date}` : '작업비 이력 없음'}
+            title={st?.labor_date ? `최근 ${st.labor_date}` : '인건비 이력 없음'}
             className="w-20 px-1 py-0.5 text-right border border-slate-200 rounded" />
         </td>
 
@@ -651,7 +697,7 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
                         ▲ 매입가 없는 부품 {assy.no_price_count}건 — 자재비가 실제보다 낮게 잡혀 마진이 과대 표시됩니다
                       </td></tr>
                     )}
-                    <tr><td className="py-0.5 text-slate-500">작업비</td>
+                    <tr><td className="py-0.5 text-slate-500">인건비</td>
                       <td className="py-0.5 text-right font-semibold">{labor ? won(labor) + '원' : '—'}</td></tr>
                     <tr className="border-t border-slate-200"><td className="py-0.5 font-bold text-slate-600">원가 계</td>
                       <td className="py-0.5 text-right font-bold">{cost ? won(cost) + '원' : '—'}</td></tr>
@@ -676,10 +722,10 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
                   </p>
                 )}
 
-                {/* 작업비 이력 — 언제 얼마로 잡았는지 */}
+                {/* 인건비 이력 — 언제 얼마로 잡았는지 */}
                 {!!laborHist?.length && (
                   <div className="mt-2 pt-2 border-t border-slate-200">
-                    <p className="text-[11px] font-bold text-slate-500 mb-1">작업비 이력</p>
+                    <p className="text-[11px] font-bold text-slate-500 mb-1">인건비 이력</p>
                     {laborHist.slice(0, 6).map((h, i) => (
                       <div key={i} className="flex items-center gap-2 text-[11px] text-slate-500">
                         <span className="w-16">{h.effective_date}</span>
@@ -693,7 +739,7 @@ function FragRow({ r, st, assy, po, rate, onSavePrice, onSaveLabor, onLoadLabor 
                   </div>
                 )}
                 {laborHist?.length === 0 && (
-                  <p className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-400">작업비 이력 없음</p>
+                  <p className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-400">인건비 이력 없음</p>
                 )}
               </div>
             </div>

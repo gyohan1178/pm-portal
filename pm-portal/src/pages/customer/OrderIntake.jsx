@@ -121,7 +121,7 @@ const isMonthPo = (o, month) => kst(o.registered_at).slice(0, 7) === month && !o
 
 // 열 너비 — 머리글 오른쪽 끝을 끌어 조절 (사람마다 이 브라우저에 기억) · 다른 화면 표와 같은 방식
 //   v4.259.0 — 한 줄에 최대 2행 · 노트북(1366)에서 가로로 안 밀리게 좁힘 (기억하는 이름도 바꿔 예전 넓은 값이 안 남게)
-const LINE_COLS = [['chk', 32], ['due', 128], ['cust', 100], ['po', 150], ['pn', 220], ['qty', 72], ['amt', 98], ['st', 154], ['reply', 124]]
+const LINE_COLS = [['chk', 32], ['due', 128], ['cust', 100], ['po', 150], ['pn', 176], ['qty', 72], ['amt', 98], ['st', 204], ['reply', 124]]
 const PO_COLS = [['po', 150], ['cust', 110], ['items', 316], ['due', 118], ['amt', 118], ['reply', 150], ['reg', 90]]
 function Th({ k, rz, className = '', children }) {
   return (
@@ -166,7 +166,7 @@ function LateCell({ row, editable, busy, onPick, flat = false }) {
   if (!editable) return r ? <div className={`inline-block ${flat ? 'shrink-0' : 'mt-1'} px-1.5 ${flat ? 'leading-[14px]' : 'py-[1px]'} rounded border text-[11px] font-bold ${LATE_TONE[r] || LATE_TONE['기타']}`} title={tip} data-late-reason={r}>{r}</div> : null
   return (
     <select value={r} disabled={busy} onChange={(e) => onPick(e.target.value)} title={tip} data-late-reason={r}
-      className={`block ${flat ? 'shrink-0 max-w-[84px] h-[18px] truncate px-0.5 py-0' : 'mt-1 max-w-full px-1 py-[1px]'} rounded border text-[11px] font-bold ${r ? LATE_TONE[r] || LATE_TONE['기타'] : 'bg-white text-slate-400 border-dashed border-slate-300'}`}>
+      className={`block ${flat ? 'shrink-0 max-w-[150px] h-[18px] truncate px-0.5 py-0' : 'mt-1 max-w-full px-1 py-[1px]'} rounded border text-[11px] font-bold ${r ? LATE_TONE[r] || LATE_TONE['기타'] : 'bg-white text-slate-400 border-dashed border-slate-300'}`}>
       <option value="">미납 사유…</option>
       {LATE_REASONS.map((x) => <option key={x} value={x}>{x}</option>)}
     </select>
@@ -588,7 +588,7 @@ export default function OrderIntake() {
     return hit ? { ...o, lines } : o
   }))
   const patchHead = (ids, p) => { const set = new Set(ids); patchLocal((os) => os.map((o) => (set.has(o.id) ? { ...o, ...p(o) } : o))) }
-  const lineRz = useResizableColumns('orderIntake_line_cols2', Object.fromEntries(LINE_COLS))
+  const lineRz = useResizableColumns('orderIntake_line_cols3', Object.fromEntries(LINE_COLS))
   const poRz = useResizableColumns('orderIntake_po_cols2', Object.fromEntries(PO_COLS))
   // 체크 칸 — 구매자재는 회신 · 납품 등 한꺼번에, 영업 · 타부서는 「📦 자재 요청」 (v4.103.0)
   const lineCols = LINE_COLS

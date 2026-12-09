@@ -1,5 +1,5 @@
 // 📋 부품표로 ASSY (v4.148.0) — 코드 부여 전 · BOM 등록 전 어셈블리를 부품표 붙여넣기로 견적
-//   붙이면 바로 포털 품목을 찾아(제조사품번 · 기준코드) 실적가를 채운다 → 「견적에 추가」 = ASSY 한 줄 (부품표 · 구간마진 · 작업비 · 세부견적 그대로)
+//   붙이면 바로 포털 품목을 찾아(제조사품번 · 기준코드) 실적가를 채운다 → 「견적에 추가」 = ASSY 한 줄 (부품표 · 구간마진 · 인건비 · 세부견적 그대로)
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { prefixOf } from '../../lib/custPrefix'
@@ -9,7 +9,7 @@ import Spin from '../../components/ux/Spin'
 
 const won = (v) => Math.round(Number(v) || 0).toLocaleString('ko-KR')
 
-//   견적 접수(v4.149.0)에서도 쓴다 — initial 로 품번 · 품명 · 수량 · 작업비 · 부품표 글을 채우고, lock 이면 품번 · 품명 · 수량은 접수 품목 그대로(고칠 수 없음)
+//   견적 접수(v4.149.0)에서도 쓴다 — initial 로 품번 · 품명 · 수량 · 인건비 · 부품표 글을 채우고, lock 이면 품번 · 품명 · 수량은 접수 품목 그대로(고칠 수 없음)
 export default function QuotePartsModal({ customerId, onClose, onAdd, initial = null, lock = false, title = '📋 부품표로 ASSY 견적', addLabel = '견적에 ASSY 로 추가' }) {
   const [code, setCode] = useState(initial?.code || '')
   const [name, setName] = useState(initial?.name || '')
@@ -68,7 +68,7 @@ export default function QuotePartsModal({ customerId, onClose, onAdd, initial = 
               <input id="qp-qty" type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} disabled={lock} className="mt-1 w-full px-2.5 py-1.5 text-sm text-right border border-slate-200 rounded-lg disabled:bg-slate-50 disabled:text-slate-500" />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-700" htmlFor="qp-labor">작업비(원)</label>
+              <label className="text-xs font-bold text-slate-700" htmlFor="qp-labor">인건비(원)</label>
               <input id="qp-labor" inputMode="numeric" value={labor} onChange={(e) => setLabor(e.target.value)} placeholder="나중에 적어도 됨" data-qp-labor
                 className="mt-1 w-full px-2.5 py-1.5 text-sm text-right border border-slate-200 rounded-lg" />
             </div>

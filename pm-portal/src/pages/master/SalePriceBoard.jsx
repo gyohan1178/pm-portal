@@ -199,7 +199,7 @@ export default function SalePriceBoard({ custList = [], defaultCode }) {
           className="flex-1 min-w-[220px] px-3 py-2 text-sm rounded-[10px] border border-slate-200" />
         <span className="text-xs text-slate-400">{filtered.length.toLocaleString()}개</span>
       </div>
-      {kind === 'assy' && <p className="text-[11px] text-slate-400">ASSY 견적가는 참고용입니다 — 견적서에서 ASSY 단가는 하위 부품 합계(실적가 부품은 그 값) + 작업비로 다시 계산합니다.</p>}
+      {kind === 'assy' && <p className="text-[11px] text-slate-400">ASSY 견적가는 참고용입니다 — 견적서에서 ASSY 단가는 하위 부품 합계(실적가 부품은 그 값) + 인건비로 다시 계산합니다.</p>}
 
       <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
         <table className="w-full text-xs">

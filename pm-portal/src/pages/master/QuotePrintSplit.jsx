@@ -6,6 +6,7 @@
 //   화면에는 안 보이고, 인쇄할 때만 QuoteSheet 의 편집 화면 대신 찍힌다 (body.qs-split).
 
 import { QuoteLogo, SealLine } from '../../components/QuoteBrand'
+import { EXTRA_LABEL, extraQtyText, extraPriceVal } from '../../lib/quoteExtras'
 
 // 을지 한 장에 넣는 분량 (한 줄짜리 품목 기준 18개).
 //   품명 · 비고가 길어 두세 줄로 접히는 품목은 그만큼 무겁게 쳐서 덜 넣는다 → 장이 넘쳐 밀리지 않게.
@@ -41,7 +42,7 @@ export function paginate(arr, cap = SPLIT_ROWS_PER_PAGE) {
 
 export default function QuotePrintSplit({
   ko, isSales, savedNo, quoteDate, party, attn, projectName, currency, sym, money, num,
-  validityDays, validUntil, deliveryNote, leadTime, memo, lines, total,
+  validityDays, validUntil, deliveryNote, leadTime, memo, lines, total, itemsTotal, extraRows = [],
   contactName, contactPhone, contactEmail, supplier, supplierKo,
 }) {
   const pages = paginate(lines)
@@ -49,6 +50,9 @@ export default function QuotePrintSplit({
   const no = savedNo || (ko ? '(저장 전)' : '(not saved)')
   const title = ko ? '견 적 서' : isSales ? 'QUOTE' : 'PURCHASE QUOTE'
   const amountTxt = `${sym}${money(total, currency)}`
+  // 추가 비용 (v4.308.16) — 있으면 갑지 품목 한 줄은 품목 소계, 그 아래 인건비 · 잡자재비 · 기업이윤 · 관리비 줄
+  const hasExtra = extraRows.length > 0
+  const itemsAmt = hasExtra ? itemsTotal : total
 
   const Foot = ({ n }) => (
     <div className="qs-foot">
@@ -133,11 +137,25 @@ export default function QuotePrintSplit({
               <td></td>
               <td className="text-center">{ko ? '식' : 'Lot'}</td>
               <td className="text-right">1</td>
-              <td className="text-right">{money(total, currency)}</td>
-              <td className="text-right font-bold">{amountTxt}</td>
+              <td className="text-right">{money(itemsAmt, currency)}</td>
+              <td className="text-right font-bold">{sym}{money(itemsAmt, currency)}</td>
               <td></td>
               <td></td>
             </tr>
+            {extraRows.map((r, i) => (
+              <tr key={r.key} data-qs-extra={r.key}>
+                <td className="text-slate-400">{i + 2}</td>
+                <td></td>
+                <td className="font-semibold">{EXTRA_LABEL[r.key][ko ? 'ko' : 'en']}</td>
+                <td></td>
+                <td></td>
+                <td className="text-right">{extraQtyText(r)}</td>
+                <td className="text-right">{money(extraPriceVal(r), currency)}</td>
+                <td className="text-right font-bold">{sym}{money(r.amount, currency)}</td>
+                <td></td>
+                <td></td>
+              </tr>
+            ))}
           </tbody>
           <tfoot>
             <tr className="qs-total" data-qs-cover-total>
@@ -194,8 +212,8 @@ export default function QuotePrintSplit({
               {last ? (
                 <tfoot>
                   <tr className="qs-total" data-qs-total>
-                    <td colSpan={7} className="text-right pr-3">{ko ? '합계 (부가세 별도)' : 'TOTAL (VAT excluded)'}</td>
-                    <td className="text-right text-sm">{amountTxt}</td>
+                    <td colSpan={7} className="text-right pr-3">{hasExtra ? (ko ? '품목 소계 (추가 비용은 갑지)' : 'Items Subtotal (see cover for other costs)') : ko ? '합계 (부가세 별도)' : 'TOTAL (VAT excluded)'}</td>
+                    <td className="text-right text-sm">{hasExtra ? `${sym}${money(itemsAmt, currency)}` : amountTxt}</td>
                     <td colSpan={2}></td>
                   </tr>
                 </tfoot>

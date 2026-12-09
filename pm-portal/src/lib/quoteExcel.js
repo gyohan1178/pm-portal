@@ -92,7 +92,7 @@ async function loadImage(url) {
  * lines: [{ std_code, description, rev, unit, qty, unitPrice, alternative, remarks }]
  * extra: { detailRows, bomRows, infoRows }  — 내부 관리용 시트 (없으면 생략)
  */
-export async function downloadQuoteExcel({ head, lines, totals, extra = {}, fileName }) {
+export async function downloadQuoteExcel({ head, lines, totals, extraRows = [], extra = {}, fileName }) {
   // exceljs(약 270kB)는 내려받기를 누를 때만 불러온다 — 화면 첫 진입이 가벼워진다
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
@@ -188,9 +188,44 @@ export async function downloadQuoteExcel({ head, lines, totals, extra = {}, file
   ws.getRow(HEAD_ROW).height = 30
   ws.pageSetup.printTitlesRow = `${HEAD_ROW}:${HEAD_ROW}`   // 품목이 길어 다음 쪽으로 넘어가면 머리줄 다시
   const MIN_ROWS = 9
-  const bodyCount = Math.max(lines.length, MIN_ROWS)
+  // 추가 비용 줄 (v4.308.16) — 품목 바로 아래 · 인건비 · 잡자재비 · 기업이윤 · 관리비 (켠 것만)
+  const exN = extraRows.length
+  const bodyCount = Math.max(lines.length + exN, MIN_ROWS)
+  // 기업이윤 · 관리비 기준 = 품목 + 인건비 + 잡자재비 (엑셀에서 고쳐도 다시 계산되게 식으로)
+  const directEnd = HEAD_ROW + lines.length + extraRows.filter((x) => x.key === 'labor' || x.key === 'misc').length
+  const putExtra = (r, x, no) => {
+    const label = ({ labor: ko ? '인건비' : 'Labor', misc: ko ? '잡자재비' : 'Misc. Materials', profit: ko ? '기업이윤' : 'Profit', admin: ko ? '관리비' : 'Overhead' })[x.key]
+    const pct = x.key === 'profit' || x.key === 'admin'
+    ws.mergeCells(`D${r}:E${r}`)
+    put(ws, `B${r}`, no, { align: 'center', border: true, size: 10 })
+    put(ws, `C${r}`, '', { border: true, size: 10 })
+    put(ws, `D${r}`, label, { border: true, size: 10, bold: true })
+    ws.getCell(`E${r}`).border = BOX
+    put(ws, `F${r}`, '', { align: 'center', border: true, size: 10 })
+    put(ws, `G${r}`, '', { align: 'center', border: true, size: 10 })
+    const rnd = cur === 'KRW' ? 0 : 2
+    if (x.key === 'labor') {
+      const q = Number(x.qty) || 0
+      put(ws, `H${r}`, q, { align: 'center', border: true, size: 10, fmt: Number.isInteger(q) ? '#,##0' : '#,##0.00' })
+      put(ws, `I${r}`, Number(x.price) || 0, { align: 'right', border: true, size: 10, fmt: money })
+      put(ws, `J${r}`, { formula: `ROUND(H${r}*I${r},${rnd})`, result: x.amount }, { align: 'right', border: true, size: 10, fmt: money })
+    } else if (x.key === 'misc') {
+      put(ws, `H${r}`, 'LOT', { align: 'center', border: true, size: 10 })
+      put(ws, `I${r}`, Number(x.price) || 0, { align: 'right', border: true, size: 10, fmt: money })
+      put(ws, `J${r}`, { formula: `I${r}`, result: x.amount }, { align: 'right', border: true, size: 10, fmt: money })
+    } else if (pct) {
+      const p = Number(x.pct) || 0
+      put(ws, `H${r}`, p / 100, { align: 'center', border: true, size: 10, fmt: Number.isInteger(p) ? '0%' : '0.0%' })
+      // 품목 · 인건비 · 잡자재비가 하나도 없으면 기준 0 (빈 범위 식은 자기 칸을 물어 순환 참조가 된다)
+      put(ws, `I${r}`, directEnd > HEAD_ROW ? { formula: `SUM(J${HEAD_ROW + 1}:J${directEnd})`, result: x.base } : 0, { align: 'right', border: true, size: 10, fmt: money })
+      put(ws, `J${r}`, { formula: `ROUND(H${r}*I${r},${rnd})`, result: x.amount }, { align: 'right', border: true, size: 10, fmt: money })
+    }
+    put(ws, `K${r}`, '', { border: true, size: 10 })
+    ws.getRow(r).height = 20
+  }
   for (let i = 0; i < bodyCount; i++) {
     const r = HEAD_ROW + 1 + i
+    if (i >= lines.length && i < lines.length + exN) { putExtra(r, extraRows[i - lines.length], i + 1); continue }
     const l = lines[i]
     ws.mergeCells(`D${r}:E${r}`)
     put(ws, `B${r}`, l ? i + 1 : '', { align: 'center', border: true, size: 10 })
@@ -233,7 +268,7 @@ export async function downloadQuoteExcel({ head, lines, totals, extra = {}, file
   })
   ws.pageSetup.printArea = `B2:K${Math.max(condRow + conds.length, condRow + 1)}`
   // 품목이 많지 않으면 한 장에 — 합계 · 조건이 다음 쪽으로 혼자 넘어가지 않게
-  if (lines.length <= 22) ws.pageSetup.fitToHeight = 1
+  if (lines.length + exN <= 22) ws.pageSetup.fitToHeight = 1
   // ── 로고 · 직인 (v4.181.0) — public/logo.png · public/seal.png. 파일이 없으면 그냥 넘어간다
   if (head.brand) {
     const logo = await loadImage('/logo-mark.png')   // 빈 여백을 잘라낸 로고 (v4.195.0)

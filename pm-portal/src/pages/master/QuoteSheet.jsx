@@ -17,7 +17,8 @@ import { useMyProfile } from '../../hooks/useProfile'
 import { supabase } from '../../lib/supabase'
 import { fetchAll } from '../../lib/paginate'
 import { spliceSubBoms } from '../../lib/bomSubExpand'
-import { toastError, toastSuccess } from '../../lib/toast'
+import { toast, toastError, toastSuccess } from '../../lib/toast'
+import { EXTRA0, EXTRA_KEYS, EXTRA_LABEL, EXTRA_SQL_HINT, normExtras, calcExtras, extrasForSave, extrasFromSaved, anyExtra, roundCur } from '../../lib/quoteExtras'
 import { tierMargin, DEFAULT_TIERS, DEFAULT_CFG, explodeBOM, computeCost, needsPrice, applySupply, supplyHints } from '../../lib/costAnalysis'
 import { fetchSupply } from '../../lib/bomSupply'
 import { roundPrice } from '../../lib/marginSim'
@@ -93,7 +94,7 @@ const sumParts = (parts) =>
 
 // 줄 단가 산출. 원가분석 「권장단가」와 같은 규칙을 쓴다.
 //   ① 줄에 마진율을 직접 적었으면 그 값으로 덩어리 계산 (직접 지정이 최우선)
-//   ② ASSY 는 부품마다 구간마진을 먹이고, 작업비는 작업비마진을 따로 먹인다
+//   ② ASSY 는 부품마다 구간마진을 먹이고, 인건비는 인건비마진을 따로 먹인다
 //   ③ 단품은 그 품목 매입가로 구간을 고른다
 //   ⚠ 자재비 칸을 손으로 고쳐 부품 합계와 어긋나면 부품별 계산을 쓰지 않는다.
 //     그 줄은 더 이상 부품표가 대표하지 못하기 때문이다.
@@ -111,7 +112,7 @@ function linePrice(line, currency, sellRate, mcfg) {
   const partsSum = parts.reduce((a, p) => a + num(p.buyKrw) * num(p.qty), 0)
   // 자재비를 100원 단위로 반올림해 두므로 부품합과 최대 50원 차이가 난다. 그 안이면 같은 것으로 본다.
   const usable = line.kind === 'assy' && parts.length > 0 && Math.abs(partsSum - mat) <= 50.0001
-  // ASSY 판매 실적가 부품 — 매입가가 없어도 실적가가 있으면 센다 (ASSY = 하위 합계 + 작업비)
+  // ASSY 판매 실적가 부품 — 매입가가 없어도 실적가가 있으면 센다 (ASSY = 하위 합계 + 인건비)
   const prevParts = line.kind === 'assy' && (usable || mat <= 0) ? all.filter((p) => prevEligible(p) && prevOf(p, currency) != null) : []
   if (mat <= 0 && labor <= 0 && !prevParts.length) return 0
   let krw = 0
@@ -157,6 +158,9 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
   // fixedKind 가 주어지면 탭 자체가 한 종류 전용이므로 전환 버튼을 숨긴다.
   const [quoteKind, setQuoteKind] = useState(fixedKind || 'sales')
   const isSales = quoteKind === 'sales'
+  // 추가 비용 (v4.308.16) — 인건비 · 잡자재비 · 기업이윤 · 관리비 (매출견적만 · 켠 것만 합계에)
+  const [extras, setExtras] = useState(EXTRA0)
+  const patchExtra = (k, p) => setExtras((x) => ({ ...x, [k]: { ...x[k], ...p } }))
 
   // 통화 기본 — 매출견적은 국문(기본)이라 원화 · 매입견적(업체 수령)은 달러 그대로 (v4.100.1)
   const [currency, setCurrency] = useState(fixedKind === 'purchase' ? 'USD' : 'KRW')
@@ -252,7 +256,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
   const sellRate = num(cfg.sellRate) || 1250
   const qc = useQueryClient()
 
-  // 마진 구간 · 작업비 마진 · 기준 환율 — 공용 설정(pm_settings). 없으면 기본값으로 돈다. (매출견적 화면과 같은 캐시)
+  // 마진 구간 · 인건비 마진 · 기준 환율 — 공용 설정(pm_settings). 없으면 기본값으로 돈다. (매출견적 화면과 같은 캐시)
   const { data: mcfg = FALLBACK_MCFG } = useQuery({
     queryKey: QUOTE_CFG_KEY,
     queryFn: fetchQuoteMarginCfg,
@@ -371,7 +375,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
     catch (e) { toastError('구매자재 견적 특이사항을 못 불러왔습니다 — 비고는 직접 확인해 주세요 (' + (e?.message || e) + ')'); return '' }
   }
 
-  // ── 라인 추가: 어셈블리면 BOM 전개 원가 + 최신 작업비, 아니면 단품 매입가 ──
+  // ── 라인 추가: 어셈블리면 BOM 전개 원가 + 최신 인건비, 아니면 단품 매입가 ──
   // codeArg · qtyArg — 견적 접수에서 「견적 작성 →」으로 품목을 한꺼번에 넣을 때 (v4.92.0). 없으면 입력칸 값
   async function addByCode(codeArg, qtyArg) {
     const raw = String(codeArg ?? addCode ?? '').trim()
@@ -423,7 +427,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
           vendor: b.items?.vendors?.name || '',
           registered: !!b.items,
         }))
-        // 작업비는 라인에서 따로 잡으므로 여기선 0 (= 자재비만 계산)
+        // 인건비는 라인에서 따로 잡으므로 여기선 0 (= 자재비만 계산)
         //   🛒 구매로 지정된 조립품은 상위 단가 하나로 (하위는 빠짐) — BOM 화면 구매/자작 표시 (v4.126.0)
         const ex = explodeBOM(mapped)
         const supMap = await supplyForRows(ex.filter((r) => r.isParentNode))
@@ -435,11 +439,11 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
           .select('is_prototype').eq('std_code', proj.code).maybeSingle()
         if (tErr) throw new Error('초도품 여부 조회 — ' + tErr.message)
 
-        // 최신 작업비 자동 조회
+        // 최신 인건비 자동 조회
         let laborKrw = 0, laborSrc = null
         const { data: lb, error: lErr } = await supabase.rpc('pm_labor_latest', { p_codes: [proj.code] })
-        // 작업비는 없어도 견적은 짤 수 있다. 막지 말고 알리기만 한다.
-        if (lErr) toastError('작업비 이력을 못 불러왔습니다 — 작업비를 직접 넣어 주세요 (' + lErr.message + ')')
+        // 인건비는 없어도 견적은 짤 수 있다. 막지 말고 알리기만 한다.
+        if (lErr) toastError('인건비 이력을 못 불러왔습니다 — 인건비를 직접 넣어 주세요 (' + lErr.message + ')')
         if (lb && lb[0]) { laborKrw = num(lb[0].labor_krw); laborSrc = lb[0] }
 
         const parts = c.items.map((r) => ({
@@ -563,7 +567,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
     } catch (e) { toastError('단가 요청 실패 — ' + (e?.message || e)) } finally { setReqBusy(null) }
   }
 
-  // 자재비·작업비를 고치면 매출단가를 다시 산출.
+  // 자재비·인건비를 고치면 매출단가를 다시 산출.
   // 매입견적은 단가가 업체 제시가라 건드리지 않는다.
   const patchCost = (key, p) => setLines((ls) => ls.map((l) => {
     if (l.key !== key) return l
@@ -639,6 +643,11 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
       return roundPrice(next === 'KRW' ? krw : krw / sellRate, next)
     }
     setLines((ls) => ls.map((l) => ({ ...l, unitPrice: carry(l) })))
+    // 추가 비용 금액(인건비 단가 · 잡자재비)도 판매환율로 옮긴다
+    if (prev !== next) {
+      const mv = (v) => { const krw = prev === 'KRW' ? num(v) : num(v) * sellRate; return roundCur(next === 'KRW' ? krw : krw / sellRate, next) }
+      setExtras((x) => ({ ...x, labor: { ...x.labor, price: mv(x.labor.price) }, misc: { ...x.misc, price: mv(x.misc.price) } }))
+    }
   }
 
   function switchKind(next) {
@@ -671,15 +680,19 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
   }, [autoLead, leadTouched])
 
   const totals = useMemo(() => {
-    const amount = lines.reduce((a, l) => a + num(l.qty) * num(l.unitPrice), 0)
+    const itemsAmount = lines.reduce((a, l) => a + num(l.qty) * num(l.unitPrice), 0)
+    // 추가 비용 — 매출견적만. 인건비 · 잡자재비는 원가에도 넣고(그대로 넘기는 비용), 기업이윤 · 관리비는 남는 몫
+    const ext = calcExtras(isSales ? extras : null, itemsAmount, currency)
+    const amount = itemsAmount + ext.sum
     const materialKrw = lines.reduce((a, l) => a + num(l.qty) * num(l.materialKrw), 0)
     const laborKrw = lines.reduce((a, l) => a + num(l.qty) * num(l.laborKrw), 0)
-    const costKrw = materialKrw + laborKrw
+    const itemCostKrw = materialKrw + laborKrw
+    const costKrw = itemCostKrw + (currency === 'KRW' ? ext.direct : ext.direct * sellRate)
     const revenueKrw = currency === 'KRW' ? amount : amount * sellRate
     const marginKrw = revenueKrw - costKrw
     const marginPct = revenueKrw > 0 ? marginKrw / revenueKrw : 0
-    return { amount, materialKrw, laborKrw, costKrw, revenueKrw, marginKrw, marginPct }
-  }, [lines, currency, sellRate])
+    return { amount, itemsAmount, ext, materialKrw, laborKrw, itemCostKrw, costKrw, revenueKrw, marginKrw, marginPct }
+  }, [lines, currency, sellRate, isSales, extras])
 
   // L/T·MOQ 는 품목 마스터(items)에 바로 저장한다.
   //   ⚠ 매입가와 다르다. 매입가는 이 견적에만 적용되고 마스터를 바꾸지 않는다.
@@ -721,7 +734,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
 
   const draftPayload = () => ({
     v: 1, quoteKind, lang, currency, quoteDate, issuedTo, vendorId, attn, projectName,
-    validityDays, leadTime, leadKind, deliveryNote, memo, lines, customerId, customerName, revOf, detailOn,
+    validityDays, leadTime, leadKind, deliveryNote, memo, lines, customerId, customerName, revOf, detailOn, extras,
   })
 
   const draftMut = useMutation({
@@ -785,6 +798,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
     setDeliveryNote(d.deliveryNote || '(To be discussed later)')
     setMemo(d.memo || '')
     setLines(Array.isArray(d.lines) ? d.lines : [])
+    setExtras(normExtras(d.extras))
     setDetailOn(!!d.detailOn)
     setRevOf(d.revOf || null)
     setDraftId(id); setSavedNo(''); setErr(''); setDraftOpen(false)
@@ -832,6 +846,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
         marginPct: r.margin_pct == null ? null : num(r.margin_pct),
         fromQuote: true,
       })))
+      setExtras(extrasFromSaved(q.extra_costs))   // 칸이 없거나 비었으면 모두 꺼짐
       setRevOf({ id: q.id, quote_no: q.quote_no, base, customer_id: q.customer_id || null,
         nextNo: nextRevNo(base, (sib || []).map((x) => x.quote_no)) })
       setDraftId(null); setSavedNo(''); setOpenParts({})
@@ -849,7 +864,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
     if (prefill.customerId && prefill.customerId !== customerId) return
     prefillDone.current = prefillKey
     ;(async () => {
-      snack.hide(); setLines([]); setRevOf(null); setSavedNo('')
+      snack.hide(); setLines([]); setExtras(EXTRA0); setRevOf(null); setSavedNo('')
       if (prefill.title) setProjectName(prefill.title)
       setEtcCust(prefill.etcName || null); etcRef.current = prefill.etcName || null
       if (prefill.etcName) setIssuedTo(prefill.etcName)
@@ -869,7 +884,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
 
   async function cancelRevision() {
     if (!(await ask({ title: '수정을 그만두고 화면을 비울까요?', desc: `원본 견적(${revOf?.quote_no || ''})은 그대로이고, 지금 고친 내용만 사라집니다.`, okText: '그만두기', cancelText: '계속 수정' }))) return
-    snack.hide(); setRevOf(null); setLines([]); setSavedNo(''); setErr('')
+    snack.hide(); setRevOf(null); setLines([]); setExtras(EXTRA0); setSavedNo(''); setErr('')
   }
 
   const cfgMut = useMutation({
@@ -944,6 +959,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
         buy_rate: num(cfg.buyRate) || null, sell_rate: sellRate,
         labor_krw: totals.laborKrw,
         total_amount: totals.amount,
+        extra_costs: isSales ? extrasForSave(extras, totals.itemsAmount, currency) : null,
         total_cost_krw: isSales ? totals.costKrw : null,
         margin_pct: isSales ? totals.marginPct : null,
         memo: memo || null,
@@ -951,12 +967,18 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
         issuer_phone: contactPhone || null,
         issuer_email: contactEmail || null,
       }
-      let { data: q, error: qErr } = await supabase.from('pm_quotes').insert(qRow).select('id, quote_no').single()
-      // 언어 칸(lang)은 SQL(견적불가_반영_261026.sql) 뒤에 생긴다 — 그 전엔 빼고 저장
-      if (qErr && /lang/.test(qErr.message || '')) {
-        const { lang: _l, ...rest } = qRow
-        ;({ data: q, error: qErr } = await supabase.from('pm_quotes').insert(rest).select('id, quote_no').single())
+      // 언어 칸(lang)은 SQL(견적불가_반영_261026.sql) 뒤에 · 추가 비용 칸(extra_costs)은 매출견적_추가비용_반영_261209.sql 뒤에 생긴다
+      //   그 전엔 없는 칸만 빼고 다시 저장 (합계 total_amount 에는 추가 비용이 이미 들어 있다)
+      let row = qRow, extraDropped = false
+      let { data: q, error: qErr } = await supabase.from('pm_quotes').insert(row).select('id, quote_no').single()
+      for (let t = 0; t < 2 && qErr; t++) {
+        const msg = qErr.message || ''
+        if (/extra_costs/.test(msg) && 'extra_costs' in row) { const { extra_costs: _e, ...rest } = row; row = rest; extraDropped = !!qRow.extra_costs }
+        else if (/lang/.test(msg) && 'lang' in row) { const { lang: _l, ...rest } = row; row = rest }
+        else break
+        ;({ data: q, error: qErr } = await supabase.from('pm_quotes').insert(row).select('id, quote_no').single())
       }
+      if (!qErr && extraDropped) toast(EXTRA_SQL_HINT)
       if (qErr) throw new Error('견적 저장 실패: ' + qErr.message)
 
       const rows = lines.map((l, i) => ({
@@ -974,7 +996,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
       const { error: iErr } = await supabase.from('pm_quote_items').insert(rows)
       if (iErr) throw new Error('견적 품목 저장 실패: ' + iErr.message)
 
-      // 작업비 이력 축적 — 다음 견적에서 자동으로 불러온다
+      // 인건비 이력 축적 — 다음 견적에서 자동으로 불러온다
       const labor = lines
         .filter((l) => l.kind === 'assy' && l.std_code && num(l.laborKrw) > 0)
         .map((l) => ({
@@ -983,10 +1005,10 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
         }))
       if (labor.length) {
         // 오류를 삼키면 저장이 안 돼도 모른 채 넘어간다.
-        //   실제로 유니크 제약이 없어 작업비가 쌓이지 않은 적이 있다.
+        //   실제로 유니크 제약이 없어 인건비가 쌓이지 않은 적이 있다.
         const { error: lErr } = await supabase.from('pm_labor_costs')
           .upsert(labor, { onConflict: 'std_code,effective_date,source,quote_no' })
-        if (lErr) toastError('작업비 이력 저장 실패: ' + lErr.message)
+        if (lErr) toastError('인건비 이력 저장 실패: ' + lErr.message)
       }
 
       // 판매 실적가 기록 (v4.162.0) — 단품 · ASSY 단가 + ASSY 세부 부품 판매가 (세부견적을 안 켰어도 계산값으로 · 켰으면 「세부견적 제출」 표시)
@@ -1062,7 +1084,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
       NO: i + 1, 구분: l.kind === 'assy' ? 'ASSY' : '단품',
       품번: l.std_code, 품명: l.description, REV: l.rev, 수량: num(l.qty),
       '자재비(원)': num(l.materialKrw),
-      '작업비(원)': num(l.laborKrw),
+      '인건비(원)': num(l.laborKrw),
       '원가계(원)': lineCost(l),
       '원가합계(원)': num(l.qty) * lineCost(l),
       // 실제로 붙은 마진율. 구간으로 되짚지 않는다 —
@@ -1106,7 +1128,8 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
       { 항목: '통화', 값: cur },
       { 항목: '판매환율', 값: sellRate },
       { 항목: '자재비 합계(원)', 값: Math.round(totals.materialKrw) },
-      { 항목: '작업비 합계(원)', 값: Math.round(totals.laborKrw) },
+      { 항목: '인건비 합계(원)', 값: Math.round(totals.laborKrw) },
+      ...totals.ext.rows.map((r) => ({ 항목: `${EXTRA_LABEL[r.key].ko}(${cur})`, 값: r.amount })),
       { 항목: '원가 합계(원)', 값: Math.round(totals.costKrw) },
       ...(isSales ? [
         { 항목: '매출(원)', 값: Math.round(totals.revenueKrw) },
@@ -1125,7 +1148,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
           contactName, contactPhone, contactEmail,
           brand: isSales,   // 로고 · 직인 (v4.181.0) — 매출 견적서만
         },
-        lines, totals,
+        lines, totals, extraRows: totals.ext.rows,
         extra: { detailRows, bomRows, infoRows, customerDetail: detailOn && details.length ? { details, showMaker: !!detailPref.maker } : null },
         fileName: `${fileBase()}.xlsx`,
       })
@@ -1318,7 +1341,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
       {revOf && (
         <div data-rev-banner className="no-print rounded-lg border-2 border-violet-300 bg-violet-50 px-3 py-2 text-xs text-violet-800 flex flex-wrap items-center gap-2">
           <span>✏ <b className="font-mono">{revOf.quote_no}</b> 수정 중 — 💾 저장하면 원본은 그대로 두고 <b className="font-mono" data-rev-next>{revOf.nextNo}</b> 로 새로 저장됩니다.</span>
-          <span className="text-violet-500">단가는 제출했던 값 그대로입니다 (자재비·작업비를 고치면 그 줄만 다시 계산)</span>
+          <span className="text-violet-500">단가는 제출했던 값 그대로입니다 (자재비·인건비를 고치면 그 줄만 다시 계산)</span>
           <button onClick={cancelRevision} className="ml-auto px-2 py-0.5 rounded border border-violet-300 bg-white text-violet-600 hover:bg-violet-100">✕ 수정 그만두기</button>
         </div>
       )}
@@ -1333,10 +1356,10 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
           const ruleAmt = lines.reduce((a2, l) => a2 + num(l.qty) * linePrice(l, currency, sellRate, mcfg), 0)
           return (
             <MarginSimulator title="견적 전체" subtitle={`${lines.length}줄 · 합계 기준`} qty={1}
-              unitCost={totals.costKrw} basePrice={totals.amount} rulePrice={ruleAmt}
+              unitCost={totals.itemCostKrw} basePrice={totals.itemsAmount} rulePrice={ruleAmt}
               currency={currency} baseRate={sellRate} onClose={() => setSimFor(null)}
               onApply={(p) => {
-                const f = totals.amount > 0 ? p / totals.amount : 1
+                const f = totals.itemsAmount > 0 ? p / totals.itemsAmount : 1
                 setLines((ls) => ls.map((l) => ({ ...l,
                   unitPrice: roundPrice(num(l.unitPrice) * f, currency) })))
                 toastSuccess(`모든 줄 단가를 ${((f - 1) * 100).toFixed(1)}% 조정했습니다 (줄마다 끝자리를 버려 합계가 조금 다를 수 있습니다)`)
@@ -1360,8 +1383,8 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
       {savedNo && (
         <div className="no-print rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 font-semibold">
           ✅ 저장 완료 — {isSales ? '매출' : '매입'}견적 <b>{savedNo}</b>
-          {isSales && totals.laborKrw > 0 && ' · 작업비가 이력에 기록되어 다음 견적에서 자동으로 불러옵니다.'}
-          <button data-quote-new onClick={() => { snack.hide(); setLines([]); setRevOf(null); setSavedNo(''); setErr('') }}
+          {isSales && totals.laborKrw > 0 && ' · 인건비가 이력에 기록되어 다음 견적에서 자동으로 불러옵니다.'}
+          <button data-quote-new onClick={() => { snack.hide(); setLines([]); setExtras(EXTRA0); setRevOf(null); setSavedNo(''); setErr('') }}
             className="ml-2 px-2 py-0.5 rounded-md border border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-100">🆕 새 견적 시작</button>
         </div>
       )}
@@ -1387,7 +1410,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
       <div className="no-print grid grid-cols-2 md:grid-cols-5 gap-2">
         <Mini label={isSales ? '견적 합계' : '매입 합계'} value={sym + money(totals.amount, currency)} />
         <Mini label="자재비" value={won(totals.materialKrw) + '원'} />
-        <Mini label="작업비" value={won(totals.laborKrw) + '원'} accent="sky" />
+        <Mini label="인건비" value={won(totals.laborKrw) + '원'} accent="sky" />
         {isSales ? (
           <>
             <Mini label="마진" value={won(totals.marginKrw) + '원'} accent={totals.marginKrw >= 0 ? 'emerald' : 'rose'} />
@@ -1409,6 +1432,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
           attn={attn} projectName={projectName} currency={currency} sym={sym} money={money} num={num}
           validityDays={validityDays} validUntil={validUntil} deliveryNote={deliveryNote}
           leadTime={leadTime} memo={memo} lines={lines} total={totals.amount}
+          itemsTotal={totals.itemsAmount} extraRows={totals.ext.rows}
           contactName={contactName} contactPhone={contactPhone} contactEmail={contactEmail}
           supplier={SUPPLIER} supplierKo={SUPPLIER_KO} />
         <div className="qs-edit">
@@ -1516,7 +1540,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
               <th className="py-2 w-12 text-center">{ko ? '대체' : 'Alt.'}</th>
               <th className="py-2 w-20 text-left">{ko ? '비고' : 'Remarks'}</th>
               <th className="py-2 w-24 text-right no-print">자재비(원)</th>
-              <th className="py-2 w-24 text-right no-print">작업비(원)</th>
+              <th className="py-2 w-24 text-right no-print">인건비(원)</th>
               <th className="py-2 w-12 text-right no-print">마진</th>
               <th className="py-2 w-6 no-print"></th>
             </tr>
@@ -1580,7 +1604,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                     {h && (
                       <div className="no-print text-[11px] text-indigo-500 mt-0.5">
                         직전 {money(h.unit_price, h.currency)} {h.currency} · {h.quote_date} ({h.quote_no})
-                        {num(h.labor_krw) > 0 && ` · 작업비 ${won(h.labor_krw)}`}
+                        {num(h.labor_krw) > 0 && ` · 인건비 ${won(h.labor_krw)}`}
                       </div>
                     )}
                     {isSales && l.kind !== 'assy' && l.salePrev && <SalePrevTag x={l} buyKrw={l.materialKrw} currency={currency} sellRate={sellRate} tiers={mcfg.tiers}
@@ -1804,6 +1828,56 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
             )}
           </tbody>
           <tfoot>
+            {/* 추가 비용 (v4.308.16) — 매출견적만 · 체크한 줄만 합계에 들어가고 인쇄된다 (끈 줄은 화면에만 흐리게) */}
+            {isSales && (() => {
+              const on = anyExtra(extras)
+              const calc = totals.ext
+              const rowOf = (k) => calc.rows.find((r) => r.key === k)
+              const numIn = (v, onV, w, title) => (
+                <input type="number" step="any" min="0" value={v === 0 ? '' : v} placeholder="0" title={title}
+                  onChange={(e) => onV(e.target.value === '' ? 0 : Number(e.target.value))}
+                  className={`qi ${w} text-right print:hidden`} />
+              )
+              const shown = (v, isMoney) => <span className="hidden print:inline">{isMoney ? money(v, currency) : v}</span>
+              return (
+                <>
+                  {on && (
+                    <tr className="border-t border-slate-300" data-extra-sub>
+                      <td colSpan={7} className="py-1.5 text-right pr-3 text-slate-500">{ko ? '품목 소계' : 'Subtotal'}</td>
+                      <td className="py-1.5 text-right">{sym}{money(totals.itemsAmount, currency)}</td>
+                      <td colSpan={2}></td><td colSpan={4} className="no-print"></td>
+                    </tr>
+                  )}
+                  {EXTRA_KEYS.map((k, i) => {
+                    const x = extras[k], r = rowOf(k)
+                    const label = EXTRA_LABEL[k][ko ? 'ko' : 'en']
+                    const isPct = k === 'profit' || k === 'admin'
+                    return (
+                      <tr key={k} className={`${i === 0 && !on ? 'border-t border-slate-300' : ''} ${x.on ? '' : 'no-print text-slate-400'}`} data-extra={k} data-extra-on={x.on ? '1' : '0'}>
+                        <td className="py-1"><input type="checkbox" checked={x.on} onChange={(e) => patchExtra(k, { on: e.target.checked })}
+                          title={`${label} 줄을 견적에 넣기 / 빼기`} className="no-print accent-violet-600 cursor-pointer" /></td>
+                        <td></td>
+                        <td className="py-1 font-semibold">{label}
+                          {isPct && <span className="no-print ml-1 text-[10px] font-normal text-slate-400">기준 = 품목 + 인건비 + 잡자재비</span>}</td>
+                        <td></td>
+                        <td></td>
+                        <td className="py-1 text-right whitespace-nowrap">
+                          {k === 'labor' && <>{numIn(x.qty, (v) => patchExtra(k, { qty: v }), 'w-12', '인원 · 일수 등 수량')}{shown(x.qty)}</>}
+                          {k === 'misc' && 'LOT'}
+                          {isPct && <>{numIn(x.pct, (v) => patchExtra(k, { pct: v }), 'w-10', '% (예: 5)')}{shown(x.pct)}%</>}
+                        </td>
+                        <td className="py-1 text-right">
+                          {isPct ? money(r ? r.base : calc.base, currency)
+                            : <>{numIn(x.price, (v) => patchExtra(k, { price: v }), 'w-full', `${label} ${k === 'labor' ? '단가' : '금액'} (${currency})`)}{shown(x.price, true)}</>}
+                        </td>
+                        <td className="py-1 text-right font-semibold">{r ? `${sym}${money(r.amount, currency)}` : '—'}</td>
+                        <td colSpan={2}></td><td colSpan={4} className="no-print"></td>
+                      </tr>
+                    )
+                  })}
+                </>
+              )
+            })()}
             <tr className="border-t-2 border-slate-800 font-bold">
               <td colSpan={7} className="py-2 text-right pr-3">{ko ? '합계 (부가세 별도)' : 'TOTAL'}</td>
               <td className="py-2 text-right text-sm">{sym}{money(totals.amount, currency)}</td>
@@ -1930,7 +2004,7 @@ export default function QuoteSheet({ customerId, customerName, initialLine, cfg 
                 className="px-2 py-1 text-[11px] font-bold rounded border border-slate-200 text-slate-500 hover:bg-slate-50">＋ 구간 추가</button>
 
               <div className="pt-3 mt-2 border-t border-slate-100 flex items-center gap-2">
-                <span className="flex-1 text-xs font-semibold text-slate-500 text-right pr-1">작업비 마진율 %</span>
+                <span className="flex-1 text-xs font-semibold text-slate-500 text-right pr-1">인건비 마진율 %</span>
                 <input type="number" step="0.5"
                   value={Math.round(Number(tierDraft.laborMarg || 0) * 1000) / 10}
                   onChange={(e) => setTierDraft((s0) => ({ ...s0, laborMarg: (Number(e.target.value) || 0) / 100 }))}

@@ -14,7 +14,7 @@ export const DEFAULT_CFG = {
   buyRate: 1450,   // 기준매입환율 (수입품 달러원가 역산용)
   sellRate: 1250,  // 판매환율
   realRate: 0,     // 실환율 (0이면 미사용)
-  laborMarg: 0.25, // 작업비 마진
+  laborMarg: 0.25, // 인건비 마진
   rebate: 0,       // 리베이트 %
   tiers: DEFAULT_TIERS,
 }
@@ -180,7 +180,7 @@ export function calcMargin({ sellUsd, totalBuyKrw, impUsd, sellRate, rebate = 0 
 export function fxScenario({ sellUsd, domKrw, laborKrw, impUsd, baseBuyRate, sellRate, deltas = [0, -100, -200], rebate = 0 }) {
   return deltas.map(d => {
     const rate = sellRate + d
-    // 수입 매입원가도 환율따라 변동(달러원가 × 해당환율), 국내·작업비는 KRW 고정
+    // 수입 매입원가도 환율따라 변동(달러원가 × 해당환율), 국내·인건비는 KRW 고정
     const buyKrwAtRate = impUsd * rate + (Number(domKrw) || 0) + (Number(laborKrw) || 0)
     const m = calcMargin({ sellUsd, totalBuyKrw: buyKrwAtRate, impUsd, sellRate: rate, rebate })
     return { delta: d, rate, ...m }

@@ -1,6 +1,6 @@
 // 원가 총괄 · 마진율 (v4.281.0) — 상위품번마다 최근 매출견적(어셈블리 줄)을 붙여 마진을 낸다
-//   견적가 · 작업비 · 견적 당시 원가는 매출견적(pm_quote_items · pm_quotes)에 저장된 값 그대로
-//   지금 원가 = 원가 총괄의 원자재 합계(현재 단가) + 그 견적의 작업비 · 견적이력 「품번별」 마진과 같은 식
+//   견적가 · 인건비 · 견적 당시 원가는 매출견적(pm_quote_items · pm_quotes)에 저장된 값 그대로
+//   지금 원가 = 원가 총괄의 원자재 합계(현재 단가) + 그 견적의 인건비 · 견적이력 「품번별」 마진과 같은 식
 import { supabase } from './supabase'
 import { fetchAll } from './paginate'
 import { stripPrefix } from './custPrefix'

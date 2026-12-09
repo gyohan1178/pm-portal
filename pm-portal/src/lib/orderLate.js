@@ -6,17 +6,20 @@ import { supabase } from './supabase'
 import { fetchAll } from './paginate'
 import { logActivity } from './activityLog'
 
-export const LATE_REASONS = ['자재 부족', '제작 지연', '검수 대기', '납품만 남음', '고객사 협의 중', '기타']
+export const LATE_REASONS = ['자재 부족', '제작 지연', '검수 대기', '납품만 남음', '고객사 협의 중', '로컬작업대기', '기타']
 export const LATE_NONE = '사유 없음'
 // 누가 풀어야 하는 일인지 — 사유별 색 (구매자재 · 제조 · 품질 · 영업)
 export const LATE_TONE = {
   '자재 부족': 'bg-amber-50 text-amber-700 border-amber-200', '제작 지연': 'bg-blue-50 text-blue-700 border-blue-200',
   '검수 대기': 'bg-emerald-50 text-emerald-700 border-emerald-200', '납품만 남음': 'bg-red-50 text-red-600 border-red-200',
-  '고객사 협의 중': 'bg-violet-50 text-violet-700 border-violet-200', 기타: 'bg-slate-100 text-slate-600 border-slate-200',
+  '고객사 협의 중': 'bg-violet-50 text-violet-700 border-violet-200', '로컬작업대기': 'bg-sky-50 text-sky-700 border-sky-200', 기타: 'bg-slate-100 text-slate-600 border-slate-200',
 }
-export const LATE_OWNER = { '자재 부족': '구매자재', '제작 지연': '제조', '검수 대기': '품질', '납품만 남음': '영업', '고객사 협의 중': '영업' }
+export const LATE_OWNER = { '자재 부족': '구매자재', '제작 지연': '제조', '검수 대기': '품질', '납품만 남음': '영업', '고객사 협의 중': '영업', '로컬작업대기': '영업' }
 export const LATE_SQL_HINT = '미납 사유 표가 아직 없습니다 — Supabase SQL Editor 에서 수주대장_미납사유_반영_261114.sql 을 먼저 실행하세요'
 
+// 「로컬작업대기」(v4.308.16)는 수주대장_미납사유_로컬작업_반영_261209.sql 뒤에 저장된다 — 그 전엔 DB 의 사유 목록 검사에 걸린다
+const NEW_REASON_HINT = '「로컬작업대기」는 SQL(수주대장_미납사유_로컬작업_반영_261209.sql)을 돌린 뒤에 저장됩니다'
+const checkFail = (e) => e && (e.code === '23514' || /pm_order_late_reason_check/.test(e.message || ''))
 const missing = (e) => e && (e.code === '42P01' || e.code === 'PGRST205' || (/pm_order_late/.test(e.message || '') && /does not exist|not find|schema cache/i.test(e.message || '')))
 
 // 줄 id → { reason, memo, set_name, set_at } · 표가 없으면 null (화면이 사유 칸을 숨긴다)
@@ -44,7 +47,7 @@ export async function setLateReason(lines, reason, memo, meName, prevMap) {
     const rows = ids.map((id) => ({ line_id: id, reason: r, memo: m, set_name: meName || null, set_at: now }))
     for (let i = 0; i < rows.length; i += 200) {
       const { error } = await supabase.from('pm_order_late').upsert(rows.slice(i, i + 200), { onConflict: 'line_id' })
-      if (error) throw new Error(missing(error) ? LATE_SQL_HINT : error.message)
+      if (error) throw new Error(missing(error) ? LATE_SQL_HINT : checkFail(error) ? NEW_REASON_HINT : error.message)
     }
   } else {
     for (let i = 0; i < ids.length; i += 200) {

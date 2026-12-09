@@ -68,7 +68,7 @@ const basisLines = (csName, priced, total) => ([
   `매입단가 반영률 95% 이상인 상위품번만 금액을 산출했습니다 (단가 등록 ${priced.toLocaleString('ko-KR')}종 / ${total.toLocaleString('ko-KR')}종).`,
   '「단가 확인중」으로 표시된 상위품번은 금액 산출에서 제외했습니다. 필요하신 경우 구매자재팀으로 문의해 주십시오.',
   harnessNote(csName),
-  '하네스 제작 작업비는 포함되어 있지 않습니다.',
+  '하네스 제작 인건비는 포함되어 있지 않습니다.',
   '사급 · 무상지급 등 견적 미대상 품목은 제외했습니다.',
   '하위 부품이 별도로 산정된 어셈블리는 중복 산정을 피하기 위해 제외했습니다.',
   '작업표준 · 도면 등 비구매 항목은 제외했습니다.',
@@ -196,7 +196,7 @@ export async function downloadCostExcel({ books, asOf, withPrice = true, fileNam
   const lines = multi
     ? [`매입단가가 등록된 품목만 합산했습니다 (${all.priced.toLocaleString('ko-KR')}종 / ${(all.priced + all.noPrice).toLocaleString('ko-KR')}종).`,
        ...books.map(b => `${b.csName} — ${harnessNote(b.csName)}`),
-       '하네스 제작 작업비는 포함되어 있지 않습니다.',
+       '하네스 제작 인건비는 포함되어 있지 않습니다.',
        '사급 · 무상지급 등 견적 미대상 품목은 제외했습니다.',
        '하위 부품이 별도로 산정된 어셈블리는 중복 산정을 피하기 위해 제외했습니다.',
        '작업표준 · 도면 등 비구매 항목은 제외했습니다.']

@@ -3,7 +3,7 @@ import { simMargin, priceForMargin, marginGrid, marginTone, roundPrice } from '.
 
 // 매출견적 마진 시뮬레이터 (2026-10-12)
 //   제출 단가 · 판매 환율을 바꿔 가며 마진이 어떻게 바뀌는지 보고용 화면으로 보여 준다.
-//   원가는 견적 작성 화면에서 계산된 값(자재비 + 작업비)을 그대로 쓴다.
+//   원가는 견적 작성 화면에서 계산된 값(자재비 + 인건비)을 그대로 쓴다.
 //
 //   props
 //     title, subtitle   머리글 (품번 · 품명 / 견적 전체)

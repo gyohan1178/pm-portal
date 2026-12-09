@@ -187,7 +187,7 @@ export default function CostAnalysis() {
       <div className="flex items-end gap-3 flex-wrap bg-slate-50 rounded-xl p-3">
         <Field label="기준매입환율"><input type="number" value={buyRate} onChange={e => setBuyRate(e.target.value)} className="w-24 px-2 py-1.5 text-sm text-right rounded border border-slate-200" /></Field>
         <Field label="판매환율"><input type="number" value={sellRate} onChange={e => setSellRate(e.target.value)} className="w-24 px-2 py-1.5 text-sm text-right rounded border border-slate-200" /></Field>
-        <Field label="작업비(원)"><input type="number" value={laborKrw} onChange={e => setLaborKrw(e.target.value)} className="w-28 px-2 py-1.5 text-sm text-right rounded border border-slate-200" /></Field>
+        <Field label="인건비(원)"><input type="number" value={laborKrw} onChange={e => setLaborKrw(e.target.value)} className="w-28 px-2 py-1.5 text-sm text-right rounded border border-slate-200" /></Field>
         <Field label="목표 매출가($) — 비우면 권장가"><input type="number" value={targetUsd} onChange={e => setTargetUsd(e.target.value)} placeholder={suggested ? usd(suggested) : '권장가'} className="w-36 px-2 py-1.5 text-sm text-right rounded border border-slate-200" /></Field>
       </div>
 
@@ -208,10 +208,10 @@ export default function CostAnalysis() {
           {/* 요약 카드 */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Card label="총 매입원가" value={won(cost.totalBuyKrw) + '원'} sub={`수입 ${won(cost.impKrw)} · 국내 ${won(cost.domKrw)} · 작업 ${won(cost.laborKrw)}`}
-              tip="BOM 을 레벨 수량대로 곱해 펼친 뒤, 줄마다 「품목 매입가 × 전개수량」을 더하고 작업비(원)를 더한 값. 「제외」가 체크된 줄은 빠지고 (L0(KIT 자신) · 하위가 딸린 중간 어셈블리 줄은 처음부터 체크됨), 매입가 미등록 · 품목 미등록 · 단가 제외 줄은 0 으로 셉니다. 수입/국내는 품목 기본 구매처 이름으로 나눕니다." />
+              tip="BOM 을 레벨 수량대로 곱해 펼친 뒤, 줄마다 「품목 매입가 × 전개수량」을 더하고 인건비(원)를 더한 값. 「제외」가 체크된 줄은 빠지고 (L0(KIT 자신) · 하위가 딸린 중간 어셈블리 줄은 처음부터 체크됨), 매입가 미등록 · 품목 미등록 · 단가 제외 줄은 0 으로 셉니다. 수입/국내는 품목 기본 구매처 이름으로 나눕니다." />
             <Card label={usingTarget ? '목표 매출가' : '권장 판매가'} value={'$' + usd(sellUsd)} sub={usingTarget ? '입력값 기준' : '구간마진 자동'} accent={usingTarget ? 'amber' : 'sky'}
               tip={usingTarget ? '위 「목표 매출가($)」 칸에 넣은 값 그대로입니다. 비우면 권장 판매가로 돌아갑니다.'
-                : '합산에 들어간 줄마다 「매입가 ÷ (1 − 구간마진) ÷ 판매환율 × 전개수량」을 더한 달러 값. 구간마진은 매입 단가 기준 100만원 이상 20% · 10만원 이상 25% · 1만원 이상 35% · 그 아래 45%. 작업비는 「작업비 ÷ (1 − 25%) ÷ 판매환율」로 더합니다.'} />
+                : '합산에 들어간 줄마다 「매입가 ÷ (1 − 구간마진) ÷ 판매환율 × 전개수량」을 더한 달러 값. 구간마진은 매입 단가 기준 100만원 이상 20% · 10만원 이상 25% · 1만원 이상 35% · 그 아래 45%. 인건비는 「인건비 ÷ (1 − 25%) ÷ 판매환율」로 더합니다.'} />
             <Card label="매출 (KRW)" value={won(margin.revenueKrw) + '원'} sub={`@${cfg.sellRate}`}
               tip="매출가($) × 판매환율. 매출가는 목표 매출가를 넣었으면 그 값, 아니면 권장 판매가입니다." />
             <Card label="마진" value={won(margin.marginKrw) + '원'} sub={pct(margin.marginPct)} accent={margin.marginKrw >= 0 ? 'emerald' : 'rose'}
