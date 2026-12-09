@@ -252,11 +252,15 @@ export default function RackLayout() {
   }
 
   async function doClearCell(row, lv, cell) {
+    // 보조칸 품목은 「위치 비우기」로 안 지워진다 (재고 위치만 비움) — 개수 · 목록에서 빼고 따로 알린다 (v4.310.2)
+    const its = cell.items || []
+    const main = its.filter(x => !x.aux), aux = its.filter(x => x.aux)
     setClearAsk({
       kind: 'cell', row, lv,
       msg: `${sel}-${String(row).padStart(2,'0')}-${lv} 칸의 위치를 지웁니다`,
-      detail: (cell.items || []).map(x => x.std_code).join(', ') || cell.codes,
-      cnt: Number(cell.item_count) || 0,
+      detail: [its.length ? main.map(x => x.std_code).join(', ') : cell.codes,
+        aux.length ? `(보조칸 ${aux.length}품목은 그대로 — 칸 실사 화면에서 정리)` : ''].filter(Boolean).join(' '),
+      cnt: its.length ? main.length : (Number(cell.item_count) || 0),
     })
   }
 
@@ -928,8 +932,9 @@ export default function RackLayout() {
               <button onClick={() => setClearAsk({
                   kind: 'rack',
                   msg: `${sel} 랙 전체의 위치를 지웁니다`,
-                  detail: '이 랙에 지정된 모든 품목의 보관 위치가 비워집니다',
-                  cnt: Object.keys(cellMap).length,
+                  detail: '이 랙에 지정된 모든 품목의 보관 위치가 비워집니다 (보조칸 품목은 그대로 — 칸 실사 화면에서 정리)',
+                  // 보조칸 품목은 안 비워지므로 빼고 센다 (v4.310.2) — 품목 목록이 없는 예전 칸은 칸 수로
+                  cnt: Object.values(cellMap).reduce((s, c) => s + ((c.items || []).length ? c.items.filter(x => !x.aux).length : 1), 0),
                 })}
                 className="px-3 py-1.5 text-xs font-bold rounded-lg border border-rose-200 text-rose-600 bg-rose-50">
                 🗑 랙 전체 비우기
@@ -1011,6 +1016,11 @@ function SheetBody({ rack, cellMap, qr, print, onClearCell }) {
                         {(c.items || []).length
                           ? c.items.map((it, k) => (
                             <div key={k} style={{ marginBottom: '0.4mm' }}>
+                              {/* 보조칸 (v4.310.2) — 본 칸이 따로 있고 여기는 넘쳐 둔 것 */}
+                              {it.aux && (
+                                <span style={{ fontSize: print ? '2mm' : '8px', fontWeight: 700, color: '#6d28d9',
+                                  border: '0.2mm solid #c4b5fd', borderRadius: '2px', padding: '0 2px', marginRight: '1mm' }}>보조</span>
+                              )}
                               <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700 }}>
                                 {it.std_code}
                               </span>
@@ -1026,7 +1036,8 @@ function SheetBody({ rack, cellMap, qr, print, onClearCell }) {
                           : c.codes}
                       </div>
                     )}
-                    {!print && c && onClearCell && (
+                    {/* 보조칸 품목만 있는 칸은 비울 것이 없어 ✕ 를 안 보인다 (v4.310.2) */}
+                    {!print && c && onClearCell && (!(c.items || []).length || c.items.some(x => !x.aux)) && (
                       <button onClick={() => onClearCell(r, lv, c)}
                         title="이 칸 위치 비우기"
                         style={{ position: 'absolute', top: '2px', right: '2px',
