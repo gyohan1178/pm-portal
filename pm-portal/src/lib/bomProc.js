@@ -60,11 +60,19 @@ export const revRank = (r) => { const v = String(r || '').trim().toUpperCase(); 
 export async function fetchBomRevs(customerId, itemIds, projectId = null) {
   const ids = [...new Set((itemIds || []).filter(Boolean))]
   const best = {}, own = {}
+  // 한 품목이 여러 BOM 에 들어 있어 줄이 많다 (AX-110214084: 177품목 → 3,302줄) — 1,000줄에서 잘려 REV 가 비던 것, 쪽으로 나눠 다 받는다 (v4.308.12)
+  const PAGE = 1000
   for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await supabase.from('bom').select('item_id,item_rev,project_id')
-      .eq('customer_id', customerId).in('item_id', ids.slice(i, i + 200)).not('item_rev', 'is', null)
-    if (error) throw error
-    ;(data || []).forEach(r => {
+    const data = []
+    for (let from = 0; ; from += PAGE) {
+      const { data: part, error } = await supabase.from('bom').select('id,item_id,item_rev,project_id')
+        .eq('customer_id', customerId).in('item_id', ids.slice(i, i + 200)).not('item_rev', 'is', null)
+        .order('id').range(from, from + PAGE - 1)
+      if (error) throw error
+      if (!part?.length) break   // 빈 쪽이 올 때까지 (서버 한 번 최대 줄 수가 1,000 보다 작아도 안 잘리게)
+      data.push(...part)
+    }
+    data.forEach(r => {
       const v = String(r.item_rev || '').trim().toUpperCase(); if (!v) return
       if (projectId && r.project_id === projectId) { if (revRank(v) > revRank(own[r.item_id])) own[r.item_id] = v }
       if (revRank(v) > revRank(best[r.item_id])) best[r.item_id] = v
@@ -76,12 +84,16 @@ export async function fetchBomRevs(customerId, itemIds, projectId = null) {
 }
 
 // 가공물 제조사품번 + 도면 REV — 「170023456_C」 (v4.251.0, 사용자 지정 형식)
-//   제조사품번이 없으면 기준코드(AX- 뺀 것)에 붙인다 · 이미 _REV 가 붙어 있으면 그대로
+//   이미 _REV 가 붙어 있으면 그대로 · 제조사품번이 없으면 아래 「REV C」 (예전엔 기준코드에 붙였음)
+// 판금처럼 진짜 제조사품번이 없는 품목 — 제조사품번이 비었거나 「REV」 · 「REV C」 만 들어 있으면 「REV {발주 REV}」 (v4.308.12)
+//   예전엔 「REV C」 에 _C 를 또 붙여 「REV C_C」 · 「REV C_D」 · 빈 칸은 「도면번호_A」 로 나갔다
+const REV_ONLY = /^REV(?:[\s.:-]+[A-Z]{1,2}\d?\.?)?$/i
 export function mpnRev(code, rev, stdCode = '') {
-  const c = String(code || '').trim() || String(stdCode || '').trim().replace(/^AX-/i, '')
+  const raw = String(code || '').trim()
+  const c = raw || String(stdCode || '').trim().replace(/^AX-/i, '')
   const r = String(rev || '').trim().toUpperCase()
   if (!r) return c
-  if (!c) return `_${r}`
+  if (!raw || REV_ONLY.test(raw)) return `REV ${r}`
   return c.toUpperCase().endsWith(`_${r}`) ? c : `${c}_${r}`
 }
 // 가공물(판금 · 어셈블리 · 하네스)인지 — 분류 정보를 안 읽어 온 품목은 가공물로 본다(REV 가 저장돼 있으면 붙인다)
