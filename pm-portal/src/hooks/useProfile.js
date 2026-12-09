@@ -211,7 +211,7 @@ export function sectionOfPath(pathname) {
   if (pathname === '/todo') return 'todo'
   if (pathname === '/production/harness-release') return 'mat'   // 하네스 출도 · 불출 — 자재 메뉴 (v4.147.0, 예전 영업)
   if (pathname.startsWith('/production') || pathname === '/field-search' || pathname === '/board' || pathname === '/drawings' || pathname === '/work-std' || pathname === '/material-request') return 'floor'
-  if (pathname === '/inventory' || pathname === '/outbound' || pathname === '/outbound-history' || pathname === '/defects' || pathname === '/issue' || pathname === '/missing' || pathname === '/search' || pathname === '/rack-layout' || pathname === '/finder' || pathname === '/upload' || pathname.startsWith('/cell/') || pathname.startsWith('/rack/')) return 'mat'
+  if (pathname === '/inventory' || pathname === '/outbound' || pathname === '/outbound-history' || pathname === '/defects' || pathname === '/issue' || pathname === '/missing' || pathname === '/search' || pathname === '/rack-layout' || pathname === '/cycle-holds' || pathname === '/finder' || pathname === '/upload' || pathname.startsWith('/cell/') || pathname.startsWith('/rack/')) return 'mat'
   // 구매 — 입고·품목 단가 등록(/quote)
   if (pathname === '/inbound' || pathname === '/quote' || pathname === '/price-lookup' || pathname === '/payment-plan') return 'buy'
   // 영업 — 매출견적(+견적이력 내부 탭)

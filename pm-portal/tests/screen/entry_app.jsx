@@ -201,6 +201,21 @@ if (_qs.get('cyc')) {
   S.DATA.inventory.push({ id: 'ivn1', item_id: 'p1', qty: -16, location: 'N2-01-2' }, { id: 'ivn2', item_id: 'p2', qty: -26, location: 'N2-01-2' }, { id: 'ivn3', item_id: 'a1', qty: 5, location: 'N2-01-3' })
   S.DATA.holds = []
 }
+// v4.311.0 보류 리뷰 — ?cychold=1 (cyc=1 과 같이) · ?cyhnosql=1 이면 review 칸 없음 (SQL 전)
+if (_qs.get('cychold')) {
+  const ns = !!_qs.get('cyhnosql')
+  const H = (id, location, reason, held_date, extra = {}) => ({ id, location, reason, auto_neg: false, held_at: held_date + 'T01:00:00Z', held_date, held_by: 'u1', held_name: '배솔', released_at: null, release_note: null, released_by: null, ...(ns ? {} : { review: null, review_note: null, reviewed_at: null, reviewed_by: null, reviewed_name: null }), ...extra })
+  S.DATA.pm_rack_owner.push({ rack_code: 'C1', owner_name: '황주현', late: false }, { rack_code: 'G2', owner_name: '김교한', late: false }, { rack_code: 'P1', owner_name: '김교한', late: false })
+  S.DATA.pm_cell_hold = [
+    H(1, 'C1-13-2', '1881개 있음 확인필요', '2026-11-05'),
+    H(2, 'P1-06-2', '?? 21개, ?? 8개', '2026-12-08'),
+    H(3, 'N2-01-2', '음수 재고 2품목 — 입고 대기', '2026-12-01', { auto_neg: true }),
+    ...Array.from({ length: 6 }, (_, i) => H(10 + i, `G2-0${i + 1}-1`, '불용재고', '2026-12-08', ns ? {} : { review: i < 6 ? 'pass' : null, review_note: '위치 다시 잡을 때 같이 풂', reviewed_at: '2026-12-09T02:00:00Z', reviewed_name: '김교한' })),
+    H(20, 'C1-02-1', '가공물', '2026-11-20', { released_at: '2026-12-08T03:00:00Z', release_note: '칸을 셈' }),
+  ]
+  S.DATA.items.push({ id: 'ch1', std_code: 'ED-E21901153', name: 'TERMINAL' })
+  S.DATA.inventory.push({ id: 'ivc1', item_id: 'ch1', qty: 2198, location: 'C1-13-2' })
+}
 // v4.120.0 순환 실사 사람별 하루 목표 · 도우미 — ?cycp=1 (cyc=1 과 같이) · ?cyd=하루 목표(김교한)
 if (_qs.get('cycp')) {
   const t = new Date().toISOString().slice(0, 10)
@@ -553,8 +568,11 @@ else if (_mc) {
 if (_qs.get('cyc')) Object.assign(S.RPCFN, {
   pm_cell_hold_active: () => S.DATA.holds.map((h) => ({ ...h, neg_cnt: S.DATA.inventory.filter((i) => i.location === h.location && i.qty < 0).length })),
   pm_cell_hold_set: (a) => { const loc = a.p_loc.toUpperCase(); const auto = S.DATA.inventory.some((i) => i.location === loc && i.qty < 0); const ex = S.DATA.holds.find((h) => h.location === loc); if (ex) ex.reason = a.p_reason; else S.DATA.holds.push({ location: loc, reason: a.p_reason, auto_neg: auto, held_date: new Date().toISOString().slice(0, 10), held_name: '김교한' }); return [] },
-  pm_cell_hold_release: (a) => { const n = S.DATA.holds.length; S.DATA.holds = S.DATA.holds.filter((h) => h.location !== a.p_loc.toUpperCase()); return n - S.DATA.holds.length },
+  pm_cell_hold_release: (a) => { const n = S.DATA.holds.length; S.DATA.holds = S.DATA.holds.filter((h) => h.location !== a.p_loc.toUpperCase()); (S.DATA.pm_cell_hold || []).forEach((h) => { if (!h.released_at && h.location === a.p_loc.toUpperCase()) { h.released_at = new Date().toISOString(); h.release_note = '직접 풂' } }); return n - S.DATA.holds.length },
   pm_cell_items: (a) => S.DATA.inventory.filter((i) => i.location === a.p_loc).map((i) => { const it = S.DATA.items.find((x) => x.id === i.item_id); return { item_id: i.item_id, std_code: it.std_code, name: it.name, qty: i.qty, unit: 'EA', location: i.location } }),
+})
+if (_qs.get('cychold') && !_qs.get('cyhnosql')) Object.assign(S.RPCFN, {
+    pm_cell_hold_review: (a) => { let n = 0; S.DATA.pm_cell_hold.forEach((h) => { if (!h.released_at && a.p_locs.includes(h.location)) { h.review = a.p_review; h.review_note = a.p_review ? a.p_note : null; h.reviewed_name = a.p_review ? '김교한' : null; h.reviewed_at = a.p_review ? new Date().toISOString() : null; n++ } }); return n },
 })
 if (_qs.get('cycp')) S.RPCFN.pm_cycle_save = (a) => { const t = new Date().toISOString().slice(0, 10); S.DATA.pm_cell_check.push({ id: 100 + S.DATA.pm_cell_check.length, location: a.p_loc, check_date: t, checked_by: ME.id, item_cnt: (a.p_rows || []).length, diff_cnt: 0, empty: !(a.p_rows || []).length, created_at: new Date().toISOString() }); return [{ saved_cnt: (a.p_rows || []).length, diff_cnt: 0 }] }
 if (_qs.get('ecp')) S.RPCFN.pm_movement_ecount_mark = (a) => { if (S.FAIL.ecmark) throw new Error(S.FAIL.ecmark); let n = 0; for (const r of S.DATA.stock_movements) if (a.p_ids.includes(r.id) && r.movement_type === '입고') { r.ecount_purchase_at = a.p_clear ? null : new Date().toISOString(); r.ecount_purchase_by = a.p_clear ? null : 'gyohan@jinsuntech.co.kr'; n++ } return n }

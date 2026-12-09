@@ -68,6 +68,7 @@ const MaterialRequest = lazy(() => import('./pages/common/MaterialRequest'))
 const DefectStatus = lazy(() => import('./pages/common/DefectStatus'))   // 불량접수현황 (v4.298.0)
 const DocRequest = lazy(() => import('./pages/common/DocRequest'))
 const CellAudit = lazy(() => import('./pages/common/CellAudit'))
+const CycleHolds = lazy(() => import('./pages/common/CycleHolds'))   // ⏸ 보류 리뷰 (v4.311.0)
 const PurchaseDashboard = lazy(() => import('./pages/PurchaseDashboard'))
 const CostSaving = lazy(() => import('./pages/report/CostSaving'))
 const SalesDashboard = lazy(() => import('./pages/SalesDashboard'))
@@ -265,6 +266,7 @@ export default function App() {
         <Route path="doc-request" element={<DocRequest />} />
         <Route path="rack/:code" element={<RackLayout />} />
         <Route path="cell/:loc" element={<CellAudit />} />
+        <Route path="cycle-holds" element={<CycleHolds />} />
         <Route path="purchase-dashboard" element={<PurchaseDashboard />} />
         <Route path="cost-saving"        element={<CostSaving />} />
         <Route path="sales" element={<SalesDashboard />} />

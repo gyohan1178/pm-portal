@@ -35,6 +35,7 @@ function buildCommands() {
   push('전체', '파일 올리기', '/upload', 'upload file olligi 업로드')
   push('현장', '현장 검색', '/field-search', 'field search hyeonjang')
   push('자재', '창고 배치도', '/rack-layout', 'rack layout changgo baechido')
+  push('자재', '보류 리뷰', '/cycle-holds', 'cycle hold review boryu')
   push('자재', '불량접수현황', '/defects', 'defect exchange bullyang gyohwan 불량 파손 교환 A/S')
   // 소요·부족
   push('구매', '소요예측 (포캐스트)', '/forecast-shortage', 'forecast shortage soyo 포캐스트')

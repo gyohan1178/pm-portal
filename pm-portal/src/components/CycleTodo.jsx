@@ -199,7 +199,8 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
           )}
           {holds.length > 0 && (
             <div data-cycle-held className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2">
-              <p className="text-xs font-bold text-amber-800">⏸ 보류 {holds.length}칸 <span className="font-normal text-amber-700/70">— 오늘 목록에서 빼고 다음 칸으로 채움 · 음수가 다 풀리거나 그 칸을 세면 저절로 풀림</span></p>
+              <p className="text-xs font-bold text-amber-800">⏸ 보류 {holds.length}칸 <span className="font-normal text-amber-700/70">— 오늘 목록에서 빼고 다음 칸으로 채움 · 음수가 다 풀리거나 그 칸을 세면 저절로 풀림</span>
+                <button type="button" data-cycle-hold-review onClick={() => nav('/cycle-holds')} className="ml-2 font-bold text-violet-700 hover:underline">보류 리뷰 →</button></p>
               {holds.map((h) => {
                 const days = Math.max(0, Math.round((new Date(cyc.today) - new Date(h.held_date)) / 86400000)) + 1
                 return (

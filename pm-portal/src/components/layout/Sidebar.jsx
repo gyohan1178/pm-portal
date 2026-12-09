@@ -72,6 +72,7 @@ export const MENU_META = {
   '/schedule-changes': ['📅','납품 일정 변경'],
   '/upload': ['📥','파일 올리기'],
   '/rack-layout': ['🗺','창고 배치도'],
+  '/cycle-holds': ['⏸','보류 리뷰'],
   '/control-tower': ['🎯','관제탑'], '/ai-proposals': ['🤖','AI 제안함'], '/flow': ['🧭','업무 흐름'], '/todo': ['📋','할 일'], '/search': ['🔎','통합 검색'], '/inventory': ['📦','재고현황'],
   '/outbound': ['📤','ASSY 출고'], '/issue': ['🧺','다품목 출고'],
   '/inbound': ['📥','입고'], '/quote': ['💲','품목 단가 등록'], '/price-lookup': ['🔎','시세 보기'], '/payment-plan': ['💳','결제 계획'],
@@ -578,6 +579,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           <MenuItem to="/defects" icon="🔁" onNavigate={onNavigate}>불량접수현황</MenuItem>
           <MenuItem to="/production/harness-release" icon="🧵" onNavigate={onNavigate}>하네스 출도·불출</MenuItem>
           <MenuItem to="/rack-layout" icon="🗺" onNavigate={onNavigate}>창고 배치도</MenuItem>
+          <MenuItem to="/cycle-holds" icon="⏸" onNavigate={onNavigate}>보류 리뷰</MenuItem>
         </CollapseSection>
         )}
     </>),

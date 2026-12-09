@@ -3,7 +3,8 @@ import { toast, toastError, toastSuccess } from '../lib/toast'
 import { Link } from 'react-router-dom'
 import PageHead from '../components/PageHead'
 import { fetchWeeklyCycle } from '../lib/weeklyCycle'
-import { fetchCycleBase } from '../hooks/useCycleCount'
+import { fetchCycleBase, fetchHolds } from '../hooks/useCycleCount'
+import { holdWeek } from '../lib/cycleHold'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import PurchaseDashboard from './PurchaseDashboard'
@@ -346,6 +347,12 @@ export default function WeeklyReport() {
     queryKey:['weeklyCycle', week.from, week.to],
     queryFn:()=>fetchWeeklyCycle(week.from, week.to, ymdKST(new Date()), fetchCycleBase).catch(swallow('주간업무보고 · 순환 실사 현황 읽기')),
   })
+  // 보류 칸 숫자 (v4.311.0) — 지금 · 지난주 끝 · 새로 · 풀림 · 4주 넘음 · 안 본 것
+  const { data:holdQ } = useQuery({
+    queryKey:['cycleHolds','weekly'], staleTime:60*1000,   // 리뷰 화면과 다른 키 — 여기선 실패를 삼키므로 (빈 값이 리뷰 화면에 섞이지 않게)
+    queryFn:()=>fetchHolds().catch(swallow('주간업무보고 · 보류 칸 읽기')),
+  })
+  const hw = useMemo(()=>holdQ?.rows ? holdWeek(holdQ.rows, week.from, week.to, ymdKST(new Date())) : null,[holdQ, week.from, week.to])
 
   // 인쇄 규칙은 body.printing-weekly 일 때만 먹는다 (전역 규칙 금지 — 다른 화면 인쇄가 깨진다).
   //   「🖨️ 출력」뿐 아니라 Ctrl+P 로 인쇄해도 같은 모양이 되게 beforeprint 에서도 붙인다.
@@ -801,6 +808,15 @@ export default function WeeklyReport() {
                   </tr>
                 </tbody>
               </table>
+              {hw && (hw.now > 0 || hw.prev > 0 || hw.released > 0) && (
+                <div className="px-4 py-2 border-t border-slate-100 text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5" data-cycle-holds-line>
+                  <span>⏸ 보류 <b className="text-slate-800 tabular-nums">{hw.now}칸</b> (지난주 끝 {hw.prev} → <b className={hw.now > hw.prev ? 'text-rose-600' : 'text-emerald-700'}>{hw.now - hw.prev > 0 ? '+' : ''}{hw.now - hw.prev}</b>)</span>
+                  <span>· 이 주 새로 {hw.added} · 풀림 {hw.released}</span>
+                  {hw.old4w > 0 && <span className="text-rose-600 font-bold">· 4주 넘음 {hw.old4w}</span>}
+                  {holdQ?.reviewSetup !== false && hw.unseen != null && <span>· 안 본 것 {hw.unseen}</span>}
+                  <Link to="/cycle-holds" className="ml-1 font-bold text-violet-700 hover:underline print:hidden">보류 리뷰 열기 →</Link>
+                </div>
+              )}
               {cyc.diffs.length > 0 && (
                 <div className="px-4 py-2.5 border-t border-slate-100 text-xs text-slate-600 space-y-0.5" data-cycle-diffs>
                   <p className="font-bold text-slate-800">이번 주 차이 품목 (수량 차이 큰 순 · 최대 5줄)</p>
