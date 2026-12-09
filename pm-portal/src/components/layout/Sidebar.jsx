@@ -142,6 +142,8 @@ function railGroupOf(pathname, vis = {}) {
 }
 // 새 메뉴 안에서는 분류 머리(접기)를 그리지 않고 늘 펼친다
 const RailModeCtx = createContext(false)
+// 휴대폰 메뉴도 선 그림 아이콘 · 진한 글씨 (v4.311.4 교한 요청) — 크기 · 간격은 휴대폰 것 그대로
+const LineModeCtx = createContext(false)
 // 분류 권한은 없고 그 안 화면 몇 개만 따로 연 사람 (v4.310.0) — 그 분류에서는 연 화면만 보인다
 const RestrictCtx = createContext(null)
 const extraGroupOf = (p) => (p === '/erp' || p === '/activity' || p === '/backup' ? 'etc' : railGroupOf(p))
@@ -310,6 +312,7 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const fav = prefs?.favorites?.includes(to)
   const hidden = prefs?.hidden?.includes(to)
   const rail = useContext(RailModeCtx)   // 새 메뉴 — 글씨 · 줄 간격 크게 (v4.311.1 교한 요청)
+  const line = useContext(LineModeCtx) || rail
 
   // 편집 중이 아니면 숨긴 항목은 그리지 않는다
   if (hidden && !prefs?.editing) return null
@@ -321,8 +324,8 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
         `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[10px] text-[16px] md:text-[16px] font-semibold tracking-[-0.2px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px] font-medium'} relative transition-colors
         ${isActive || alsoOn
           ? 'text-indigo-600 bg-indigo-50 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.5 before:bg-indigo-600 before:rounded-r'
-          : rail ? 'text-slate-700 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
-      {rail ? <span className="w-6 flex justify-center flex-shrink-0"><LineIcon e={icon} size={19} /></span>
+          : line ? 'text-slate-700 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
+      {line ? <span className="w-6 flex justify-center flex-shrink-0"><LineIcon e={icon} size={19} /></span>
         : <span className="text-sm w-4 text-center flex-shrink-0">{icon}</span>}
       <span className="flex-1 min-w-0 truncate">{children}</span>
       {badge > 0 && (
@@ -756,14 +759,15 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   </>)
   // 맨 아래 회원 관리 · 삭제 기록 · 도움말 — 새 메뉴에선 글씨 14px · 선 그림 (v4.311.3 교한 요청)
   const botCls = (on) => `flex items-center gap-2.5 px-3 py-2 rounded-lg text-[14px] font-medium whitespace-nowrap transition-colors ${on ? 'text-indigo-600 bg-indigo-50' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`
-  const botIc = (e) => (railOn ? <LineIcon e={e} size={17} /> : <span>{e}</span>)
+  const lineOn = railOn || narrow
+  const botIc = (e) => (lineOn ? <LineIcon e={e} size={17} /> : <span>{e}</span>)
   const bottomBlock = (
         <div className="mt-auto border-t border-slate-200 pt-1">
           <div className="px-2 py-1 space-y-0.5">
             {/* 「📋 관리자 할 일」 메뉴 뺌 (v4.311.2 교한 요청) — 화면(/admin)은 주소로는 그대로 열림 */}
             {isAdmin && (
               <NavLink to="/users" onClick={onNavigate}
-                className={({isActive})=>railOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
+                className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
                 {botIc('👥')} 회원 관리
                 {signupN > 0 && (
                   <span data-menu-badge="/users" title={`승인 대기 가입 신청 ${signupN}명`}
@@ -772,11 +776,11 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
               </NavLink>
             )}
             <NavLink to="/restore" onClick={onNavigate}
-              className={({isActive})=>railOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive?'bg-slate-100 text-slate-900 font-semibold':'text-slate-500 hover:bg-slate-50'}`}>
+              className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive?'bg-slate-100 text-slate-900 font-semibold':'text-slate-500 hover:bg-slate-50'}`}>
               {botIc('↩')} 삭제 기록
             </NavLink>
           <NavLink to="/help" onClick={onNavigate}
-              className={({isActive})=>railOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
+              className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
               {botIc('❓')} 도움말
             </NavLink>
           </div>
@@ -869,6 +873,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
 
   return (
     <MenuPrefsCtx.Provider value={prefs}>
+    <LineModeCtx.Provider value={narrow}>
       <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
         {/* 로고 */}
         {header}
@@ -896,6 +901,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
       </aside>
 
       {showChangelog && <ChangelogModal onClose={() => setShowChangelog(false)} />}
+    </LineModeCtx.Provider>
     </MenuPrefsCtx.Provider>
   )
 }
