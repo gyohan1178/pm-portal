@@ -9,7 +9,7 @@ export const PURCHASE_HEAD = ['일자', '순번', '거래처코드', '거래처�
 export const ECOUNT_WH = '00009'
 export const ecountProject = (custCode) => (/^ax$/i.test(String(custCode || '').trim()) ? '00012' : '00005')
 
-import { mpnRev, isProcItem } from './bomProc'
+import { mpnRev, isProcItem, noRealMpn } from './bomProc'
 import { ecountCodeOf } from './ecountOnline'
 
 const s = (v) => (v == null ? '' : String(v).trim())
@@ -20,7 +20,7 @@ export function purchaseSpec(r) {
   const po = r.purchase_orders || {}, it = r.items || {}
   const mfr = s(po.mfr) || s(it.manufacturer), mpn = s(po.mfr_code) || s(it.manufacturer_code)
   const rev = s(po.item_rev)
-  return clip([mfr, rev && isProcItem(it) ? mpnRev(mpn, rev, it.std_code) : mpn].filter(Boolean).join(' '), 100)
+  return clip([mfr, rev && (isProcItem(it) || noRealMpn(mpn)) ? mpnRev(mpn, rev, it.std_code) : mpn].filter(Boolean).join(' '), 100)
 }
 
 // rows: 입고 현황 줄 (fetchInboundHistory 결과) · custCodeOf(customer_id) → 'ax' 등

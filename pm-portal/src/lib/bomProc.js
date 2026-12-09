@@ -99,9 +99,11 @@ export function mpnRev(code, rev, stdCode = '') {
 // 가공물(판금 · 어셈블리 · 하네스)인지 — 분류 정보를 안 읽어 온 품목은 가공물로 본다(REV 가 저장돼 있으면 붙인다)
 export const isProcItem = (it) => (!it || (!it.js_code && !it.type)) ? true : PROC_CATS.has(catOf(it))
 // 발주 줄의 제조사품번 — 가공물이고 REV 가 저장된 줄은 「제조사품번_REV」
+//   분류(JS 코드)가 아직 없는 새 판금 품목도 — 진짜 제조사품번이 없고 발주 줄에 REV 가 있으면 「REV A」 (v4.308.13)
+export const noRealMpn = (code) => { const raw = String(code || '').trim(); return !raw || REV_ONLY.test(raw) }
 export const poMpn = (p, rev) => {
   const r = rev || p?.item_rev
-  return r && isProcItem(p?.items) ? mpnRev(p?.items?.manufacturer_code, r, p?.items?.std_code) : (p?.items?.manufacturer_code || '')
+  return r && (isProcItem(p?.items) || noRealMpn(p?.items?.manufacturer_code)) ? mpnRev(p?.items?.manufacturer_code, r, p?.items?.std_code) : (p?.items?.manufacturer_code || '')
 }
 // 이카운트 발주서 「규격」 — 제조사 · 제조사품번, 가공물은 「제조사품번_REV」
 export const ecountSpec = (po, rev) => [po.items?.manufacturer, poMpn(po, rev || po.item_rev || '')].filter(Boolean).join(' ')
