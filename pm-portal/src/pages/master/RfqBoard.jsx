@@ -21,7 +21,7 @@ import QuotePartsModal from './QuotePartsModal'
 import { savePasteParts } from './rfq'
 import { issueTempCodes, tempTargets } from '../../lib/tempCode'
 import { pasteFromMatched, pasteToText, keyLabel } from '../../lib/quotePartsPaste'
-import { RFQ_STAGES, STAGE_TONE, stageLabel, stageOf, fetchRfqs, parsePaste, checkRfq, saveRfq, patchRfq, deleteRfq, dday, HOLDS, isOpenLine, readyLines, setLineHold, submitRfq, NOQUOTES, setLineNoquote, closeNoquote, editRfq, missCount, missCodes, nqBlockers, nqParts, nqSummary } from './rfq'
+import { RFQ_STAGES, STAGE_TONE, stageLabel, stageOf, fetchRfqs, parsePaste, checkRfq, saveRfq, patchRfq, deleteRfq, dday, HOLDS, isOpenLine, readyLines, setLineHold, submitRfq, NOQUOTES, setLineNoquote, closeNoquote, editRfq, missCount, missCodes, nqBlockers, nqParts, nqHist, nqSummary, reopenTargets, reopenNqParts } from './rfq'
 
 const n = (v) => Number(v || 0).toLocaleString('ko-KR')
 const md = (d) => (d ? kst(d).slice(5, 10).replace('-', '/') : '')
@@ -264,6 +264,20 @@ export default function RfqBoard({ customers = [], onWrite }) {
       await patchRfq(r.id, { status: '진행', result_memo: null, result_at: null })
       logActivity('update', 'pm_rfq', r.title, `견적 불가 되돌림 — ${r.title}`)
     }, '진행 중으로 되돌렸습니다')
+  }
+  // ↻ 재견적 요청 (v4.311.5) — 견적 불가 부품을 다시 단가 요청. 이전 견적 불가 사유는 이력으로 남는다
+  async function reopenParts(r) {
+    const ts = reopenTargets(r)
+    const codes = [...new Set(ts.flatMap((l) => nqBlockers(l)))]
+    const m = await ask({ title: `「${r.title}」 견적 불가 부품 ${codes.length}개를 다시 요청할까요?`,
+      desc: `구매자재에 이 부품들의 단가를 다시 요청합니다. 이전 견적 불가 사유는 지우지 않고 이력으로 남아 단가 등록 화면에 같이 보입니다.${ts.some((l) => l.noquote) ? ' 견적 불가로 닫아 둔 품목도 다시 열립니다.' : ''}`,
+      items: ts.slice(0, 8).map((l) => `${l.pn} — ${nqSummary(l)}`), more: Math.max(0, ts.length - 8), okText: '↻ 재견적 요청',
+      input: { label: '재요청 사유 (선택 · 구매자재에 보임)', value: '', placeholder: '예: 고객사가 대체품 허용 · 납기 6개월도 괜찮다고 함' } })
+    if (!m) return
+    await run(r.id, async () => {
+      const n0 = await reopenNqParts(r, String(m.value || '').trim(), meName)
+      logActivity('update', 'pm_rfq', r.title, `재견적 요청 — 견적 불가 부품 ${n0}개 · ${r.title}`)
+    }, '구매자재에 재견적을 요청했습니다 — 이전 견적 불가 사유는 이력으로 남았습니다')
   }
   const sentBy = (r) => (/^발송:/.test(r.result_memo || '') ? String(r.result_memo).replace(/^발송:\s*/, '') : '')
 
@@ -602,6 +616,7 @@ export default function RfqBoard({ customers = [], onWrite }) {
                 }}>{`✏ 단가 없는 부품 ${n(miss + nqMiss)}개 두고 견적 작성 →`}</Btn>}
                 {editable && ['bom', 'noprice', 'price', 'ready', 'nqp'].includes(r.stage) && <Btn onClick={() => check(r)} busy={b} data="recheck">🔍 다시 점검</Btn>}
                 {r.stage === 'nqp' && <Btn wide tone="red" onClick={toLines} data="nqp-open">🚫 부품 견적 불가 — 품목 정리</Btn>}
+                {editable && r.status === '진행' && reopenTargets(r).length > 0 && <Btn wide tone="amber" onClick={() => reopenParts(r)} busy={b} data="nq-retry">↻ 견적 불가 부품 재견적 요청 ({[...new Set(reopenTargets(r).flatMap((l) => nqBlockers(l)))].length})</Btn>}
                 {editable && r.stage === 'nq' && <Btn wide tone="red" onClick={async () => {
                   const m = await ask({ title: `${r.title} — 견적 불가로 닫을까요?`, desc: '접수가 「견적 불가」로 끝납니다. 고객사에 알린 내용 · 사유를 남기세요 (비우면 품목 사유를 모아 적음).', okText: '견적 불가로 닫기', danger: true,
                     input: { label: '고객사에 알린 내용 · 사유', value: [...new Set(ls.filter((l) => l.noquote).map((l) => l.noquote))].join(' · '), rows: 2 } })
@@ -643,6 +658,7 @@ export default function RfqBoard({ customers = [], onWrite }) {
                           return <>
                             {missCount(l) > 0 && <span title={mc.map(keyLabel).join(', ')}><b>{n(missCount(l))}</b> · <span className="font-mono">{mc.slice(0, 6).map(keyLabel).join(', ')}{mc.length > 6 ? ` 외 ${mc.length - 6}` : ''}</span></span>}
                             {bl.length > 0 && <div className="text-rose-600" data-rfq-line-nqp={l.pn}>🚫 {nqParts(l).filter((x) => bl.includes(x.code)).map((x) => `${keyLabel(x.code)} ${x.reason}${x.memo ? ` — ${x.memo}` : ''}`).join(' / ')}</div>}
+                            {nqHist(l).length > 0 && <div className="text-[11px] text-slate-400" data-rfq-line-nqhist={l.pn}>↻ 재견적 · 이전 견적 불가: {nqHist(l).map((x) => `${keyLabel(x.code)} ${x.reason}${x.memo ? ` — ${x.memo}` : ''} (${md(x.at)})${x.line_noquote ? ` · 품목 견적 불가 「${x.line_noquote}」 풀림` : ''}${x.reopen_memo ? ` → 재요청: ${x.reopen_memo}` : ''}`).join(' / ')}</div>}
                           </>
                         })() : <span className="text-slate-300">—</span>}</td>
                         <td className="pl-3" data-rfq-hold-cell={l.pn}>

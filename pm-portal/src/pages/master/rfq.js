@@ -45,7 +45,11 @@ export const stageLabel = (k) => (RFQ_STAGES.find(([x]) => x === k) || [k, k])[1
 export const HOLDS = ['수급 어려움', '단가 대기']
 export const isOpenLine = (l) => !l.quoted_at && !l.hold && !l.noquote      // 아직 견적 안 냈고 보류 · 견적 불가도 아님
 // 부품 견적 불가 (v4.128.0) — 줄의 nq_parts [{ code, reason, memo, by, at }] (SQL 전엔 칸이 없어 빈 목록)
-export const nqParts = (l) => (Array.isArray(l?.nq_parts) ? l.nq_parts : [])
+//   재견적 (v4.311.5) — 영업이 다시 요청하면 그 표시에 reopen_at · reopen_by · reopen_memo 를 붙여 이력으로 남긴다
+//   nqParts = 지금 걸려 있는 견적 불가만 · nqHist = 재견적으로 풀린 이전 견적 불가 (이력)
+const nqAll = (l) => (Array.isArray(l?.nq_parts) ? l.nq_parts : [])
+export const nqParts = (l) => nqAll(l).filter((x) => !x?.reopen_at)
+export const nqHist = (l) => nqAll(l).filter((x) => x?.reopen_at)
 const nqSet = (l) => new Set(nqParts(l).map((x) => String(x.code)))
 // 아직 단가를 받아야 하는 부품 (견적 불가로 표시한 부품은 뺌)
 export const missCodes = (l) => { const s = nqSet(l); return (l?.noprice_codes || []).filter((c) => !s.has(String(c))) }
@@ -267,7 +271,7 @@ export async function setPartNoquote(r, lineId, code, entry) {
   if (e1) throw e1
   if (!cur) return
   if (!('nq_parts' in cur)) throw new Error(NQ_PART_SQL_HINT)
-  const rest = nqParts(cur).filter((x) => String(x.code) !== String(code))
+  const rest = nqAll(cur).filter((x) => String(x.code) !== String(code) || x.reopen_at)   // 재견적 이력은 그대로 둔다
   const next = entry ? [...rest, { code: String(code), ...entry, at: new Date().toISOString() }] : rest
   const { error } = await supabase.from('pm_rfq_line').update({ nq_parts: next }).eq('id', lineId)
   if (error) throw new Error(/nq_parts/.test(error.message || '') ? NQ_PART_SQL_HINT : error.message)
@@ -281,7 +285,7 @@ export async function hidePartNoquote(lineId, code) {
   if (e1) throw e1
   if (!cur) return
   if (!('nq_parts' in cur)) throw new Error(NQ_PART_SQL_HINT)
-  const next = nqParts(cur).map((x) => (String(x.code) === String(code) ? { ...x, hidden: true } : x))
+  const next = nqAll(cur).map((x) => (String(x.code) === String(code) && !x.reopen_at ? { ...x, hidden: true } : x))
   const { error } = await supabase.from('pm_rfq_line').update({ nq_parts: next }).eq('id', lineId)
   if (error) throw new Error(error.message)
 }
@@ -365,6 +369,31 @@ export async function saveRfq({ head, lines, meName }) {
     }
   }
   return data
+}
+
+// ↻ 재견적 요청 (v4.311.5 · 교한 요청) — 견적 불가였던 부품을 영업이 다시 요청
+//   그 부품의 견적 불가 표시는 지우지 않고 이력(reopen_at …)으로 남기고, 부품 견적 불가 때문에 품목을 견적 불가로 닫아 둔 줄은 다시 연다
+//   그다음 구매자재에 단가를 다시 요청한다 (단가 등록 화면에 「↻ 재견적 · 이전: 사유」로 보임)
+export const reopenTargets = (r) => (r.lines || []).filter((l) => !l.quoted_at && !l.hold && nqBlockers(l).length)   // 보류 품목은 보류부터 풀어야 구매자재에 보임
+export async function reopenNqParts(r, memo, meName) {
+  const t = new Date().toISOString()
+  let parts = 0
+  for (const l0 of reopenTargets(r)) {
+    const { data: cur, error: e1 } = await supabase.from('pm_rfq_line').select('*').eq('id', l0.id).maybeSingle()
+    if (e1) throw e1
+    if (!cur || cur.quoted_at || cur.hold) continue
+    const bl = new Set(nqBlockers(cur).map(String))
+    if (!bl.size) continue
+    const next = nqAll(cur).map((x) => (!x.reopen_at && bl.has(String(x.code))
+      ? { ...x, reopen_at: t, reopen_by: meName || null, reopen_memo: memo || null, ...(cur.noquote ? { line_noquote: cur.noquote } : {}) } : x))
+    parts += bl.size
+    // 품목을 견적 불가로 닫아 둔 줄은 다시 연다 (그 사유는 부품 이력의 line_noquote 에 남김)
+    const patch = cur.noquote ? { nq_parts: next, noquote: null, noquote_memo: null, noquote_by: null, noquote_at: null } : { nq_parts: next }
+    const { error } = await supabase.from('pm_rfq_line').update(patch).eq('id', cur.id)
+    if (error) throw new Error(error.message)
+  }
+  await patchRfq(r.id, { price_req_at: t, price_req_by: meName || null, price_done_at: null, price_done_by: null })
+  return parts
 }
 
 export async function patchRfq(id, patch) {

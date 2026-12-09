@@ -57,7 +57,7 @@ export async function fetchPartNq(codes) {
   for (const l of data || []) {
     for (const x of Array.isArray(l.nq_parts) ? l.nq_parts : []) {
       const k = String(x?.code || '')
-      if (!want.has(k)) continue
+      if (!want.has(k) || x?.reopen_at) continue   // 재견적으로 풀린 것은 이제 견적 불가가 아님 (v4.311.5)
       const cur = out.get(k)
       if (!cur || String(x.at || '') > String(cur.at || '')) out.set(k, x)
     }

@@ -9,7 +9,10 @@
 //   v4.176.0 — 부품마다 「견적 특이사항」(MOQ · 납기 · 단종 예정 …) — 품목에 붙어(pm_item_quote_note) 다음 견적에도 따라가고,
 //              영업이 견적 작성에서 품목을 넣으면 그 줄 「비고」에 자동으로 들어간다 (lib/quoteNote)
 //   v4.177.0 — 특이사항은 아래 「단가 넣기」 입력칸에서 단가와 같이 적는다 (단가를 넣으면 이 목록에서 줄이 빠져 못 적었다)
-//              여기서는 적어 둔 것만 보여 준다. 견적 불가 부품은 「🗑 목록에서 지우기」로 이 목록에서만 안 보이게
+//              여기서는 적어 둔 것만 보여 준다. (견적 불가 부품 목록은 v4.311.5 에서 뺌)
+//   v4.311.5 — 견적 건(상위 제목)이 먼저 뜨고, 누르면 그 건의 단가 넣을 부품(하위)이 펼쳐진다 (교한 요청 · 12/10)
+//              견적 불가로 표시한 부품 목록은 두지 않는다 — 잘못 눌렀으면 처리 직후 「↩ 되돌리기」
+//              영업이 「↻ 재견적 요청」한 부품은 「↻ 재견적」 표시와 이전 견적 불가 사유(이력)가 같이 보인다
 //   v4.308.11 — 부품마다 체크 → 「같은 사유로 🚫 견적 불가」 한꺼번에 (교한 요청 · 목록이 많을 때). 처리 뒤 「↩ 되돌리기」
 import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,7 +20,7 @@ import { supabase } from '../../lib/supabase'
 import { todayISO, kst } from '../../lib/utils'
 import { toastError, toastSuccess } from '../../lib/toast'
 import { useMyProfile, canEdit } from '../../hooks/useProfile'
-import { isOpenLine, checkRfq, dday, NOQUOTES, setPartNoquote, hidePartNoquote, missCodes, nqParts, savePastePrice } from '../master/rfq'
+import { isOpenLine, checkRfq, dday, NOQUOTES, setPartNoquote, missCodes, nqParts, nqHist, savePastePrice } from '../master/rfq'
 import { isPasteKey, keyLabel, pasteKey } from '../../lib/quotePartsPaste'
 import { SkelBar } from '../../components/ux/Skeleton'
 import Spin from '../../components/ux/Spin'
@@ -42,7 +45,7 @@ export async function fetchPriceReqs() {
     .eq('status', '진행').not('price_req_at', 'is', null).is('price_done_at', null)
   if (error) throw error
   const reqs = (rs || []).sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')))
-  if (!reqs.length) return { reqs: [], parts: [], nqs: [] }
+  if (!reqs.length) return { reqs: [], parts: [] }
   const { data: ls, error: e2 } = await supabase.from('pm_rfq_line').select('*').in('rfq_id', reqs.map((r) => r.id))
   if (e2) throw e2
   const byRfq = new Map(reqs.map((r) => [r.id, { ...r, lines: [] }]))
@@ -51,22 +54,16 @@ export async function fetchPriceReqs() {
 
   // 부품(품번) → 어느 요청 · 어느 품목에서 나왔나
   const map = new Map()
-  const nqMap = new Map()   // 견적 불가로 표시한 부품 — 아래에 따로 (해제할 수 있게)
   for (const r of full) {
     for (const l of r.lines.filter(isOpenLine)) {
-      for (const x of nqParts(l)) {
-        const k = String(x.code || '').trim()
-        if (!k || !(l.noprice_codes || []).includes(k)) continue   // 그 사이 단가가 들어온 부품은 뺌
-        if (x.hidden) continue                                       // 구매자재가 목록에서 지운 것 (v4.177.0)
-        if (!nqMap.has(k)) nqMap.set(k, { code: k, reason: x.reason, memo: x.memo, by: x.by, at: x.at, from: [] })
-        nqMap.get(k).from.push({ rfq: r, line: l })
-      }
       for (const code of missCodes(l)) {
         const k = String(code || '').trim()
         if (!k) continue
-        if (!map.has(k)) map.set(k, { code: k, item: null, paste: null, from: [] })
+        if (!map.has(k)) map.set(k, { code: k, item: null, paste: null, from: [], hist: [] })
         const e = map.get(k)
         e.from.push({ rfq: r, line: l })
+        // 재견적 (v4.311.5) — 영업이 다시 요청한 부품이면 이전 견적 불가 사유를 같이
+        for (const x of nqHist(l)) if (String(x.code) === k && !e.hist.some((y) => y.rfq === r.id && y.at === x.at && y.reopen_at === x.reopen_at)) e.hist.push({ ...x, rfq: r.id })
         // 부품표 부품(포털에 없는 품번 · v4.149.0) — 제조사 · 제조사품번 · 품명은 견적 품목의 부품표에서
         if (isPasteKey(k) && !e.paste) e.paste = (l.paste_parts?.parts || []).find((x) => pasteKey(x) === k) || null
       }
@@ -86,7 +83,7 @@ export async function fetchPriceReqs() {
     priced: Number(p.item?.purchase_price) > 0,
     due: p.from.map((f) => f.rfq.due_date).filter(Boolean).sort()[0] || null,
   })).sort((a, b) => (a.priced - b.priced) || String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.code.localeCompare(b.code))
-  return { reqs: full, parts, nqs: [...nqMap.values()].sort((a, b) => a.code.localeCompare(b.code)) }
+  return { reqs: full, parts }
 }
 
 export default function QuotePriceReqs({ onPick }) {
@@ -108,6 +105,7 @@ export default function QuotePriceReqs({ onPick }) {
   const [chk, setChk] = useState(() => new Set())   // 한꺼번에 견적 불가할 부품 (v4.308.11)
   const [bulk, setBulk] = useState({ reason: '수급 불가', memo: '' })
   const { remember, bar: undoBar } = useUndo()
+  const [openReq, setOpenReq] = useState(() => new Set())   // 펼친 견적 건 (v4.311.5) — 처음엔 제목만
 
   // 🔎 시세 — 남은 부품 중 제조사품번이 있는 것. 수량은 부품표면 대당 × 견적 수량, 품목이면 견적 수량(대당을 몰라 화면에서 고침)
   const priceRow = (p) => {
@@ -192,7 +190,6 @@ export default function QuotePriceReqs({ onPick }) {
   }
 
   const reqs = data?.reqs || []
-  const nqs = data?.nqs || []
   const parts = data?.parts || []
   const left = parts.filter((p) => !p.priced)
   const shown = onlyLeft ? left : parts
@@ -229,52 +226,40 @@ export default function QuotePriceReqs({ onPick }) {
   async function doNoquote(p) {
     const entry = { reason: nq.reason, memo: nq.memo.trim() || null, by: profile?.name || null, name: p.item?.name || null }
     const pairs = [...new Map(p.from.map((f) => [f.line.id, f])).values()]
+    const got = []
     setNqBusy(true)
     try {
-      for (const f of pairs) await setPartNoquote(f.rfq, f.line.id, p.code, entry)
+      for (const f of pairs) { await setPartNoquote(f.rfq, f.line.id, p.code, entry); got.push(f) }
       setNq(null)
       toastSuccess(`${keyLabel(p.code)} 견적 불가 (${nq.reason}) — 이 부품만 단가 요청에서 뺐습니다 · 견적 품목 ${pairs.length}개에 표시되어 영업이 확인합니다`)
     } catch (e) {
-      toastError('견적 불가 처리 실패 — ' + (e?.message || e))
+      toastError(`견적 불가 처리 실패${got.length ? ` (견적 품목 ${got.length}/${pairs.length}개만 됨)` : ''} — ` + (e?.message || e))
     } finally {
+      // 견적 불가 목록을 따로 두지 않으므로(v4.311.5) 잘못 눌렀을 때는 「↩ 되돌리기」로 — 일부만 됐어도 된 것만 되돌린다
+      //   지금도 이 처리로 붙인 표시일 때만 지운다 (그 사이 다른 사유로 다시 표시한 것은 그대로)
+      if (got.length) {
+        const ours = (x) => x && !x.hidden && x.reason === entry.reason && (x.memo || null) === entry.memo && (x.by || null) === entry.by
+        remember(`${keyLabel(p.code)} 견적 불가 (${entry.reason})`, async () => {
+          let kept = 0
+          for (const f of got) {
+            const { data: cur, error: e1 } = await supabase.from('pm_rfq_line').select('id, nq_parts').eq('id', f.line.id).maybeSingle()
+            if (e1) throw e1
+            if (!ours(nqParts(cur).find((x) => String(x.code) === String(p.code)))) { kept++; continue }
+            await setPartNoquote(f.rfq, f.line.id, p.code, null)
+          }
+          return kept ? `되돌렸습니다 — 그 사이 바뀐 ${kept}곳은 그대로 뒀습니다` : ''
+        }, { after: () => { qc.invalidateQueries({ queryKey: PRICE_REQ_KEY }); qc.invalidateQueries({ queryKey: ['rfqs'] }); qc.invalidateQueries({ queryKey: ['flowCounts'] }) } })
+      }
       setNqBusy(false)
       qc.invalidateQueries({ queryKey: PRICE_REQ_KEY }); qc.invalidateQueries({ queryKey: ['rfqs'] }); qc.invalidateQueries({ queryKey: ['flowCounts'] })
     }
   }
-  // 견적 불가 부품을 이 목록에서 지우기 (v4.177.0) — 견적 불가는 그대로 (단가 요청에 다시 안 들어감 · 영업 사유도 그대로)
-  async function hideNoquote(x) {
-    const ok = await ask({ title: `${keyLabel(x.code)} — 목록에서 지울까요?`, desc: '이 「견적 불가로 표시한 부품」 목록에서만 안 보이게 합니다. 견적 불가 표시는 그대로라 단가 요청 목록에 다시 들어가지 않고, 영업 견적 접수의 사유도 그대로 남습니다. 다시 단가를 받으려면 지우지 말고 「↩ 해제」를 누르세요.', okText: '🗑 목록에서 지우기' })
-    if (!ok) return
-    setNqBusy(true)
-    try {
-      for (const f of x.from) await hidePartNoquote(f.line.id, x.code)
-      toastSuccess(`${keyLabel(x.code)} — 견적 불가 목록에서 지웠습니다`)
-    } catch (e) {
-      toastError('지우기 실패 — ' + (e?.message || e))
-    } finally {
-      setNqBusy(false)
-      qc.invalidateQueries({ queryKey: PRICE_REQ_KEY })
-    }
-  }
-  async function undoNoquote(x) {
-    setNqBusy(true)
-    try {
-      for (const f of x.from) await setPartNoquote(f.rfq, f.line.id, x.code, null)
-      toastSuccess(`${keyLabel(x.code)} 견적 불가 해제 — 다시 단가 요청 목록에 들어갑니다`)
-    } catch (e) {
-      toastError('해제 실패 — ' + (e?.message || e))
-    } finally {
-      setNqBusy(false)
-      qc.invalidateQueries({ queryKey: PRICE_REQ_KEY }); qc.invalidateQueries({ queryKey: ['rfqs'] }); qc.invalidateQueries({ queryKey: ['flowCounts'] })
-    }
-  }
-
   // 같은 사유로 한꺼번에 견적 불가 (v4.308.11) — 부품마다 doNoquote 와 같은 일 · 하나씩 차례로 (같은 견적 줄을 겹쳐 쓰지 않게)
   async function bulkNoquote() {
     const list = left.filter((p) => chk.has(p.code))
     if (!list.length) return
     const ok = await ask({ title: `${list.length}개 부품을 「${bulk.reason}」로 견적 불가 처리할까요?`,
-      desc: `고른 부품만 단가 요청에서 빠지고(같은 품목의 다른 부품은 그대로), 영업 견적 접수에 사유가 보입니다.${bulk.memo.trim() ? ` 자세한 내용: ${bulk.memo.trim()}` : ''} 처리 뒤 위에 뜨는 「↩ 되돌리기」나 아래 「견적 불가로 표시한 부품」의 「↩ 해제」로 되돌릴 수 있습니다.`,
+      desc: `고른 부품만 단가 요청에서 빠지고(같은 품목의 다른 부품은 그대로), 영업 견적 접수에 사유가 보입니다.${bulk.memo.trim() ? ` 자세한 내용: ${bulk.memo.trim()}` : ''} 처리 뒤 위에 뜨는 「↩ 되돌리기」로 되돌릴 수 있습니다.`,
       items: list.slice(0, 8).map((p) => `${keyLabel(p.code)} · ${p.item?.name || p.paste?.name || ''}`), more: Math.max(0, list.length - 8), okText: `🚫 ${list.length}개 견적 불가`, danger: true })
     if (!ok) return
     const entry = { reason: bulk.reason, memo: bulk.memo.trim() || null, by: profile?.name || null }
@@ -314,11 +299,90 @@ export default function QuotePriceReqs({ onPick }) {
       qc.invalidateQueries({ queryKey: PRICE_REQ_KEY }); qc.invalidateQueries({ queryKey: ['rfqs'] }); qc.invalidateQueries({ queryKey: ['flowCounts'] })
     }
   }
+  // 견적 건별 묶음 (v4.311.5) — 회신 기한 빠른 건부터 · 보이는 부품이 없는 건은 뺀다
+  //   한 부품이 여러 건에 들어 있으면 건마다 보인다 (단가는 한 번 넣으면 모두 반영)
+  const groups = useMemo(() => reqs.map((r) => {
+    const ps = shown.filter((p) => p.from.some((f) => f.rfq.id === r.id))
+    return { r, ps, leftN: ps.filter((p) => !p.priced).length }
+  }).filter((g) => g.ps.length), [reqs, shown])
+  const allOpen = groups.length > 0 && groups.every((g) => openReq.has(g.r.id))
+  const toggleReq = (id) => setOpenReq((s) => { const x = new Set(s); x.has(id) ? x.delete(id) : x.add(id); return x })
   const canChk = (p) => editable && !p.priced
   const chkable = shown.filter(canChk)
   const chkN = left.filter((p) => chk.has(p.code)).length   // 그 사이 단가가 들어와 빠진 부품은 세지 않는다
   const allChk = chkable.length > 0 && chkable.every((p) => chk.has(p.code))
   const toggleChk = (code) => setChk((s) => { const x = new Set(s); x.has(code) ? x.delete(code) : x.add(code); return x })
+
+  // 견적 건 아래 부품 줄 (v4.311.5) — 예전 평평한 목록의 한 줄과 같다 · 견적 불가 입력칸은 그 건 아래에서만 열림
+  const partRows = (p, r) => {
+                  // 이 견적 건에서 재견적으로 풀린 이전 견적 불가 (최근 것 먼저)
+                  const hist = (p.hist || []).filter((x) => x.rfq === r.id).sort((a, b) => String(b.reopen_at || '').localeCompare(String(a.reopen_at || '')))
+                  const rfqs = [...new Map(p.from.map((f) => [f.rfq.id, f.rfq])).values()]
+                  const lines = [...new Map(p.from.map((f) => [f.line.id, f])).values()]
+                  return [
+                    <tr key={r.id + ':' + p.code} className={`border-t border-slate-100 ${p.priced ? 'bg-emerald-50/40' : chk.has(p.code) ? 'bg-rose-50/50' : ''}`} data-price-req={p.code}>
+                      <td className="pl-3 pr-1 py-2">{canChk(p) && <input type="checkbox" checked={chk.has(p.code)} onChange={() => toggleChk(p.code)} data-price-req-chk={p.code} className="w-4 h-4 accent-rose-600" />}</td>
+                      <td className="px-3 py-2">{p.paste ? <>
+                          <div className="font-mono font-bold text-slate-700">{keyLabel(p.code)} <span className="ml-1 px-1.5 py-[1px] rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold font-sans" title="영업이 코드 부여 전 부품표로 붙인 부품 — 포털 품목이 없어 여기서 바로 단가를 적습니다 (품목 등록 안 함)">📋 부품표</span></div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[260px]" title={p.paste.name}>{p.paste.name || '—'}{p.paste.qty ? <span className="text-slate-400"> · 대당 {n(p.paste.qty)}</span> : ''}</div></>
+                        : <><div className="font-mono font-bold text-[#5b6ee8]">{p.code}</div><div className="text-[11px] text-slate-500 truncate max-w-[260px]" title={p.item?.name}>{p.item?.name || <span className="text-rose-500">포털에 없는 품번</span>}</div></>}
+                        {hist.length > 0 && <div className="mt-0.5 text-[11px] leading-4" data-price-req-hist={p.code} title={hist.map((x) => `${x.reason}${x.memo ? ` — ${x.memo}` : ''} · ${[x.by, md(x.at)].filter(Boolean).join(' ')} → 재요청 ${[x.reopen_by, md(x.reopen_at)].filter(Boolean).join(' ')}${x.reopen_memo ? ` (${x.reopen_memo})` : ''}`).join('\n')}>
+                          <span className="px-1.5 py-[1px] rounded-full bg-sky-50 text-sky-700 font-bold">↻ 재견적</span>
+                          <span className="ml-1 text-slate-400">이전 견적 불가 {hist[0].reason}{hist[0].memo ? ` — ${hist[0].memo}` : ''} ({md(hist[0].at)}){hist[0].reopen_memo ? <span className="text-sky-700"> · 재요청: {hist[0].reopen_memo}</span> : ''}{hist.length > 1 ? ` 외 ${hist.length - 1}` : ''}</span>
+                        </div>}</td>
+                      <td className="px-3"><div className="text-slate-600">{p.item?.manufacturer || p.paste?.maker || '—'}</div><div className="font-mono text-[11px] text-slate-400">{p.item?.manufacturer_code || p.paste?.mpn || ''}</div></td>
+                      <td className="px-3 py-2" data-price-req-lines>
+                        <div className="font-mono text-[11.5px] text-slate-600">{[...new Set(p.from.filter((f) => f.rfq.id === r.id).map((f) => f.line.pn).filter(Boolean))].join(', ') || '—'}</div>
+                        {rfqs.length > 1 && <div className="text-[11px] text-slate-400" title={rfqs.filter((x) => x.id !== r.id).map((x) => `${csName(x.customer_code)} · ${x.title}`).join('\n')}>다른 견적 {rfqs.length - 1}건에도 들어 있음 — 단가는 한 번만</div>}
+                      </td>
+                      <td className="px-3 text-right font-mono">{p.priced ? <span className="text-emerald-700 font-bold">₩{n(p.item.purchase_price)} ✓</span> : <span className="text-slate-300">—</span>}</td>
+                      <td className="px-3 py-1.5 max-w-[240px]" data-price-req-memo={p.code}>
+                        {p.note ? <span className="text-[11.5px] text-violet-700" title={`${p.note.by_name || ''} ${md(p.note.updated_at)} · 「단가 넣기」에서 고칩니다`}>{p.note.note}</span> : <span className="text-slate-300">—</span>}
+                      </td>
+                      <td className="px-3 text-right">
+                        {canPrice(profile) && !p.priced && (p.item?.manufacturer_code || p.paste?.mpn) && <button type="button" onClick={() => openPrice([p])} title="이 부품만 시세 조회" data-price-req-look={p.code} className="mr-1.5 px-2 py-1 rounded-lg text-[11.5px] font-bold border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50">🔎</button>}
+                        {p.paste && editable
+                          ? <span className="inline-flex items-center gap-1" data-price-req-pin={keyLabel(p.code)}>
+                              <input inputMode="numeric" value={pin[p.code] ?? ''} onChange={(e) => setPin((x) => ({ ...x, [p.code]: e.target.value }))}
+                                onKeyDown={(e) => { if (e.key === 'Enter') savePin(p) }} placeholder="단가(원)" data-price-req-pin-input
+                                className="w-24 px-2 py-1 text-right font-mono text-[11.5px] border border-amber-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-400" />
+                              <button type="button" onClick={() => savePin(p)} disabled={pinBusy === p.code || !String(pin[p.code] ?? '').trim()} data-price-req-pin-ok
+                                className="px-2.5 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40">{pinBusy === p.code ? <Spin /> : '💲 저장'}</button>
+                            </span>
+                          : p.item
+                          ? <button type="button" onClick={() => onPick?.(p.item, rfqs)} data-price-req-pick={p.code}
+                              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap ${p.priced ? 'bg-white border border-slate-200 text-slate-500' : 'bg-amber-500 text-white hover:bg-amber-600'}`}>{p.priced ? '다시 넣기' : '💲 단가 넣기'}</button>
+                          : <span className="text-[11px] text-slate-400">품목 등록 먼저</span>}
+                        {editable && !p.priced && (
+                          <button type="button" onClick={() => setNq(nq?.code === p.code && nq?.rfq === r.id ? null : { code: p.code, rfq: r.id, reason: '수급 불가', memo: '' })} data-price-req-nq={p.code}
+                            className={`ml-1.5 px-2 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap border ${nq?.code === p.code && nq?.rfq === r.id ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'}`}>🚫 견적 불가</button>
+                        )}
+                      </td>
+                    </tr>,
+                    nq?.code === p.code && nq?.rfq === r.id && (
+                      <tr key={r.id + ':' + p.code + '-nq'} className="bg-rose-50/60" data-price-req-nq-form={p.code}>
+                        <td colSpan={7} className="px-3 py-2.5">
+                          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                            <b className="text-rose-700">🚫 {keyLabel(p.code)} 견적 불가</b>
+                            <select value={nq.reason} onChange={(e) => setNq({ ...nq, reason: e.target.value })} data-price-req-nq-reason
+                              className="px-2 py-1 border border-rose-200 rounded-lg bg-white text-[12px]">
+                              {NOQUOTES.map((h) => <option key={h} value={h}>{h}</option>)}
+                            </select>
+                            <input value={nq.memo} onChange={(e) => setNq({ ...nq, memo: e.target.value })} data-price-req-nq-memo
+                              placeholder="자세한 내용 (예: 단종 · 대체품 없음 / 납기 6개월 이상)" className="flex-1 min-w-[260px] px-2 py-1 border border-rose-200 rounded-lg bg-white" />
+                            <button type="button" disabled={nqBusy} onClick={() => doNoquote(p)} data-price-req-nq-ok
+                              className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700 disabled:opacity-50">{nqBusy ? <span className="inline-flex items-center gap-1.5"><Spin />처리 중…</span> : '견적 불가로 확정'}</button>
+                            <button type="button" onClick={() => setNq(null)} className="px-2 py-1 text-slate-500 hover:text-slate-700">취소</button>
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-rose-700/80">
+                            이 부품만 단가 요청에서 빠집니다 — 같은 품목의 다른 부품은 계속 단가를 받습니다.
+                            이 부품이 들어간 견적 품목 {lines.length}개({lines.map((f) => `${f.rfq.title} · ${f.line.pn}`).join(' / ')})에 사유가 붙어 영업이 확인합니다. 잘못 눌렀으면 처리 직후 위에 뜨는 「↩ 되돌리기」.
+                          </p>
+                        </td>
+                      </tr>
+                    ),
+                  ]
+  }
 
   if (error) return <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800" data-price-reqs>영업 단가 요청을 불러오지 못했습니다 — {error.message}</div>
   if (isLoading) return (
@@ -339,7 +403,6 @@ export default function QuotePriceReqs({ onPick }) {
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border border-amber-200 text-amber-800" data-price-reqs-left>남은 부품 {n(left.length)}개</span>
           {doneN > 0 && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">등록됨 {n(doneN)}</span>}
           {lateReq > 0 && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-red-600">회신 기한 지남 {n(lateReq)}건</span>}
-          {nqs.length > 0 && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600" data-price-reqs-nqn>견적 불가 {n(nqs.length)}</span>}
         </> : <span className="text-[12px] text-slate-400">지금 요청된 단가가 없습니다</span>}
         <span className="ml-auto text-xs text-slate-400">{open ? '▲ 접기' : '▼ 펼치기'}</span>
       </button>
@@ -350,10 +413,13 @@ export default function QuotePriceReqs({ onPick }) {
             다 넣은 뒤 <b>🔍 다시 점검</b>을 누르면 견적 접수에 반영되고, 부품이 모두 준비된 건은 「단가 요청 끝」이 저절로 찍힙니다.
             <b className="text-violet-700">📋 부품표</b> 부품(코드 부여 전 · 포털에 없는 품번)은 이 표에서 바로 단가를 적고 💲 저장 — 품목 등록 없이 그 견적에만 들어갑니다.
             <b className="text-slate-700">📝 견적 특이사항</b>(MOQ · 납기 · 단종 예정 …)은 「단가 넣기」 입력칸에서 단가와 같이 적습니다 — 품목에 붙어, 영업이 견적 작성에서 그 품목을 넣을 때 줄 <b>비고</b>에 자동으로 들어갑니다 (고객사 견적서에 인쇄됨).
-            수급할 수 없는 부품은 <b className="text-rose-600">🚫 견적 불가</b> — 그 부품만 목록에서 빠지고(같은 품목의 다른 부품은 그대로), 영업 견적 접수에 사유가 보입니다.
+            수급할 수 없는 부품은 <b className="text-rose-600">🚫 견적 불가</b> — 그 부품만 목록에서 빠지고(같은 품목의 다른 부품은 그대로), 영업 견적 접수에 사유가 보입니다. 잘못 눌렀으면 바로 위에 뜨는 「↩ 되돌리기」.
+            <b className="text-slate-700">견적 건 제목</b>을 누르면 그 건에서 단가를 넣어야 할 부품이 펼쳐집니다.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600"><input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} className="w-4 h-4 accent-violet-600" data-price-reqs-only />남은 것만</label>
+            <button type="button" onClick={() => setOpenReq(allOpen ? new Set() : new Set(groups.map((g) => g.r.id)))} disabled={!groups.length} data-price-reqs-openall
+              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40">{allOpen ? '▲ 모두 접기' : '▼ 모두 펼치기'}</button>
             <div className="ml-auto flex gap-2">
               {canPrice(profile) && <button type="button" onClick={() => openPrice(left)} disabled={!left.length} data-price-reqs-look
                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 disabled:opacity-40">🔎 시세 조회</button>}
@@ -377,108 +443,46 @@ export default function QuotePriceReqs({ onPick }) {
               <button type="button" onClick={() => setChk(new Set())} className="px-2 py-1 text-slate-500 hover:text-slate-700 whitespace-nowrap">선택 해제</button>
             </div>
           )}
-          <div className="overflow-x-auto max-h-[360px] overflow-y-auto rounded-lg border border-slate-100" data-price-reqs-table>
+          <div className="overflow-x-auto max-h-[520px] overflow-y-auto rounded-lg border border-slate-100" data-price-reqs-table>
             <table className="w-full min-w-[1080px] text-xs">
               <thead className="bg-slate-50 text-slate-500 sticky top-0"><tr className="text-left">
                 <th className="pl-3 pr-1 py-2 w-8">{editable && <input type="checkbox" checked={allChk} disabled={!chkable.length} data-price-reqs-chk-all title="보이는 남은 부품 모두 고르기 · 풀기"
                   onChange={(e) => setChk(e.target.checked ? new Set(chkable.map((p) => p.code)) : new Set())} className="w-4 h-4 accent-rose-600" />}</th>
                 <th className="px-3 py-2 font-bold">품번 · 품명</th><th className="px-3 font-bold">제조사 · 제조사품번</th>
-                <th className="px-3 font-bold">견적 건 (고객사 · 회신 기한)</th><th className="px-3 font-bold text-right">현재 매입가</th>
+                <th className="px-3 font-bold">들어간 견적 품목</th><th className="px-3 font-bold text-right">현재 매입가</th>
                 <th className="px-3 font-bold" title="「단가 넣기」에서 적습니다 · 품목에 붙어 견적 작성 줄 비고에 자동 입력">📝 견적 특이사항</th><th className="px-3 font-bold"></th>
               </tr></thead>
               <tbody>
-                {!shown.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-400">남은 부품이 없습니다 — 「🔍 다시 점검」을 눌러 견적 접수에 반영하세요</td></tr>}
-                {shown.map((p) => {
-                  const rfqs = [...new Map(p.from.map((f) => [f.rfq.id, f.rfq])).values()]
-                  const lines = [...new Map(p.from.map((f) => [f.line.id, f])).values()]
+                {!groups.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-400">남은 부품이 없습니다 — 「🔍 다시 점검」을 눌러 견적 접수에 반영하세요</td></tr>}
+                {groups.map(({ r, ps, leftN }) => {
+                  const d = r.due_date ? dday(r.due_date, today) : null
+                  const on = openReq.has(r.id)
+                  const gChk = ps.filter(canChk)
+                  const gAll = gChk.length > 0 && gChk.every((p) => chk.has(p.code))
                   return [
-                    <tr key={p.code} className={`border-t border-slate-100 ${p.priced ? 'bg-emerald-50/40' : chk.has(p.code) ? 'bg-rose-50/50' : ''}`} data-price-req={p.code}>
-                      <td className="pl-3 pr-1 py-2">{canChk(p) && <input type="checkbox" checked={chk.has(p.code)} onChange={() => toggleChk(p.code)} data-price-req-chk={p.code} className="w-4 h-4 accent-rose-600" />}</td>
-                      <td className="px-3 py-2">{p.paste ? <>
-                          <div className="font-mono font-bold text-slate-700">{keyLabel(p.code)} <span className="ml-1 px-1.5 py-[1px] rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold font-sans" title="영업이 코드 부여 전 부품표로 붙인 부품 — 포털 품목이 없어 여기서 바로 단가를 적습니다 (품목 등록 안 함)">📋 부품표</span></div>
-                          <div className="text-[11px] text-slate-500 truncate max-w-[260px]" title={p.paste.name}>{p.paste.name || '—'}{p.paste.qty ? <span className="text-slate-400"> · 대당 {n(p.paste.qty)}</span> : ''}</div></>
-                        : <><div className="font-mono font-bold text-[#5b6ee8]">{p.code}</div><div className="text-[11px] text-slate-500 truncate max-w-[260px]" title={p.item?.name}>{p.item?.name || <span className="text-rose-500">포털에 없는 품번</span>}</div></>}</td>
-                      <td className="px-3"><div className="text-slate-600">{p.item?.manufacturer || p.paste?.maker || '—'}</div><div className="font-mono text-[11px] text-slate-400">{p.item?.manufacturer_code || p.paste?.mpn || ''}</div></td>
-                      <td className="px-3 py-2">{rfqs.map((r) => {
-                        const d = r.due_date ? dday(r.due_date, today) : null
-                        return (
-                          <div key={r.id} className="leading-5">
-                            <span className="font-bold text-slate-700">{csName(r.customer_code)}</span> · {r.title}
-                            {r.due_date && <span className={`ml-1 font-bold ${d < 0 ? 'text-red-600' : d <= 3 ? 'text-amber-600' : 'text-slate-400'}`}>{md(r.due_date)}{d < 0 ? ` · ${-d}일 지남` : ` · D-${d}`}</span>}
-                            {r.price_req_by && <span className="ml-1 text-[11px] text-slate-400">요청 {r.price_req_by} {md(r.price_req_at)}</span>}
-                          </div>
-                        )
-                      })}</td>
-                      <td className="px-3 text-right font-mono">{p.priced ? <span className="text-emerald-700 font-bold">₩{n(p.item.purchase_price)} ✓</span> : <span className="text-slate-300">—</span>}</td>
-                      <td className="px-3 py-1.5 max-w-[240px]" data-price-req-memo={p.code}>
-                        {p.note ? <span className="text-[11.5px] text-violet-700" title={`${p.note.by_name || ''} ${md(p.note.updated_at)} · 「단가 넣기」에서 고칩니다`}>{p.note.note}</span> : <span className="text-slate-300">—</span>}
-                      </td>
-                      <td className="px-3 text-right">
-                        {canPrice(profile) && !p.priced && (p.item?.manufacturer_code || p.paste?.mpn) && <button type="button" onClick={() => openPrice([p])} title="이 부품만 시세 조회" data-price-req-look={p.code} className="mr-1.5 px-2 py-1 rounded-lg text-[11.5px] font-bold border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50">🔎</button>}
-                        {p.paste && editable
-                          ? <span className="inline-flex items-center gap-1" data-price-req-pin={keyLabel(p.code)}>
-                              <input inputMode="numeric" value={pin[p.code] ?? ''} onChange={(e) => setPin((x) => ({ ...x, [p.code]: e.target.value }))}
-                                onKeyDown={(e) => { if (e.key === 'Enter') savePin(p) }} placeholder="단가(원)" data-price-req-pin-input
-                                className="w-24 px-2 py-1 text-right font-mono text-[11.5px] border border-amber-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-400" />
-                              <button type="button" onClick={() => savePin(p)} disabled={pinBusy === p.code || !String(pin[p.code] ?? '').trim()} data-price-req-pin-ok
-                                className="px-2.5 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40">{pinBusy === p.code ? <Spin /> : '💲 저장'}</button>
-                            </span>
-                          : p.item
-                          ? <button type="button" onClick={() => onPick?.(p.item, rfqs)} data-price-req-pick={p.code}
-                              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap ${p.priced ? 'bg-white border border-slate-200 text-slate-500' : 'bg-amber-500 text-white hover:bg-amber-600'}`}>{p.priced ? '다시 넣기' : '💲 단가 넣기'}</button>
-                          : <span className="text-[11px] text-slate-400">품목 등록 먼저</span>}
-                        {editable && !p.priced && (
-                          <button type="button" onClick={() => setNq(nq?.code === p.code ? null : { code: p.code, reason: '수급 불가', memo: '' })} data-price-req-nq={p.code}
-                            className={`ml-1.5 px-2 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap border ${nq?.code === p.code ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'}`}>🚫 견적 불가</button>
-                        )}
+                    <tr key={'g' + r.id} className="border-t-2 border-amber-100 bg-amber-50/50 hover:bg-amber-50 cursor-pointer" onClick={() => toggleReq(r.id)} data-price-req-group={r.id}>
+                      <td className="pl-3 pr-1 py-2" onClick={(e) => e.stopPropagation()}>{editable && gChk.length > 0 && <input type="checkbox" checked={gAll} title="이 견적 건의 남은 부품 모두 고르기 · 풀기" data-price-req-group-chk={r.id}
+                        onChange={(e) => setChk((s0) => { const x = new Set(s0); gChk.forEach((p) => (e.target.checked ? x.add(p.code) : x.delete(p.code))); return x })} className="w-4 h-4 accent-rose-600" />}</td>
+                      <td colSpan={6} className="px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-slate-400 w-3">{on ? '▼' : '▶'}</span>
+                          <span className="px-1.5 py-[1px] rounded bg-white border border-amber-200 text-[11px] font-bold text-amber-800">{csName(r.customer_code)}</span>
+                          <b className="text-[13px] text-slate-800">{r.title}</b>
+                          {r.due_date && <span className={`text-[11.5px] font-bold ${d < 0 ? 'text-red-600' : d <= 3 ? 'text-amber-600' : 'text-slate-400'}`}>회신 {md(r.due_date)}{d < 0 ? ` · ${-d}일 지남` : ` · D-${d}`}</span>}
+                          {r.price_req_by && <span className="text-[11px] text-slate-400">요청 {r.price_req_by} {md(r.price_req_at)}</span>}
+                          <span className="ml-auto flex items-center gap-1.5">
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${leftN ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`} data-price-req-group-left>{leftN ? `단가 넣을 부품 ${n(leftN)}개` : '다 넣음'}</span>
+                            {ps.length > leftN && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">등록됨 {n(ps.length - leftN)}</span>}
+                          </span>
+                        </div>
                       </td>
                     </tr>,
-                    nq?.code === p.code && (
-                      <tr key={p.code + '-nq'} className="bg-rose-50/60" data-price-req-nq-form={p.code}>
-                        <td colSpan={7} className="px-3 py-2.5">
-                          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                            <b className="text-rose-700">🚫 {keyLabel(p.code)} 견적 불가</b>
-                            <select value={nq.reason} onChange={(e) => setNq({ ...nq, reason: e.target.value })} data-price-req-nq-reason
-                              className="px-2 py-1 border border-rose-200 rounded-lg bg-white text-[12px]">
-                              {NOQUOTES.map((h) => <option key={h} value={h}>{h}</option>)}
-                            </select>
-                            <input value={nq.memo} onChange={(e) => setNq({ ...nq, memo: e.target.value })} data-price-req-nq-memo
-                              placeholder="자세한 내용 (예: 단종 · 대체품 없음 / 납기 6개월 이상)" className="flex-1 min-w-[260px] px-2 py-1 border border-rose-200 rounded-lg bg-white" />
-                            <button type="button" disabled={nqBusy} onClick={() => doNoquote(p)} data-price-req-nq-ok
-                              className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700 disabled:opacity-50">{nqBusy ? <span className="inline-flex items-center gap-1.5"><Spin />처리 중…</span> : '견적 불가로 확정'}</button>
-                            <button type="button" onClick={() => setNq(null)} className="px-2 py-1 text-slate-500 hover:text-slate-700">취소</button>
-                          </div>
-                          <p className="mt-1.5 text-[11px] text-rose-700/80">
-                            이 부품만 단가 요청에서 빠집니다 — 같은 품목의 다른 부품은 계속 단가를 받습니다.
-                            이 부품이 들어간 견적 품목 {lines.length}개({lines.map((f) => `${f.rfq.title} · ${f.line.pn}`).join(' / ')})에 사유가 붙어 영업이 확인합니다. 잘못 눌렀으면 아래 「견적 불가로 표시한 부품」에서 해제.
-                          </p>
-                        </td>
-                      </tr>
-                    ),
+                    ...(on ? ps.flatMap((p) => partRows(p, r)) : []),
                   ]
                 })}
               </tbody>
             </table>
           </div>
-          {nqs.length > 0 && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50/40 px-3 py-2" data-price-reqs-nq-list>
-              <p className="text-[12px] font-bold text-rose-700 mb-1">🚫 견적 불가로 표시한 부품 {n(nqs.length)} <span className="font-normal text-rose-500">— 영업 견적 접수에 사유가 보입니다 · 수급처를 찾으면 해제하고 단가를 넣으세요</span></p>
-              {nqs.map((x) => (
-                <div key={x.code} className="flex flex-wrap items-center gap-2 py-1 border-t border-rose-100 first:border-t-0 text-[11.5px]" data-price-req-nq-done={x.code}>
-                  <b className="font-mono text-rose-700">{keyLabel(x.code)}</b>
-                  <span className="px-1.5 py-[1px] rounded bg-rose-100 text-rose-700 font-bold">{x.reason}</span>
-                  {x.memo && <span className="text-slate-600">{x.memo}</span>}
-                  <span className="text-slate-400">{[x.by, md(x.at)].filter(Boolean).join(' · ')} · {[...new Set(x.from.map((f) => `${f.rfq.title} · ${f.line.pn}`))].join(' / ')}</span>
-                  {editable && <span className="ml-auto flex gap-1">
-                    <button type="button" disabled={nqBusy} onClick={() => undoNoquote(x)} data-price-req-nq-undo={x.code}
-                      className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 disabled:opacity-40">↩ 해제</button>
-                    <button type="button" disabled={nqBusy} onClick={() => hideNoquote(x)} data-price-req-nq-hide={x.code} title="이 목록에서만 안 보이게 — 견적 불가 표시는 그대로"
-                      className="px-2 py-0.5 rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40">🗑 목록에서 지우기</button>
-                  </span>}
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
     </div>
