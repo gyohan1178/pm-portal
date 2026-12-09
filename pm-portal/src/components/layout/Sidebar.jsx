@@ -1,4 +1,5 @@
 import { useState, useEffect, createContext, useContext } from 'react'
+import LineIcon from './LineIcon'
 import { isFieldOnly, canAccessSection, canSeeFlow, isPurchasing, myAuthUser, sectionOfPath, canAccessPath, extraPaths } from '../../hooks/useProfile'
 import { NavLink, useLocation } from 'react-router-dom'
 import { APP_VERSION, CHANGELOG } from '../../lib/version'
@@ -317,11 +318,12 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const link = (
     <NavLink to={to} end={end} onClick={onNavigate}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[10px] text-[16px] md:text-[16px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px]'} font-medium relative transition-colors
+        `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[10px] text-[16px] md:text-[16px] font-semibold tracking-[-0.2px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px] font-medium'} relative transition-colors
         ${isActive || alsoOn
           ? 'text-indigo-600 bg-indigo-50 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.5 before:bg-indigo-600 before:rounded-r'
-          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
-      <span className={`${rail ? 'text-lg w-6' : 'text-sm w-4'} text-center flex-shrink-0`}>{icon}</span>
+          : rail ? 'text-slate-700 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
+      {rail ? <span className="w-6 flex justify-center flex-shrink-0"><LineIcon e={icon} size={19} /></span>
+        : <span className="text-sm w-4 text-center flex-shrink-0">{icon}</span>}
       <span className="flex-1 min-w-0 truncate">{children}</span>
       {badge > 0 && (
         <span key={badge} data-menu-badge={to} className="pm-pop flex-shrink-0 min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold text-center leading-tight">
@@ -752,14 +754,17 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
       </p>
     )}
   </>)
+  // 맨 아래 회원 관리 · 삭제 기록 · 도움말 — 새 메뉴에선 글씨 14px · 선 그림 (v4.311.3 교한 요청)
+  const botCls = (on) => `flex items-center gap-2.5 px-3 py-2 rounded-lg text-[14px] font-medium whitespace-nowrap transition-colors ${on ? 'text-indigo-600 bg-indigo-50' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`
+  const botIc = (e) => (railOn ? <LineIcon e={e} size={17} /> : <span>{e}</span>)
   const bottomBlock = (
         <div className="mt-auto border-t border-slate-200 pt-1">
           <div className="px-2 py-1 space-y-0.5">
             {/* 「📋 관리자 할 일」 메뉴 뺌 (v4.311.2 교한 요청) — 화면(/admin)은 주소로는 그대로 열림 */}
             {isAdmin && (
               <NavLink to="/users" onClick={onNavigate}
-                className={({isActive})=>`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
-                <span>👥</span> 회원 관리
+                className={({isActive})=>railOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
+                {botIc('👥')} 회원 관리
                 {signupN > 0 && (
                   <span data-menu-badge="/users" title={`승인 대기 가입 신청 ${signupN}명`}
                     className="pm-pop ml-auto min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold text-center leading-tight">{signupN > 99 ? '99+' : signupN}</span>
@@ -767,18 +772,18 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
               </NavLink>
             )}
             <NavLink to="/restore" onClick={onNavigate}
-              className={({isActive})=>`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive?'bg-slate-100 text-slate-900 font-semibold':'text-slate-500 hover:bg-slate-50'}`}>
-              <span>↩</span> 삭제 기록
+              className={({isActive})=>railOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive?'bg-slate-100 text-slate-900 font-semibold':'text-slate-500 hover:bg-slate-50'}`}>
+              {botIc('↩')} 삭제 기록
             </NavLink>
           <NavLink to="/help" onClick={onNavigate}
-              className={({isActive})=>`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
-              <span>❓</span> 도움말
+              className={({isActive})=>railOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
+              {botIc('❓')} 도움말
             </NavLink>
           </div>
           {/* 버전 */}
           <div className="px-4 py-2 flex items-center gap-2">
             <button onClick={() => setShowChangelog(true)}
-              className="flex items-center gap-1.5 text-[11px] text-slate-400 hover:text-slate-600 transition-colors group">
+              className={`flex items-center gap-1.5 ${railOn ? 'text-[12px] text-slate-500' : 'text-[11px] text-slate-400'} hover:text-slate-600 transition-colors group`}>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0"></span>
               {APP_VERSION}
               <span className="text-slate-300 group-hover:text-slate-400">· 이력</span>
@@ -786,7 +791,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
             {/* 새 메뉴 ↔ 예전 메뉴 — 이 브라우저에 기억 (리뉴얼 첫 주에 헷갈리면 바로 되돌리게) */}
             {!narrow && !fieldOnly && profile && (
               <button data-menu-rail-toggle onClick={() => setRail(!railOn)} title={railOn ? '예전처럼 메뉴를 한 줄로 길게 보기' : '왼쪽 분류 줄로 보기'}
-                className="ml-auto text-[11px] font-bold text-slate-400 hover:text-indigo-600">{railOn ? '예전 메뉴로' : '✨ 새 메뉴'}</button>
+                className={`ml-auto ${railOn ? 'text-[12px] text-slate-500' : 'text-[11px] text-slate-400'} font-bold hover:text-indigo-600`}>{railOn ? '예전 메뉴로' : '✨ 새 메뉴'}</button>
             )}
           </div>
         </div>
@@ -795,7 +800,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             {!railOn && <BrandMark />}
-            {railOn && <span className="text-[15px] font-extrabold text-slate-800 truncate">{RAIL_GROUPS[curKey]?.title}</span>}
+            {railOn && <span className="flex items-center gap-2 text-[16px] font-extrabold text-slate-800 truncate"><LineIcon e={RAIL_GROUPS[curKey]?.icon} size={19} />{String(RAIL_GROUPS[curKey]?.title || '').replace(/^\S+\s/, '')}</span>}
             {/* 버전 — 배포 반영 확인을 맨 아래까지 안 내려도 되게 로고 옆에 (v4.240.0) */}
             {!railOn && (
             <button data-ver-top onClick={() => setShowChangelog(true)} title="업데이트 이력 보기"
@@ -825,14 +830,14 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     return (
       <MenuPrefsCtx.Provider value={prefs}>
         <div data-menu-rail className="h-full flex">
-          <nav className="w-16 min-w-[64px] h-full bg-white border-r border-slate-200 flex flex-col items-center py-2 gap-1.5 overflow-y-auto">
-            <div className="mb-1.5 w-12 flex justify-center [&_img]:max-w-[44px] [&_img]:!h-auto"><BrandMark /></div>
+          <nav className="w-[72px] min-w-[72px] h-full bg-white border-r border-slate-200 flex flex-col items-center py-2 gap-1.5 overflow-y-auto">
+            <div className="mt-1 mb-2.5 w-[62px] flex justify-center [&_img]:max-w-[58px] [&_img]:!h-auto"><BrandMark /></div>
             {railKeys.map((k) => {
               const r = RAIL_GROUPS[k], on = k === curKey, n = railBadge[k] || 0
               return (
                 <button key={k} data-rail={k} onClick={() => choose(k)} title={r.title + ' — ' + r.desc}
-                  className={`relative w-14 py-2 rounded-xl flex flex-col items-center gap-1 text-[13px] font-bold leading-tight antialiased ${on ? 'bg-indigo-50 text-indigo-700 font-extrabold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}`}>
-                  <span className="text-xl leading-6">{r.icon}</span>{r.label}
+                  className={`relative w-[62px] py-2 rounded-xl flex flex-col items-center gap-1 text-[13px] font-bold leading-tight antialiased ${on ? 'bg-indigo-50 text-indigo-700 font-extrabold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}`}>
+                  <LineIcon e={r.icon} size={22} />{r.label}
                   {n > 0 && <span className="absolute top-0 right-1 min-w-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-4 text-center">{n > 99 ? '99+' : n}</span>}
                 </button>
               )

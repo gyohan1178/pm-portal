@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.311.2'
+export const APP_VERSION = 'v4.311.3'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.311.2'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.311.3',
+    date: '2026-12-09',
+    changes: [
+      '새 메뉴(PC) — 이모지 대신 선 그림 아이콘 · 회사 로고 키움 · 메뉴 글씨 진하게 · 맨 아래 회원 관리 · 삭제 기록 · 도움말 글씨 14px (화면 안 이모지 · 예전 메뉴 · 휴대폰은 그대로)',
+    ],
+  },
   {
     version: 'v4.311.2',
     date: '2026-12-09',
