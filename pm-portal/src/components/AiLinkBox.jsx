@@ -7,7 +7,8 @@ import { useMe } from '../hooks/useProfile'
 import { kstDT } from '../lib/utils'
 import { toastError, toastSuccess } from '../lib/toast'
 
-export const MCP_URL = `${import.meta.env.VITE_SUPABASE_URL || 'https://zlmdxxginskguqqitsbp.supabase.co'}/functions/v1/portal-mcp`
+// 주소는 접속 환경값 그대로 (서울 이전 v4.310.1 — 예전 뭄바이 대체값 뺌, 값이 없으면 lib/supabase 가 먼저 멈춘다)
+export const MCP_URL = `${String(import.meta.env.VITE_SUPABASE_URL || '').replace(/\/+$/, '')}/functions/v1/portal-mcp`
 // 등록한 AI 앱 (Supabase → Auth → OAuth Apps · 공개 클라이언트 · 자동 등록 꺼 둠) — 비밀값 아님
 const APPS = [
   { name: 'Claude', id: '3c9c900b-1815-4e47-888a-02614467287a' },

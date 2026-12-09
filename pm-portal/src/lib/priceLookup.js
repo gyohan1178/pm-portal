@@ -13,7 +13,9 @@ export const MC = { id: 'mcmaster', name: 'McMaster', full: 'McMaster-Carr', gap
 // McMaster 품번인가 — 제조사가 McMaster 이거나, 제조사가 비었고 품번 모양이 맞을 때 (92949A108). 이 품번은 McMaster 만, 그 밖은 나머지 업체만 조회
 export const isMc = (r) => /mc\s*-?master/i.test(r.mfr || '') || (!String(r.mfr || '').trim() && /^\d{5}[A-Z]\d{3}$/i.test(String(r.mpn || '').trim()))
 // 키 받는 곳 · 넣을 이름 (화면 「키 연결」)
-export const SECRETS_URL = 'https://supabase.com/dashboard/project/zlmdxxginskguqqitsbp/functions/secrets'
+//   지금 접속한 프로젝트의 시크릿 화면 (서울 이전 v4.310.1 — 프로젝트 ID 를 접속 주소에서 읽음)
+const PROJECT_REF = (String(import.meta.env.VITE_SUPABASE_URL || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.co/i) || [])[1] || ''
+export const SECRETS_URL = PROJECT_REF ? `https://supabase.com/dashboard/project/${PROJECT_REF}/functions/secrets` : 'https://supabase.com/dashboard/projects'
 export const KEYS = [
   { id: 'digikey', url: 'https://developer.digikey.com/', names: ['DIGIKEY_CLIENT_ID', 'DIGIKEY_CLIENT_SECRET'], how: '가입 → Organizations 만들기 → Production Apps → Create Production App (Product Information V4) → 앱 이름을 누르면 Client ID · Secret' },
   { id: 'mouser', url: 'https://www.mouser.com/api-search/', names: ['MOUSER_API_KEY'], how: 'My Mouser 로그인 → Search API 신청 → 키가 메일로 옴' },

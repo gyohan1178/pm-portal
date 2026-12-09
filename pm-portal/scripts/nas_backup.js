@@ -22,8 +22,16 @@ const path = require('path')
 const XLSX = require('xlsx')
 const { createClient } = require('@supabase/supabase-js')
 
-const SUPABASE_URL = 'https://zlmdxxginskguqqitsbp.supabase.co'
+// 주소: 환경 변수 SUPABASE_URL (서울 이전 v4.310.1) — 없으면 예전 주소. 이전 당일 SUPABASE_URL · SUPABASE_KEY 를 함께 서울 것으로 바꾼다
+const SUPABASE_URL = String(process.env.SUPABASE_URL || 'https://zlmdxxginskguqqitsbp.supabase.co').trim().replace(/\/+$/, '')
 const SUPABASE_KEY = process.env.SUPABASE_KEY || ''
+// 열쇠와 주소가 같은 프로젝트인지 (서울 이전 v4.310.1) — 옛 형식(JWT) 열쇠에는 프로젝트 ID(ref)가 들어 있다.
+//   다르면 옛 DB 를 백업하거나 빈 표를 받게 되므로 바로 멈춘다. 새 형식 열쇠(sb_secret_…)는 ID 가 없어 넘어간다.
+try {
+  const ref = JSON.parse(Buffer.from(String(SUPABASE_KEY).split('.')[1] || '', 'base64url').toString() || '{}').ref
+  const host = new URL(SUPABASE_URL).hostname.split('.')[0]
+  if (ref && ref !== host) { console.error(new Date().toLocaleString('ko-KR'), '| 열쇠(SUPABASE_KEY)는', ref, '프로젝트 것인데 주소는', host, '— 환경 변수 SUPABASE_URL · SUPABASE_KEY 를 같은 프로젝트로 맞추세요'); process.exit(1) }
+} catch { /* 열쇠 모양을 못 읽으면 그대로 진행 */ }
 const NAS_DIR = process.env.PM_BACKUP_DIR || '\\\\jinsuntech-nas\\1. 공용폴더\\pm-backup'
 const DRY = process.argv.includes('--dry')
 

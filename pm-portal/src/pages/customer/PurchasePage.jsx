@@ -186,14 +186,16 @@ const freshForm = () => ({ ...EMPTY, order_date: todayISO() })
 
 // 발주 저장 시 최근 매입단가를 items.purchase_price에 반영
 async function updateItemPrices(rows) {
-  const seen = {}
+  const seen = {}, failed = []
   for (const r of rows) {
     const price = Number(r.unit_price)
     if (r.item_id && price > 0 && !seen[r.item_id]) {
       seen[r.item_id] = true
-      await supabase.from('items').update({ purchase_price: price }).eq('id', r.item_id)
+      const { error } = await supabase.from('items').update({ purchase_price: price }).eq('id', r.item_id)
+      if (error) failed.push(error.message)
     }
   }
+  if (failed.length) toastError(`매입단가 반영 실패 ${failed.length}건: ` + failed[0])
 }
 
 export default function PurchasePage() {

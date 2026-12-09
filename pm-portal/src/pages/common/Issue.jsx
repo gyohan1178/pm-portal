@@ -357,6 +357,7 @@ export default function Issue() {
     })
     const boxes = Object.values(byBox)
     if (!boxes.length) return
+    const failed = []
     for (const b of boxes) {
       try {
         const { data: prod } = await supabase.from('production')
@@ -370,9 +371,11 @@ export default function Issue() {
           const i = mp.findIndex(m => m.std_code === sh.std_code)
           if (i >= 0) mp[i] = { ...mp[i], ...sh }; else mp.push(sh)
         })
-        await supabase.from('production').update({ missing_parts: mp, updated_at: new Date().toISOString() }).eq('id', box.id)
-      } catch (e) { console.warn('결품 연동 실패', b.pn, b.hogi, e) }
+        const { error } = await supabase.from('production').update({ missing_parts: mp, updated_at: new Date().toISOString() }).eq('id', box.id)
+        if (error) throw error
+      } catch (e) { console.warn('결품 연동 실패', b.pn, b.hogi, e); failed.push(`${b.pn} ${b.hogi}`) }
     }
+    if (failed.length) toastError(`호기 결품 반영 실패 ${failed.length}건: ` + failed.join(', '))
   }
 
   // 되돌리기 (v4.58.0) — 출고 전 상태(담기함 · 호기 결품 · 불출 표시)를 떠 두었다가 그대로 돌려놓는다
