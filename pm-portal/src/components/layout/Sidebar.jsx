@@ -317,11 +317,11 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const link = (
     <NavLink to={to} end={end} onClick={onNavigate}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[9px] text-[15px] md:text-[14.5px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px]'} font-medium relative transition-colors
+        `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[10px] text-[16px] md:text-[16px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px]'} font-medium relative transition-colors
         ${isActive || alsoOn
           ? 'text-indigo-600 bg-indigo-50 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.5 before:bg-indigo-600 before:rounded-r'
           : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
-      <span className={`${rail ? 'text-base w-5' : 'text-sm w-4'} text-center flex-shrink-0`}>{icon}</span>
+      <span className={`${rail ? 'text-lg w-6' : 'text-sm w-4'} text-center flex-shrink-0`}>{icon}</span>
       <span className="flex-1 min-w-0 truncate">{children}</span>
       {badge > 0 && (
         <span key={badge} data-menu-badge={to} className="pm-pop flex-shrink-0 min-w-[18px] px-1 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold text-center leading-tight">
@@ -755,12 +755,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   const bottomBlock = (
         <div className="mt-auto border-t border-slate-200 pt-1">
           <div className="px-2 py-1 space-y-0.5">
-            {isAdmin && (
-              <NavLink to="/admin" onClick={onNavigate}
-                className={({isActive})=>`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
-                <span>📋</span> 관리자 할 일
-              </NavLink>
-            )}
+            {/* 「📋 관리자 할 일」 메뉴 뺌 (v4.311.2 교한 요청) — 화면(/admin)은 주소로는 그대로 열림 */}
             {isAdmin && (
               <NavLink to="/users" onClick={onNavigate}
                 className={({isActive})=>`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
@@ -836,7 +831,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
               const r = RAIL_GROUPS[k], on = k === curKey, n = railBadge[k] || 0
               return (
                 <button key={k} data-rail={k} onClick={() => choose(k)} title={r.title + ' — ' + r.desc}
-                  className={`relative w-14 py-2 rounded-xl flex flex-col items-center gap-1 text-[12.5px] font-semibold leading-tight ${on ? 'bg-indigo-50 text-indigo-600 font-extrabold' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
+                  className={`relative w-14 py-2 rounded-xl flex flex-col items-center gap-1 text-[13px] font-bold leading-tight antialiased ${on ? 'bg-indigo-50 text-indigo-700 font-extrabold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}`}>
                   <span className="text-xl leading-6">{r.icon}</span>{r.label}
                   {n > 0 && <span className="absolute top-0 right-1 min-w-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-4 text-center">{n > 99 ? '99+' : n}</span>}
                 </button>
@@ -845,7 +840,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           </nav>
           <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
             {header}
-            <p className="px-4 pt-2.5 pb-1 text-[12.5px] text-slate-400">{g?.desc}</p>
+            <p className="px-4 pt-2.5 pb-1 text-[13px] text-slate-500">{g?.desc}</p>
             <RailModeCtx.Provider value={true}>
               {curKey === 'home' && <>
                 {homeBlock}
