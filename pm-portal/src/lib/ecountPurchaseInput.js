@@ -7,7 +7,19 @@
 export const PURCHASE_HEAD = ['일자', '순번', '거래처코드', '거래처명', '담당자', '통화', '환율', '입고창고', '거래유형', '프로젝트', '메모',
   '품목코드', '품목명', '규격명', '수량', '단가', '단가\n\n(VAT포함)', '외화금액', '공급가액', '부가세', '적요']
 export const ECOUNT_WH = '00009'
-export const ecountProject = (custCode) => (/^ax$/i.test(String(custCode || '').trim()) ? '00012' : '00005')
+// Edwards(ED) 는 창고 10001 · 프로젝트 E-1000 (2026-12-09 교한 요청 — 황주현 대리 발주 · 구매입력)
+const isEd = (custCode) => /^ed$/i.test(String(custCode || '').trim())
+export const ecountWh = (custCode) => (isEd(custCode) ? '10001' : ECOUNT_WH)
+export const ecountProject = (custCode) => (/^ax$/i.test(String(custCode || '').trim()) ? '00012' : isEd(custCode) ? 'E-1000' : '00005')
+// 발주서는 예전부터 프로젝트 00012 고정 — Edwards 만 E-1000
+export const ecountPoProject = (custCode) => (isEd(custCode) ? 'E-1000' : '00012')
+// 이카운트가 품목 자동 등록을 거절하는 것 — 기준코드에 띄어쓰기(특수문자로 봄) · 품명 빈 칸 (2026-12-09 ED-4160 444)
+export const itemCodeTrouble = (it) => {
+  const code = String(it?.std_code || '').trim(), out = []
+  if (/\s/.test(code)) out.push('기준코드에 띄어쓰기')
+  if (!String(it?.name || '').trim()) out.push('품명 비어 있음')
+  return out.length ? `${code || '품목'} — ${out.join(' · ')} → 이카운트에 없는 품목이면 자동 등록이 거절됨 (기준코드 DB 에서 고쳐 주세요)` : ''
+}
 
 import { mpnRev, isProcItem, noRealMpn } from './bomProc'
 import { ecountCodeOf } from './ecountOnline'
@@ -37,7 +49,7 @@ export function buildPurchase(rows, { custCodeOf = () => '', staff = '' } = {}) 
     const date = s(r.movement_date)
     const vkey = po?.vendor_id || (v?.name ? 'n:' + v.name : '')
     const key = `${date}|${vkey}|${project}`
-    if (!groups.has(key)) groups.set(key, { date, vendorName: s(v?.name), vendorCode: ecountCodeOf(v), project, custCode, lines: [] })
+    if (!groups.has(key)) groups.set(key, { date, vendorName: s(v?.name), vendorCode: ecountCodeOf(v), project, wh: ecountWh(custCode), custCode, lines: [] })
     const qty = Number(r.qty) || 0, price = Number(r.unit_price) || 0
     const supply = Math.round(qty * price), vat = Math.round(supply * 0.1)
     groups.get(key).lines.push({ r, code: s(r.items?.std_code), name: clip(r.items?.name, 100), spec: purchaseSpec(r), qty, price, supply, vat, po: s(po?.po_number) })
@@ -46,6 +58,8 @@ export function buildPurchase(rows, { custCodeOf = () => '', staff = '' } = {}) 
     else if (!ecountCodeOf(v)) issues.push({ id: r.id, kind: 'nocode', msg: `${tag} — ${s(v?.name) || '구매처'} 이카운트 거래처코드 없음 → 거래처명만 넣음 (이카운트가 이름으로 찾음)` })
     if (!price) issues.push({ id: r.id, kind: 'noprice', msg: `${tag} — 단가 0 → 공급가 0 으로 들어감` })
     if (!s(r.items?.std_code)) issues.push({ id: r.id, kind: 'noitem', msg: `${date} · ${s(r.items?.name) || '품목'} — 기준코드 없음 → 품목명만 넣음` })
+    const bad = itemCodeTrouble(r.items)
+    if (bad) issues.push({ id: r.id, kind: 'badcode', msg: `${date} · ${bad}` })
     const fx = s(po?.fx_currency).toUpperCase()
     if (fx && fx !== 'KRW') issues.push({ id: r.id, kind: 'fx', msg: `${tag} — 외화(${fx}) 발주 → 원화 단가로 넣음, 이카운트에서 확인` })
   }
@@ -62,7 +76,7 @@ export function buildPurchase(rows, { custCodeOf = () => '', staff = '' } = {}) 
     for (const l of g.lines) {
       const row = {
         일자: g.date.replace(/-/g, ''), 순번: String(g.seq), 거래처코드: g.vendorCode, 거래처명: g.vendorCode ? '' : g.vendorName,
-        담당자: staff, 통화: '', 환율: '', 입고창고: ECOUNT_WH, 거래유형: '', 프로젝트: g.project, 메모: g.memo,
+        담당자: staff, 통화: '', 환율: '', 입고창고: g.wh, 거래유형: '', 프로젝트: g.project, 메모: g.memo,
         품목코드: l.code, 품목명: l.name, 규격명: l.spec,   // 품목명도 넣음 — 발주서 내려받기와 같게 (이카운트는 코드로 찾음)
         수량: l.qty, 단가: l.price, '단가\n\n(VAT포함)': '', 외화금액: '', 공급가액: l.supply, 부가세: l.vat, 적요: clip(l.po, 200),
       }

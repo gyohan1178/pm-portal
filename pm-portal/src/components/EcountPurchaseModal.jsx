@@ -12,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useConfirm } from './ux/ConfirmDialog'
 
 const won = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR')
-const KIND_TAG = { nopo: '발주외', nocode: '거래처코드', noprice: '단가 0', noitem: '기준코드', fx: '외화' }
+const KIND_TAG = { nopo: '발주외', nocode: '거래처코드', noprice: '단가 0', noitem: '기준코드', fx: '외화', badcode: '품목코드' }
 
 export default function EcountPurchaseModal({ rows, customers = [], email, lead, onClose, onMarked }) {
   const done = rows.filter((r) => r.ecount_purchase_at)
@@ -36,11 +36,15 @@ export default function EcountPurchaseModal({ rows, customers = [], email, lead,
   const api = useMemo(() => buildBuySlips(built, staff), [built, staff])
   async function sendApi() {
     if (!api.slips.length) return
+    // 고객사 목록을 아직 못 받았으면 프로젝트 · 창고(Edwards 10001 · E-1000)가 틀어진다 — 받을 때까지 멈춤
+    if (!customers.length) { toastError('고객사 목록을 아직 못 받았습니다 — 잠시 뒤 다시 눌러 주세요'); return }
+    const bad = [...new Set(built.issues.filter((i) => i.kind === 'badcode').map((i) => i.msg.replace(/^\S+ · /, '')))]
     const ok = await ask({
       title: `이카운트 구매입력 ${api.slips.length}전표 · ${target.length}줄을 바로 보낼까요?`,
       desc: '사무실 중계가 이카운트로 보내고, 들어간 줄에 「이카운트 ✓」 표시가 남습니다.',
       items: [`발주 연결 ${api.linked}줄 — 이카운트 발주 잔량이 줄어듦`,
         ...(api.unlinked ? [`⚠ 연결 없음 ${api.unlinked}줄 — 발주번호가 이카운트 번호가 아님 (미입고현황에 남음)`] : []),
+        ...bad.slice(0, 5).map((t) => '⚠ ' + t),
         ...api.slips.slice(0, 6).map((x) => x.label)],
       okText: '⚡ 보내기',
     })
@@ -164,8 +168,8 @@ export default function EcountPurchaseModal({ rows, customers = [], email, lead,
             </div>))}
           {futureN > 0 && <div className="text-[11px] text-amber-700">미래 입고일 {futureN}줄 — 명세서 날짜 그대로 넣음</div>}
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600 leading-6">
-            <b>고정값</b><br />담당자 <span className="font-mono">{staff}</span> (내려받는 사람)<br />입고창고 <span className="font-mono">{ECOUNT_WH}</span><br />
-            프로젝트 AXCELIS <span className="font-mono">00012</span> · 그 외 <span className="font-mono">00005</span><br />품목코드 = 기준코드<br />거래유형 = 비움 (이카운트 기본값)<br />메모 = 입고 비고 · 적요 = 발주번호
+            <b>고정값</b><br />담당자 <span className="font-mono">{staff}</span> (내려받는 사람)<br />입고창고 <span className="font-mono">{ECOUNT_WH}</span> · Edwards <span className="font-mono">10001</span><br />
+            프로젝트 AXCELIS <span className="font-mono">00012</span> · Edwards <span className="font-mono">E-1000</span> · 그 외 <span className="font-mono">00005</span><br />품목코드 = 기준코드<br />거래유형 = 비움 (이카운트 기본값)<br />메모 = 입고 비고 · 적요 = 발주번호
           </div>
           </div>
           <div className="shrink-0 pt-2 mt-2 border-t border-slate-100 space-y-1.5">

@@ -14,6 +14,7 @@ import { useNarrow } from '../../hooks/useNarrow'
 import { matcher } from '../../lib/searchMatch'
 import { useMe } from '../../hooks/useProfile'
 import { ECOUNT_STAFF, ECOUNT_STAFF_DEFAULT } from '../../lib/ecountStaff'
+import { ecountWh, ecountPoProject } from '../../lib/ecountPurchaseInput'
 import { logActivity } from '../../lib/activityLog'
 import { toastSuccess, toastError } from '../../lib/toast'
 import { fetchAll } from '../../lib/paginate'
@@ -102,7 +103,7 @@ async function fillRevOf(list) {
   return revOf
 }
 
-async function exportEcount(items, vendors, staffCode, revOf = {}, custName = '') {
+async function exportEcount(items, vendors, staffCode, revOf = {}, custName = '', custCode = '') {
   const XLSX = await import('xlsx')   // 누를 때만 받는다 (v4.288.0)
   const vendorMap = Object.fromEntries(vendors.map(v=>[v.id, v]))
   const today = new Date()
@@ -134,7 +135,7 @@ async function exportEcount(items, vendors, staffCode, revOf = {}, custName = ''
     // 규격 = 제조사 제조사품번 (+ 가공물은 도면 REV — 발주 때 BOM 에서 따라온 값, 없으면 지금 BOM 값)
     const spec = ecountSpec(po, po.item_rev || revOf[po.id] || '')
     //          일자          순번          납기일자                        거래처코드              거래처명 담당자   거래유형 입고창고 통화 환율  프로젝트  배송지 메모        품목코드              품목명              규격  수량 단가  외화 공급가  부가세 적요
-    return [orderYmd || yyyymmdd, String(seqMap[gkey]), dueYmd, ecountCodeOf(vendor), '', '', staffCode || ECOUNT_STAFF_DEFAULT, '', '00009', '', '', '00012', '', [onlineMemo(vendor, custName), po.memo].filter(Boolean).join(' / '), po.items?.std_code||'', po.items?.name||'', spec, qty, price, '', supply, vat, '']
+    return [orderYmd || yyyymmdd, String(seqMap[gkey]), dueYmd, ecountCodeOf(vendor), '', '', staffCode || ECOUNT_STAFF_DEFAULT, '', ecountWh(custCode), '', '', ecountPoProject(custCode), '', [onlineMemo(vendor, custName), po.memo].filter(Boolean).join(' / '), po.items?.std_code||'', po.items?.name||'', spec, qty, price, '', supply, vat, '']
     //                                                                                          거래처명↑ 담당자↑00022      입고창고↑00009        프로젝트↑00012
   })
   const wb = XLSX.utils.book_new()
@@ -1674,7 +1675,7 @@ export default function PurchasePage() {
           {/* 발주번호는 「⚡ 이카운트로 보내기」로 이카운트가 준다 — 이카운트에서 직접 발행한 것만 🔖 로 (v4.271.0) */}
           <button disabled={!has} style={{ width: 112 }} data-po-ecount onClick={async ()=>{
             // REV 없이 만든 가공물 발주(이번 기능 전 · 수기 등록)는 지금 BOM 의 REV 를 찾아 붙인다
-            try { await exportEcount(checkedPOs, vendors, ecountStaff, await fillRevOf(checkedPOs), memoCust(cs)) } catch (e) { toastError('발주서 엑셀을 만들지 못했습니다 — ' + (e?.message || e)) }
+            try { await exportEcount(checkedPOs, vendors, ecountStaff, await fillRevOf(checkedPOs), memoCust(cs), cs?.code || '') } catch (e) { toastError('발주서 엑셀을 만들지 못했습니다 — ' + (e?.message || e)) }
           }}
             className={B(has, 'border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-100')}>📑 이카운트 발주서</button>
           {/* ⚡ 이카운트로 바로 보내기 (v4.253.0) — 엑셀 대신 API. 받은 이카운트 번호가 발주번호에 들어간다 */}
@@ -1687,7 +1688,7 @@ export default function PurchasePage() {
               ;(data || []).forEach(x => nowNo.set(x.id, x.po_number))
             }
             const rowsNow = checkedPOs.filter(p => nowNo.has(p.id)).map(p => ({ ...p, po_number: nowNo.get(p.id) }))
-            const b = buildPoSlips(rowsNow, vendors, ecountStaff, await fillRevOf(rowsNow), memoCust(cs))
+            const b = buildPoSlips(rowsNow, vendors, ecountStaff, await fillRevOf(rowsNow), memoCust(cs), cs?.code || '')
             if (!b.slips.length) { toastError(b.skipped.length ? `보낼 줄이 없습니다 — ${b.skipped[0].why}` : '보낼 줄이 없습니다'); return }
             const ok = await ask({
               title: `이카운트 발주서 ${b.slips.length}장을 보낼까요?`,

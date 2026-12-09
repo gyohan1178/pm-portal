@@ -10,7 +10,7 @@
 import { supabase } from './supabase'
 import { ecountSpec } from './bomProc'
 import { isEcountPoNo, ecountOrdOf } from './poNumber'
-import { ECOUNT_WH } from './ecountPurchaseInput'
+import { ecountWh, ecountPoProject, itemCodeTrouble } from './ecountPurchaseInput'
 import { PROC_CATS, catOf } from './utils'
 import { ecountCodeOf, isOnlineVendor, onlineMemo } from './ecountOnline'
 
@@ -33,7 +33,7 @@ const uniqItems = (list) => [...new Map(list.filter((x) => x.PROD_CD).map((x) =>
  *   이미 이카운트 번호가 있는 줄은 빼고(두 번 보내지 않게) 알려 준다.
  * 돌려줌: { slips:[{ seq, refs, bulk, label }], skipped:[{ id, why }], issues:[문구] }
  */
-export function buildPoSlips(items, vendors, staffCode, revOf = {}, custName = '') {
+export function buildPoSlips(items, vendors, staffCode, revOf = {}, custName = '', custCode = '') {
   const vendorMap = Object.fromEntries((vendors || []).map((v) => [v.id, v]))
   const skipped = [], issues = []
   const todo = []
@@ -42,6 +42,8 @@ export function buildPoSlips(items, vendors, staffCode, revOf = {}, custName = '
     if (!(Number(po.qty_ordered) > 0)) { skipped.push({ id: po.id, why: '발주 수량 0' }); continue }
     todo.push(po)
   }
+  // 기준코드 띄어쓰기 · 품명 빈 칸 — 보내기 전에 알린다 (이카운트에 없는 품목이면 자동 등록이 거절됨)
+  ;[...new Map(todo.map((po) => [po.item_id || po.id, po.items])).values()].forEach((it) => { const t = itemCodeTrouble(it); if (t) issues.push(t) })
   const groups = new Map()
   for (const po of todo) {
     const v = po.vendor_id ? vendorMap[po.vendor_id] : null
@@ -61,7 +63,7 @@ export function buildPoSlips(items, vendors, staffCode, revOf = {}, custName = '
         const supply = Math.round(qty * price), vat = Math.round(supply * 0.1)
         return {
           UPLOAD_SER_NO: seq, IO_DATE: g.date, TIME_DATE: g.due, CUST: code, CUST_DES: code ? '' : s(g.v?.name),
-          EMP_CD: staffCode, WH_CD: ECOUNT_WH, PJT_CD: '00012', ...(memo ? { U_MEMO2: memo } : {}),
+          EMP_CD: staffCode, WH_CD: ecountWh(custCode), PJT_CD: ecountPoProject(custCode), ...(memo ? { U_MEMO2: memo } : {}),
           PROD_CD: s(po.items?.std_code), PROD_DES: ecountText(po.items?.name, 100), SIZE_DES: ecountText(ecountSpec(po, po.item_rev || revOf[po.id] || ''), 100),
           QTY: String(qty), PRICE: String(price), SUPPLY_AMT: String(supply), VAT_AMT: String(vat), REMARKS: ecountText(po.memo),
         }
@@ -85,7 +87,7 @@ export function buildBuySlips(built, staffCode) {
       ord ? linked++ : unlinked++
       return {
         UPLOAD_SER_NO: String(g.seq), IO_DATE: g.date.replace(/-/g, ''), CUST: g.vendorCode, CUST_DES: g.vendorCode ? '' : g.vendorName,
-        EMP_CD: staffCode, WH_CD: ECOUNT_WH, PJT_CD: g.project,
+        EMP_CD: staffCode, WH_CD: g.wh || ecountWh(g.custCode), PJT_CD: g.project,
         ...(ord || {}),
         PROD_CD: l.code, PROD_DES: ecountText(l.name, 100), SIZE_DES: ecountText(l.spec, 100),
         QTY: String(l.qty), PRICE: String(l.price), SUPPLY_AMT: String(l.supply), VAT_AMT: String(l.vat), REMARKS: ecountText(l.po),
