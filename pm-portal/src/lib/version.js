@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.308.14'
+export const APP_VERSION = 'v4.308.15'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.308.14'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.308.15',
+    date: '2026-12-09',
+    changes: [
+      '생산관리 자동 불러오기 하루 2번 — 아침 07:00 에 더해 13:00 (Edwards · CSK · AXCELIS, SQL 생산관리_자동불러오기_13시_반영). 화면 안내 문구도 「07:00 · 13:00」',
+    ],
+  },
   {
     version: 'v4.308.14',
     date: '2026-12-09',

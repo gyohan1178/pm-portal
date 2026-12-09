@@ -250,7 +250,7 @@ function ProductionCustomerInner() {
   )
 }
 
-// 매일 아침 자동 불러오기 결과 (v4.135.0) — 서버 예약(pm_prod_autosync)이 07:00 에 돈다
+// 자동 불러오기 결과 (v4.135.0) — 서버 예약(pm_prod_autosync)이 07:00 · 13:00 에 돈다 (13:00 은 v4.308.15)
 //   표가 없으면(SQL 전) 아무것도 안 보인다. VM 은 불러오기가 없어 빠진다.
 const AUTO_CS = ['AX', 'ED', 'CSK']
 function autoNums(cs, r) {
@@ -272,7 +272,7 @@ function AutoSyncNote({ cs }) {
     },
   })
   if (!on || last == null) return null
-  if (last === false) return <p data-autosync="none" className="text-[11px] text-slate-400 mt-1">🤖 매일 07:00 수주대장에서 자동으로 불러옵니다 — 아직 돈 기록이 없습니다</p>
+  if (last === false) return <p data-autosync="none" className="text-[11px] text-slate-400 mt-1">🤖 매일 07:00 · 13:00 수주대장에서 자동으로 불러옵니다 — 아직 돈 기록이 없습니다</p>
   const t = new Date(last.run_at)
   const when = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
   const old = Date.now() - t.getTime() > 36 * 3600 * 1000
@@ -283,7 +283,7 @@ function AutoSyncNote({ cs }) {
   const { add, fix, done } = autoNums(cs, last.result)
   return (
     <p data-autosync="ok" className={`text-[11px] mt-1 ${old ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}
-      title="매일 07:00 서버가 「수주대장에서 불러오기」(AXCELIS 는 「PO 연동」)를 자동으로 돌립니다. 낮에 바뀐 건 단추로 바로 불러올 수 있습니다.">
+      title="매일 07:00 · 13:00 서버가 「수주대장에서 불러오기」(AXCELIS 는 「PO 연동」)를 자동으로 돌립니다. 낮에 바뀐 건 단추로 바로 불러올 수 있습니다.">
       🤖 자동 불러오기 {when} — {add || fix || done ? [add && `새 줄 ${add}`, fix && `고침 ${fix}`, done && `완료 ${done}`].filter(Boolean).join(' · ') : '바뀐 것 없음'}
       {old && ' · ⚠ 하루 넘게 안 돌았습니다'}
     </p>)

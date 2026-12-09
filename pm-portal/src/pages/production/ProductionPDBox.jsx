@@ -484,7 +484,7 @@ export default function ProductionPDBox({ rows, csCode, isLoading }) {
       const p = pplan ? await applyEdPartner(supabase, pplan, me?.name) : { created: 0, updated: 0 }
       // 다 납품된 줄 완료 (v4.295.0) — 실패해도 앞에서 만든 줄 · 납기는 그대로라 화면은 새로 고친다
       let k = null
-      try { k = plan?.done?.length || plan?.reopen?.length ? await markEdDone(supabase, me?.name) : null } catch (e) { toastError('납품 완료 표시 실패 — 다음 아침 7시에 다시 맞춥니다: ' + e.message) }
+      try { k = plan?.done?.length || plan?.reopen?.length ? await markEdDone(supabase, me?.name) : null } catch (e) { toastError('납품 완료 표시 실패 — 다음 자동 불러오기(07:00 · 13:00)에 다시 맞춥니다: ' + e.message) }
       return { n, d, p, k }
     },
     onSuccess: ({ n, d, p, k }) => {
