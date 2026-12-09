@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.310.2'
+export const APP_VERSION = 'v4.310.3'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.310.2'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.310.3',
+    date: '2026-12-10',
+    changes: [
+      '회원가입 신청 때 부서를 고릅니다 (영업 · 구매자재 · 제조 · 생산기술 · 품질 · 기타) — 승인하면 그 부서의 기본 메뉴 권한으로 시작합니다',
+    ],
+  },
   {
     version: 'v4.310.2',
     date: '2026-12-10',

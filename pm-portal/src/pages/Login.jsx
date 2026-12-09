@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import BrandMark from '../components/BrandMark'
+import { DEPTS } from '../hooks/useProfile'
 import { fetchProviders, startOauthLogin, takeOauthResult, clearOauthResult, providerLabel } from '../lib/oauth'
 
 export default function Login() {
@@ -9,6 +10,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(() => { try { return localStorage.getItem('pm_remember') === '1' } catch { return false } })
   const [name, setName] = useState('')
+  const [dept, setDept] = useState('')   // 가입할 때 부서 (v4.310.3) — 승인하면 그 부서 기본 권한으로 시작
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(() => {   // 카카오에서 돌아왔는데 로그인이 안 된 경우
     const r = takeOauthResult()
@@ -49,7 +51,7 @@ export default function Login() {
     if (password.length < 6) { setError('비밀번호는 6자 이상이어야 합니다.'); setLoading(false); return }
     const { error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { name, app: 'pm' } }
+      options: { data: { name, dept, app: 'pm' } }
     })
     if (error) {
       setError(error.message.includes('already') ? '이미 가입된 이메일입니다.' : '가입 신청 중 오류가 발생했습니다.')
@@ -103,6 +105,17 @@ export default function Login() {
                   className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
               </div>
             )}
+            {mode==='signup' && (
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1.5">부서</label>
+                <select value={dept} onChange={e => setDept(e.target.value)} required
+                  className={`w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${dept ? 'text-slate-900' : 'text-slate-400'}`}>
+                  <option value="">부서 선택</option>
+                  {DEPTS.map(d => <option key={d} value={d} className="text-slate-900">{d}</option>)}
+                </select>
+                <p className="mt-1 text-[11px] text-slate-400">승인되면 이 부서의 기본 메뉴로 시작합니다.</p>
+              </div>
+            )}
             <div>
               <label className="block text-xs font-bold text-slate-500 mb-1.5">이메일</label>
               <input type="email" value={email} onChange={e => setEmail(e.target.value)}
@@ -127,7 +140,7 @@ export default function Login() {
               <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-600 font-semibold">{error}</div>
             )}
 
-            <button type="submit" disabled={loading || !email || !password || (mode==='signup' && !name)}
+            <button type="submit" disabled={loading || !email || !password || (mode==='signup' && (!name || !dept))}
               className="w-full py-2.5 text-sm font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 transition-colors mt-2">
               {loading ? '처리 중…' : (mode==='login' ? '로그인' : '가입 신청')}
             </button>
