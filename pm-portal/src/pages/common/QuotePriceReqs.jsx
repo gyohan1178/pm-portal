@@ -330,6 +330,8 @@ export default function QuotePriceReqs({ onPick }) {
   const curG = view === 'req' && cur != null ? groups.find((g) => g.r.id === cur) || null : null
   // 들어간 건이 목록에서 빠지면(부품이 다 들어와 「남은 것만」에서 사라짐 · 요청 끝) 건 목록으로 돌아간다
   useEffect(() => { if (cur != null && !isLoading && !groups.some((g) => g.r.id === cur)) setCur(null) }, [cur, groups, isLoading])
+  // 다른 건으로 들어가거나 보기를 바꾸면 체크를 푼다 — 안 보이는 건의 체크가 시세 조회 · 견적 불가에 섞이지 않게 (v4.311.8)
+  useEffect(() => { setChk((s0) => (s0.size ? new Set() : s0)) }, [cur, view])
   const canChk = (p) => editable && !p.priced
   const chkable = (view === 'part' ? shown : curG ? curG.ps : []).filter(canChk)   // 머리 체크 = 지금 보이는 부품만
   const chkN = left.filter((p) => chk.has(p.code)).length   // 그 사이 단가가 들어와 빠진 부품은 세지 않는다
@@ -467,8 +469,10 @@ export default function QuotePriceReqs({ onPick }) {
               ))}
             </span>
             <div className="ml-auto flex gap-2">
-              {canPrice(profile) && <button type="button" onClick={() => openPrice(left)} disabled={!left.length} data-price-reqs-look
-                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 disabled:opacity-40">🔎 시세 조회</button>}
+              {/* 🔎 시세 조회 — 체크한 부품만 (v4.311.8 · 교한 요청 · 전체를 한 번에 뽑으면 30건이 넘었다) */}
+              {canPrice(profile) && <button type="button" onClick={() => openPrice(left.filter((p) => chk.has(p.code)))} disabled={!chkN} data-price-reqs-look
+                title={chkN ? `체크한 ${chkN}개 부품만 시세를 조회합니다` : '시세를 볼 부품을 먼저 체크하세요 (건 제목 체크 = 그 건 부품 모두)'}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 disabled:opacity-40">{chkN ? `🔎 체크한 ${n(chkN)}개 시세 조회` : '🔎 시세 조회 (체크한 것만)'}</button>}
               <button type="button" onClick={copyCodes} disabled={!left.length} data-price-reqs-copy
                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40">📋 남은 품번 복사 (협력사 견적 요청용)</button>
               {editable && <button type="button" onClick={recheckAll} disabled={busy} data-price-reqs-recheck
@@ -477,7 +481,11 @@ export default function QuotePriceReqs({ onPick }) {
           </div>
           {chkN > 0 && (   // 일괄 칸은 체크했을 때만 (화면 규칙)
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/60 px-3 py-2 text-[12px]" data-price-reqs-bulk>
-              <b className="text-rose-700">☑ {n(chkN)}개 선택 — 같은 사유로 🚫 견적 불가</b>
+              <b className="text-slate-700">☑ {n(chkN)}개 선택</b>
+              {canPrice(profile) && <button type="button" onClick={() => openPrice(left.filter((p) => chk.has(p.code)))} data-price-reqs-bulk-look
+                className="px-2.5 py-1 rounded-lg text-[12px] font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 whitespace-nowrap">🔎 시세 조회</button>}
+              <span className="text-slate-300">|</span>
+              <b className="text-rose-700">같은 사유로 🚫 견적 불가</b>
               <select value={bulk.reason} onChange={(e) => setBulk({ ...bulk, reason: e.target.value })} data-price-reqs-bulk-reason
                 className="px-2 py-1 border border-rose-200 rounded-lg bg-white text-[12px]">
                 {NOQUOTES.map((h) => <option key={h} value={h}>{h}</option>)}
