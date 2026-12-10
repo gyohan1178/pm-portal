@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.313.3'
+export const APP_VERSION = 'v4.313.4'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.313.3'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.313.4',
+    date: '2026-12-10',
+    changes: [
+      '🔎 메뉴 위 찾기 칸 — 창이 따로 뜨지 않고 그 자리에서 결과 (교한 요청). 메뉴 · 품목 · ASSY 를 묶어 보여 주고, 품목마다 볼 곳 버튼: 📦 재고 · 품목 / 🔁 어디에 쓰이나 / 🛒 발주 / 🧬 BOM(ASSY) — 내 권한 안의 화면만',
+    ],
+  },
   {
     version: 'v4.313.3',
     date: '2026-12-10',

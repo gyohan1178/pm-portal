@@ -209,6 +209,9 @@ export default function PurchasePage() {
   const [tab, setTab] = useState('po') // po | history
   const [typeTab, setTypeTab] = useRemember('po.type', '전체', (v) => typeof v === 'string')   // 보던 조건 기억 (v4.191.0)
   const [search, setSearch] = useState(() => sp.get('q') || '')  // 거래처·제조사·품번 검색 · ?q= 로 넘어오면 그 품번으로 (통합 검색 「발주」 · v4.193.0)
+  // 이미 이 화면에 있을 때 메뉴 위 찾기 칸에서 「🛒 발주」로 와도 그 품번으로 (v4.313.4)
+  const urlQ = sp.get('q') || ''
+  useEffect(() => { if (urlQ) setSearch(urlQ) }, [urlQ])
   // 발주가 수천 건이라 한 글자마다 필터·정렬을 다시 돌리면 입력이 멈춘다.
   // 입력은 즉시 반영하되(타이핑 끊김 없음) 실제 필터는 멈춘 뒤에 한 번만.
   const dq = useDebounced(search, 250)

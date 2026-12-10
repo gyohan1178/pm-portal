@@ -8,7 +8,7 @@ import { useMe, isFieldOnly, canAccessPath } from '../hooks/useProfile'
 import Hl from './ux/Hl'
 
 // 품번 · 품명으로 품목 찾기 (v4.193.0) — 메뉴만 찾던 창에서 품목도. 고르면 통합 검색 결과로 간다
-async function findItems(q) {
+export async function findItems(q) {
   const { data, error } = await supabase.from('items').select('id,std_code,name,manufacturer_code')
     .or(ilikeAny(['std_code', 'name', 'manufacturer_code'], q)).order('std_code').limit(7)
   if (error) return []
@@ -90,7 +90,16 @@ function buildCommands() {
   return cmds
 }
 
-const COMMANDS = buildCommands()
+export const COMMANDS = buildCommands()
+// 내 권한 안의 메뉴만 (빠른 찾기 창 · 메뉴 위 찾기 칸이 같이 씀)
+export function allowedCommands(me) {
+  if (!me) return []
+  return COMMANDS.filter((c) => {
+    const path = String(c.to || '').split('?')[0]
+    if (/관리자/.test(c.label) && me.role !== 'admin') return false
+    try { return canAccessPath(me, path) } catch { return false }
+  })
+}
 
 export default function CommandPalette() {
   const [open, setOpen] = useState(false)
@@ -117,11 +126,7 @@ export default function CommandPalette() {
 
   // 권한 안의 메뉴만 (v4.313.3 교한 요청) — 메뉴 권한과 같은 규칙 · 「(관리자)」 메뉴는 관리자만
   const me = useMe()
-  const allowed = useMemo(() => (me ? COMMANDS.filter((c) => {
-    const path = String(c.to || '').split('?')[0]
-    if (/관리자/.test(c.label) && me.role !== 'admin') return false
-    try { return canAccessPath(me, path) } catch { return false }
-  }) : []), [me])
+  const allowed = useMemo(() => allowedCommands(me), [me])
   const cmds = useMemo(() => {
     const s = q.trim().toLowerCase()
     if (!s) return allowed

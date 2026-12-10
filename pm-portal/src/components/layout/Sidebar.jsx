@@ -19,6 +19,7 @@ import { aiTeamOk, AI_PROP_KEY } from '../../lib/aiProposals'
 import { useNarrow } from '../../hooks/useNarrow'
 import { useCycleTodo } from '../CycleTodo'
 import BrandMark from '../BrandMark'
+import SideSearch from '../SideSearch'   // 메뉴 위 찾기 칸 — 그 자리에서 결과 (v4.313.4)
 
 // 업무 흐름 — 내 부서에 마지막으로 본 뒤 새로 늘어난 일 (사이드바 숫자 · 탭 제목 「(3) …」) · v4.97.0
 //   업무 흐름 화면과 같은 건수(flowCounts)를 쓰고, 「봤음」 기준은 그 화면이 저장한 것을 읽는다
@@ -927,15 +928,8 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           </nav>
           <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
             {header}
-            {/* 🔎 찾기 칸 (v4.313.3 교한 요청) — 누르면 빠른 찾기 창(Ctrl+D): 내 권한 안의 메뉴 + 품번 · 품명 */}
-            <div className="px-3 pt-2.5">
-              <button type="button" data-side-search onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
-                title="메뉴 · 품번 · 품명 찾기 (Ctrl+D)"
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-left text-[13px] text-slate-400 hover:border-indigo-300 hover:text-slate-600">
-                <LineIcon e="🔎" size={15} /><span className="flex-1 truncate">메뉴 · 품번 찾기</span>
-                <span className="font-mono text-[10.5px] text-slate-300">Ctrl D</span>
-              </button>
-            </div>
+            {/* 🔎 찾기 칸 (v4.313.4 교한 요청) — 치면 바로 아래에 결과: 내 권한 안의 메뉴 + 품목(볼 곳 버튼) + ASSY(BOM) */}
+            <div className="px-3 pt-2.5"><SideSearch profile={profile} onNavigate={onNavigate} /></div>
             <p className="px-4 pt-2.5 pb-1 text-[13px] text-slate-500">{g?.desc}</p>
             <RailModeCtx.Provider value={true}>
               {curKey === 'home' && <>
