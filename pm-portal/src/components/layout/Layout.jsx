@@ -1,6 +1,8 @@
 import { useState, useEffect, Suspense } from 'react'
 import { startUsage, trackPage } from '../../lib/usage'
 import { startDownloadLog } from '../../lib/downloadLog'
+import MenuNotice from '../MenuNotice'   // 서버 이전 뒤 메뉴 바뀐 것 안내 (v4.312.4 · 12/10 14:00 ~ 12/31, 한 번)
+import { isFieldOnly } from '../../hooks/useProfile'
 import ErrorBoundary, { CrashProbe } from '../ErrorBoundary'
 import { startErrorLog } from '../../lib/errorLog'
 import MenuTabs from '../MenuTabs'
@@ -238,6 +240,7 @@ export default function Layout({ profile }) {
           )
         })()}
         <MoveNotice />
+        {profile && !isFieldOnly(profile) && <MenuNotice />}
         <NetBanner />
         <main className="pm-main flex-1 overflow-y-auto p-4 lg:p-5">
           <Suspense fallback={<div className="flex items-center justify-center py-20 text-sm text-slate-400">불러오는 중…</div>}>

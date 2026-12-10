@@ -287,8 +287,8 @@ export function canAccessPath(profile, pathname) {
   // 🤖 AI 제안함 — 구매자재팀(+관리자)만 (v4.279.0 · DB 도 같은 규칙)
   if (pathname === '/ai-proposals') return aiTeamOk(profile)
 
-  // 삭제 기록 복구는 편집 권한자만
-  if (pathname === '/restore') return canEdit(profile)
+  // 삭제 기록 복구는 관리자만 (v4.312.4 교한 요청 · 예전엔 편집 권한자)
+  if (pathname === '/restore') return profile?.role === 'admin'
 
   const sec = sectionOfPath(pathname)
   // 할 일 — 현장 · 조회 계정은 못 연다 (메뉴에도 없다 · DB 에서도 막는다 · v4.197.0)

@@ -134,7 +134,7 @@ const RAIL_GROUPS = {
   floor:   { icon: '🏭', label: '현장', title: '🏭 현장',     desc: '생산 · 도면 · 작업 기준' },
   quality: { icon: '🔬', label: '품질', title: '🔬 품질',     desc: '초도품 · 설계변경 · 로트' },
   report:  { icon: '📊', label: '분석', title: '📊 분석',     desc: '보고 · 대시보드 · 원가' },
-  master:  { icon: '⚙️', label: '기초', title: '⚙️ 기초자료', desc: '기준코드 · BOM · 협력사 · ERP' },
+  master:  { icon: '⚙️', label: '기초', title: '⚙️ 기초자료', desc: '기준코드 · BOM · 협력사' },
 }
 // 지금 화면 주소 → 분류 (권한 가드와 같은 기준 · 할 일 · 업무 흐름 등은 홈)
 //   권한 가드 분류와 메뉴 자리가 다른 화면은 메뉴가 있는 분류로 (부족자재 · 결품은 구매 메뉴, 파일 올리기는 홈 …)
@@ -158,13 +158,13 @@ const RestrictCtx = createContext(null)
 const EXT_LINKS = [
   { label: '이카운트', icon: '💼', logo: 'https://login.ecount.com/ec5/static/ecountv5/static/contents/images/ci/favicon.ico', href: 'https://login.ecount.com/#menuType=MENUTREE_000004&menuSeq=MENUTREE_000191&groupSeq=MENUTREE_000031&prgId=C000077&depth=3',
     title: '이카운트 ERP — 회사코드는 로그인 화면 「저장 [Code, ID]」를 켜 두면 다음부터 자동' },
-  { label: '(주)진선테크 웹메일', icon: '📨', logo: 'https://login.mailplug.com/auth/asset/images/favicon.ico', href: 'https://login.mailplug.com/auth/login?host_domain=jinsuntech.co.kr', title: '회사 메일 (메일플러그)' },
+  { label: '(주)진선테크 웹메일', short: '웹메일', icon: '📨', logo: 'https://login.mailplug.com/auth/asset/images/favicon.ico', href: 'https://login.mailplug.com/auth/login?host_domain=jinsuntech.co.kr', title: '회사 메일 (메일플러그)' },
 ]
 // 바로가기 로고 — 그 사이트의 아이콘(favicon). 못 불러오면 선 그림으로
-function ExtLogo({ src, fallback }) {
+function ExtLogo({ src, fallback, size = 16 }) {
   const [bad, setBad] = useState(false)
   if (!src || bad) return fallback
-  return <img src={src} alt="" width={16} height={16} className="w-4 h-4 flex-shrink-0 rounded-sm" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />
+  return <img src={src} alt="" width={size} height={size} style={{ width: size, height: size }} className="flex-shrink-0 rounded-sm" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />
 }
 const extraGroupOf = (p) => (p === '/erp' || p === '/activity' || p === '/backup' ? 'etc' : railGroupOf(p))
 
@@ -799,13 +799,15 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
                 {botIc('🗄')} 데이터 백업
               </NavLink>
             </>)}
+            {isAdmin && (   /* 삭제 기록 — 관리자만 (v4.312.4 교한 요청) · 화면마다 있는 「되돌리기」는 그대로 */
             <NavLink to="/restore" onClick={onNavigate}
               className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive?'bg-slate-100 text-slate-900 font-semibold':'text-slate-500 hover:bg-slate-50'}`}>
               {botIc('↩')} 삭제 기록
             </NavLink>
+            )}
             {/* 자주 쓰는 바깥 사이트 바로가기 (v4.312.2 교한 요청) — 새 탭. 현장 전용 계정엔 안 보임
                 이카운트 회사코드는 주소로 채울 수 없다 → 로그인 화면의 「저장 [Code, ID]」를 한 번 켜 두면 다음부터 채워짐 */}
-            {!fieldOnly && EXT_LINKS.map((l) => (
+            {!fieldOnly && !railOn && EXT_LINKS.map((l) => (   /* 새 메뉴에서는 맨 왼쪽 줄 아래로 (v4.312.4) */
               <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" title={l.title} data-usage={l.label} onClick={onNavigate}
                 className={lineOn ? botCls(false) : 'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors text-slate-400 hover:text-slate-700 hover:bg-slate-100'}>
                 <ExtLogo src={l.logo} fallback={botIc(l.icon)} /> {l.label}<span className="ml-auto text-[11px] text-slate-300">↗</span>
@@ -878,6 +880,17 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
                 </button>
               )
             })}
+            {/* 바깥 사이트 바로가기 — 맨 왼쪽 줄 맨 아래 (v4.312.4 교한 요청) · 새 탭 */}
+            {!fieldOnly && (
+              <div className="mt-auto pt-2 flex flex-col items-center gap-1 border-t border-slate-100 w-[62px]">
+                {EXT_LINKS.map((l) => (
+                  <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" title={l.title} data-usage={l.label}
+                    className="w-[62px] py-1.5 rounded-xl flex flex-col items-center gap-1 text-[11px] font-bold leading-tight text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                    <ExtLogo src={l.logo} size={20} fallback={<LineIcon e={l.icon} size={20} />} />{l.short || l.label}
+                  </a>
+                ))}
+              </div>
+            )}
           </nav>
           <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
             {header}

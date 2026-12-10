@@ -276,7 +276,7 @@ export default function App() {
         <Route path="sales" element={<SalesDashboard />} />
         <Route path="sales/upload" element={<SalesUpload />} />
         <Route path="help" element={<Help />} />
-        <Route path="restore" element={<SnapshotRestore />} />
+        <Route path="restore" element={<AdminRoute profile={profile}><SnapshotRestore /></AdminRoute>} />   {/* 관리자만 (v4.312.4 교한 요청) */}
         <Route path="todo" element={<Todo />} />
         <Route path="ai-proposals" element={<AiProposals />} />
         <Route path="flow" element={<WorkFlowPage />} />
