@@ -1,5 +1,6 @@
 import PageHead from '../../components/PageHead'
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { fetchAll } from '../../lib/paginate'
 import * as XLSX from 'xlsx'
@@ -70,6 +71,78 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 
+// ── 자동 백업 안내 (v4.312.1 교한 요청) — 서울 이전 뒤 Pro 플랜 · NAS 매일 백업 ──
+const SB_REF = (String(import.meta.env.VITE_SUPABASE_URL || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.co/i) || [])[1] || ''
+const SB_BACKUPS_URL = SB_REF ? `https://supabase.com/dashboard/project/${SB_REF}/database/backups/scheduled` : 'https://supabase.com/dashboard/projects'
+const NAS_PATH = '\\\\jinsuntech-nas\\3. 지원본부\\10. pm-backup'
+const NAS_ITEMS = [
+  ['기준코드', '품목 전체 — 품번 · 품명 · 매입가 · 구매처 · 제조사 · LT · MOQ · 고객사코드'],
+  ['BOM', 'ASSY 목록 + 고객사별 BOM 줄 (지금 등록된 것만 · 지난 버전 제외)'],
+  ['수주대장', 'PO · 품목 · 변경 이력'],
+  ['생산관리', 'AX 주요호기 · Sub Assy · 3rd party · 하네스 · Edwards · CSK · VM (+ 그룹 · 대상 품번)'],
+  ['하네스진도', '진행 중 하네스 PO 줄별 공정 진도 · 검사까지 끝난 줄 = 재고'],
+]
+const fmtAt = (iso) => {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function NasLast({ label, v }) {
+  if (!v?.at) return <div className="text-slate-400">· {label}: 아직 기록 없음</div>
+  const hours = (Date.now() - new Date(v.at).getTime()) / 3600000
+  const fail = Array.isArray(v.fail) ? v.fail : []
+  const ok = Array.isArray(v.ok) ? v.ok : []
+  const bad = fail.length > 0 || hours > 48
+  return (
+    <div className={bad ? 'text-rose-600 font-semibold' : 'text-emerald-700'}>
+      · {label}: {fmtAt(v.at)} — {fail.length ? `실패 ${fail.join(' · ')}` : `${ok.length}개 완료`}
+      {v.busy ? ` · 누가 열어 둬서 건너뜀 ${v.busy}` : ''}
+      {hours > 48 ? ' · 이틀 넘게 안 돌았습니다 (노트북 · 예약 작업 확인)' : ''}
+    </div>
+  )
+}
+
+function AutoBackupInfo() {
+  const { data: nas, isError, isLoading } = useQuery({
+    queryKey: ['nasBackupStatus'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('pm_settings').select('key,value').in('key', ['nas_backup_daily', 'nas_backup_latest'])
+      if (error) throw error
+      return Object.fromEntries((data || []).map((r) => [r.key, r.value]))
+    },
+    staleTime: 5 * 60 * 1000,
+  })
+  return (
+    <div className="grid gap-3 sm:grid-cols-2" data-auto-backup>
+      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 space-y-1.5">
+        <div className="text-[13px] font-bold text-slate-800">☁️ Supabase 서버 자동 백업</div>
+        <div>서울 서버(Pro 플랜)가 <b>매일 한 번</b> 데이터베이스 전체를 자동 백업하고 <b>7일</b> 보관합니다.</div>
+        <div>· 들어가는 것: 포털 표 전부 · 로그인 계정 · 권한 · 함수 (같은 서버의 하네스 표도 함께)</div>
+        <div>· 안 들어가는 것: 불량 사진 같은 파일(Storage) — 파일은 서버에 따로 남아 있습니다</div>
+        <div>· 되돌리기는 하루 단위로 통째로 돌아갑니다 (그 뒤 입력분은 사라짐) — 관리자가 Supabase 화면에서</div>
+        <a href={SB_BACKUPS_URL} target="_blank" rel="noopener noreferrer" className="inline-block mt-1 text-indigo-600 font-semibold hover:underline">Supabase 백업 목록 열기 ↗</a>
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 space-y-1.5">
+        <div className="text-[13px] font-bold text-slate-800">🗄 회사 NAS 자동 백업</div>
+        <div><b>매일 18:30</b> 교한 노트북(예약 작업 「PM Portal NAS 백업」)이 엑셀 5개를 NAS 에 남깁니다. 지원본부만 열람.</div>
+        <div className="font-mono text-[11px] text-slate-500 break-all">{NAS_PATH}</div>
+        <div>· <b>날짜 폴더</b>(YYYY-MM-DD) 하루 한 번 쌓임 · <b>최신</b> 폴더는 늘 같은 이름으로 덮어씀</div>
+        <ul className="pl-3 space-y-0.5">
+          {NAS_ITEMS.map(([k, d]) => <li key={k}><b className="text-slate-700">{k}</b> — {d}</li>)}
+        </ul>
+        <div className="pt-1 border-t border-slate-100">
+          {isLoading ? <div className="text-slate-400">· 마지막 기록 불러오는 중…</div>
+            : isError ? <div className="text-slate-400">· 마지막 기록을 못 읽었습니다</div> : (<>
+            <NasLast label="마지막 하루 백업" v={nas?.nas_backup_daily} />
+            {nas?.nas_backup_latest && <NasLast label="마지막 최신본" v={nas.nas_backup_latest} />}
+          </>)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Backup() {
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState([]) // {name,label,group,rows,status,cut}
@@ -125,11 +198,14 @@ export default function Backup() {
 
   return (
     <div className="space-y-4 max-w-3xl">
-      <PageHead crumb="기타" title="데이터 백업"
-        desc={<>JS 포털 표 {BACKUP_TABLES.length}개를 엑셀(보기용)과 JSON(복구용 원본) 두 파일로 내려받습니다. <b className="text-slate-600">주 1회</b> 받아서 회사 드라이브/NAS에 보관하세요.</>} />
+      <PageHead crumb="관리자" title="데이터 백업"
+        desc="자동 백업 두 곳(Supabase 서버 · 회사 NAS)이 매일 돌고, 필요할 때 포털 표 전부를 직접 내려받을 수 있습니다." />
 
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] text-amber-700 space-y-1">
-        <div>⚠️ Supabase 무료 플랜은 자동 백업이 제한적입니다. 이 수동 백업이 데이터 사고(실수 삭제·서비스 장애) 시 유일한 복구 수단이 될 수 있어요. 데이터가 늘면 1~3분 걸릴 수 있습니다.</div>
+      <AutoBackupInfo />
+
+      <div className="pt-2 text-[13px] font-bold text-slate-800">📥 직접 내려받기 — 표 {BACKUP_TABLES.length}개</div>
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[11px] text-slate-600 space-y-1">
+        <div>· 엑셀(보기용)과 JSON(복구용 원본) 두 파일로 받습니다. 큰 작업 전이나 월말에 한 번씩 받아 두면 좋습니다. 1~3분 걸릴 수 있습니다.</div>
         <div>· 엑셀 칸 하나에는 32,767자까지만 들어가서 BOM 버전 · CN 문서 · 되돌리기 스냅샷의 긴 칸은 엑셀에서 잘립니다. <b>잘림 없는 원본은 JSON 파일</b>에 있으니 두 파일을 같이 보관하세요.</div>
         <div>· 브라우저가 「여러 파일 다운로드」를 물으면 허용을 누르세요.</div>
       </div>

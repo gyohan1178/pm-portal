@@ -397,6 +397,7 @@ async function backupHarness(sb) {
     if (!LATEST_ONLY) fs.mkdirSync(dayDir, { recursive: true })
   }
   let fail = 0, busy = 0
+  const okNames = [], failNames = []
   // 임시 이름으로 쓴 뒤 바꿔 끼운다 — 쓰다 끊겨도 반쪽 파일이 남지 않게 · 열려 있으면 건너뜀
   const put = (wb, file) => {
     const tmp = file + '.tmp.xlsx'
@@ -411,15 +412,23 @@ async function backupHarness(sb) {
   for (const [name, fn] of [['기준코드', backupItems], ['BOM', backupBom], ['수주대장', backupOrders], ['하네스진도', backupHarness], ['생산관리', backupProduction]]) {
     try {
       const wb = await fn(sb)
-      if (DRY || !wb) continue
+      if (DRY || !wb) { if (wb) okNames.push(name); continue }
       put(wb, path.join(latestDir, `${name}.xlsx`))
       if (!LATEST_ONLY) put(wb, path.join(dayDir, `${name}_${stamp}.xlsx`))
-    } catch (e) { fail++; log(`  ✕ ${name} 실패: ${e.message}`) }
+      okNames.push(name)
+    } catch (e) { fail++; failNames.push(name); log(`  ✕ ${name} 실패: ${e.message}`) }
   }
   if (!DRY) {
     const stampTxt = `${new Date().toLocaleString('ko-KR')} ${LATEST_ONLY ? '최신' : '하루'} ${fail ? `실패 ${fail}` : '완료'}${busy ? ` · 열려 있어 건너뜀 ${busy}` : ''}`
     try { fs.writeFileSync(path.join(latestDir, '갱신시각.txt'), stampTxt + '\r\n') } catch {}
     if (!LATEST_ONLY) try { fs.appendFileSync(path.join(NAS_DIR, '백업기록.txt'), stampTxt + '\r\n') } catch {}
+    // 포털 「데이터 백업」 화면에 마지막 NAS 백업을 보여 주려고 남긴다 (v4.312.1) — 하루 백업 · 최신 따로
+    try {
+      const key = LATEST_ONLY ? 'nas_backup_latest' : 'nas_backup_daily'
+      const value = { at: new Date().toISOString(), ok: okNames, fail: failNames, busy, dir: LATEST_ONLY ? latestDir : dayDir }
+      const { error } = await sb.from('pm_settings').upsert({ key, value, updated_at: value.at, updated_by: 'NAS 백업' }, { onConflict: 'key' })
+      if (error) log(`  … 포털에 백업 기록 남기기 실패 (백업 파일은 그대로): ${error.message}`)
+    } catch (e) { log(`  … 포털에 백업 기록 남기기 실패 (백업 파일은 그대로): ${e.message}`) }
   }
   log(fail ? `── 끝 (실패 ${fail}) ──` : '── 끝 ──')
   process.exit(fail ? 1 : 0)

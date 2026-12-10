@@ -57,7 +57,6 @@ function buildCommands() {
   push('구매', '품목 단가 등록', '/quote', 'quote gyeonjeok danga 견적입력')
   push('영업', '매출견적', '/sales-quote', 'sales quote maechul gyeonjeok')
   push('영업', '수주대장', '/orders', 'orders suju po balju')
-  push('기타', 'ERP 연동', '/erp', 'erp')
   push('기타', '기준코드 매핑', '/master/codemap', 'codemap maeping 품목관계')
   // 주간 / 분석
   push('분석', '주간업무보고', '/weekly', 'weekly jugan')

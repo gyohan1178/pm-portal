@@ -10,6 +10,7 @@ import { useConfirm } from '../../components/ux/ConfirmDialog'
 import Spin from '../../components/ux/Spin'
 
 const n = (v) => (Number(v) || 0).toLocaleString('ko-KR')
+const DB_LIMIT_BYTES = 8 * 1024 ** 3
 
 const when = (ts) => {
   const d = new Date(ts)
@@ -95,13 +96,14 @@ export default function ActivityLog() {
     } finally { setBusy('') }
   }
 
-  const pct = Number(usage?.used_pct) || 0
+  // 서울 이전(12/10) 뒤 Pro 플랜 — DB 기본 8 GB (예전 무료 500 MB 기준 used_pct 는 안 씀)
+  const pct = usage ? Math.round((Number(usage.total_bytes) || 0) / DB_LIMIT_BYTES * 1000) / 10 : 0
   const barCls = pct > 80 ? 'bg-rose-500' : pct > 60 ? 'bg-amber-500' : 'bg-emerald-500'
 
   return (
     <div className="space-y-4">
       {confirmEl}
-      <PageHead crumb="기타" title="활동 이력 · 용량"
+      <PageHead crumb="관리자" title="활동 이력 · 용량"
         desc="주요 작업 기록과 데이터베이스 사용량입니다. 조회·검색은 기록하지 않습니다. (관리자 전용)" />
 
       {/* 용량 */}
@@ -112,7 +114,7 @@ export default function ActivityLog() {
               <p className="text-xs text-slate-400">데이터베이스 사용량</p>
               <p className="text-2xl font-bold text-slate-900">
                 {usage.total_pretty}
-                <span className="text-sm font-normal text-slate-400"> / 500 MB</span>
+                <span className="text-sm font-normal text-slate-400"> / 8 GB (Pro)</span>
               </p>
             </div>
             <div className="text-right">
@@ -127,11 +129,11 @@ export default function ActivityLog() {
           </div>
           {pct > 80 && (
             <p className="mt-2 text-xs text-rose-600 font-semibold">
-              ⚠ 80% 를 넘었습니다. 아래 보관기간 정리를 실행하거나 유료 플랜(월 $25, 8GB)을 검토하세요.
+              ⚠ 80% 를 넘었습니다. 아래 보관기간 정리를 실행하거나 Supabase 에서 디스크를 늘리세요 (넘는 만큼 GB 당 요금).
             </p>
           )}
           <p className="mt-2 text-[11px] text-slate-400">
-            무료 플랜은 자동 백업이 없습니다. 데이터 백업 메뉴에서 주기적으로 내려받으세요.
+            서버(서울 · Pro)가 매일 자동 백업하고 7일 보관합니다. 회사 NAS 자동 백업과 직접 내려받기는 「데이터 백업」에서 봅니다.
           </p>
         </div>
       )}

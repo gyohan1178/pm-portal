@@ -97,8 +97,8 @@ const PATH_LABELS = {
   'request-load':     ['분석', '자재요청 업무량'],
   'schedule-changes': ['분석', '납품 일정 변경'],
   'weekly/upload':    ['분석', '주간업무보고 올리기'],
-  activity:           ['기타', '활동 이력 · 용량'],
-  backup:             ['기타', '데이터 백업'],
+  activity:           ['관리자', '활동 이력 · 용량'],
+  backup:             ['관리자', '데이터 백업'],
   todo:               ['', '할 일'],
   flow:               ['', '업무 흐름'],
   upload:             ['', '파일 올리기'],
@@ -217,8 +217,9 @@ export default function Layout({ profile }) {
           try {
             const last = localStorage.getItem('pm_last_backup')
             const days = last ? Math.floor((Date.now() - new Date(last)) / 86400000) : null
-            if (days === null) backupMsg = '아직 데이터 백업 이력이 없습니다'
-            else if (days >= 7) backupMsg = `마지막 백업이 ${days}일 전입니다`
+            // 서버 · NAS 가 매일 자동 백업하므로 직접 받기는 월 1회만 알림 (v4.312.1 — 예전 주 1회)
+            if (days === null) backupMsg = '아직 직접 받은 데이터 백업이 없습니다'
+            else if (days >= 30) backupMsg = `마지막으로 직접 받은 백업이 ${days}일 전입니다`
           } catch {}
           const holiMsg = holidayCoverageWarning()
           if (!backupMsg && !holiMsg) return null
@@ -226,7 +227,7 @@ export default function Layout({ profile }) {
             <div className="no-print px-4 pt-3 space-y-1.5">
               {backupMsg && (
                 <Link to="/backup" className="block rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 hover:bg-amber-100">
-                  🗄 {backupMsg} — 클릭해서 백업 받기 (주 1회 권장)
+                  🗄 {backupMsg} — 클릭해서 백업 받기 (자동 백업은 매일 · 직접 받기는 월 1회 권장)
                 </Link>
               )}
               {holiMsg && (

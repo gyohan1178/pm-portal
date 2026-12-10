@@ -539,7 +539,8 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   const restrictFor = (k) => (sectionOK(k) ? null : (to) => canAccessPath(profile, to))
   const groupVisible = {
     mat: groupOn('mat'), buy: groupOn('buy'), sales: groupOn('sales'), floor: groupOn('floor'),
-    quality: groupOn('quality'), report: groupOn('report'), master: groupOn('master'), etc: groupOn('etc'),
+    quality: groupOn('quality'), report: groupOn('report'), master: groupOn('master'),
+    etc: false,   // 🔧 기타 분류 없앰 (v4.312.1) — ERP 연동 뺌 · 활동 이력 · 데이터 백업은 맨 아래 관리자 줄로
   }
   function moveGroup(k, dir) {
     const list = [...orderedGroups]
@@ -684,16 +685,9 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         </CollapseSection>
         )}
     </>),
-    etc: (mv) => (<>
-        {/* 🔧 기타 — 가끔 쓰는 것. 기본 접힘 */}
-        {groupOn('etc') && (
-        <CollapseSection mover={mv} label="🔧 기타" sKey="etc" defaultOpen={false}>
-          <MenuItem to="/erp"    icon="🔗" onNavigate={onNavigate}>ERP 연동</MenuItem>
-          {isAdmin && <MenuItem to="/activity" icon="🗂" onNavigate={onNavigate}>활동 이력 · 용량</MenuItem>}
-          {isAdmin && <MenuItem to="/backup" icon="🗄" onNavigate={onNavigate}>데이터 백업</MenuItem>}
-        </CollapseSection>
-        )}
-    </>),
+    // 🔧 기타 — 없앰 (v4.312.1 교한 요청). ERP 연동은 메뉴에서 뺌(화면 /erp 는 주소로 그대로 열림),
+    //   활동 이력 · 용량 / 데이터 백업은 맨 아래 「회원 관리」 아래 관리자 줄로 옮김
+    etc: () => null,
   }
 
   // 분류 줄 — 볼 수 있는 분류만 (계정 「메뉴 범위」 권한 그대로) · 순서는 메뉴 정리 ▲▼ 순서
@@ -783,6 +777,16 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
                 )}
               </NavLink>
             )}
+            {isAdmin && (<>
+              <NavLink to="/activity" onClick={onNavigate}
+                className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
+                {botIc('🗂')} 활동 이력 · 용량
+              </NavLink>
+              <NavLink to="/backup" onClick={onNavigate}
+                className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
+                {botIc('🗄')} 데이터 백업
+              </NavLink>
+            </>)}
             <NavLink to="/restore" onClick={onNavigate}
               className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive?'bg-slate-100 text-slate-900 font-semibold':'text-slate-500 hover:bg-slate-50'}`}>
               {botIc('↩')} 삭제 기록
