@@ -714,7 +714,7 @@ export default function Items() {
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-500 mb-1">관리부서</label>
-              <input value={form.dept} onChange={f('dept')} placeholder="구매팀/하네스팀"
+              <input value={form.dept} onChange={f('dept')} placeholder="구매자재팀/하네스팀"
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
             </div>
             <div>
