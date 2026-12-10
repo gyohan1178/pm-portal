@@ -154,6 +154,18 @@ const RailModeCtx = createContext(false)
 const LineModeCtx = createContext(false)
 // 분류 권한은 없고 그 안 화면 몇 개만 따로 연 사람 (v4.310.0) — 그 분류에서는 연 화면만 보인다
 const RestrictCtx = createContext(null)
+// 맨 아래 바깥 사이트 바로가기 (v4.312.2) — 홈페이지 · 스마트스토어는 주소를 받으면 여기에 더한다
+const EXT_LINKS = [
+  { label: '이카운트', icon: '💼', logo: 'https://login.ecount.com/ec5/static/ecountv5/static/contents/images/ci/favicon.ico', href: 'https://login.ecount.com/#menuType=MENUTREE_000004&menuSeq=MENUTREE_000191&groupSeq=MENUTREE_000031&prgId=C000077&depth=3',
+    title: '이카운트 ERP — 회사코드는 로그인 화면 「저장 [Code, ID]」를 켜 두면 다음부터 자동' },
+  { label: '(주)진선테크 웹메일', icon: '📨', logo: 'https://login.mailplug.com/auth/asset/images/favicon.ico', href: 'https://login.mailplug.com/auth/login?host_domain=jinsuntech.co.kr', title: '회사 메일 (메일플러그)' },
+]
+// 바로가기 로고 — 그 사이트의 아이콘(favicon). 못 불러오면 선 그림으로
+function ExtLogo({ src, fallback }) {
+  const [bad, setBad] = useState(false)
+  if (!src || bad) return fallback
+  return <img src={src} alt="" width={16} height={16} className="w-4 h-4 flex-shrink-0 rounded-sm" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />
+}
 const extraGroupOf = (p) => (p === '/erp' || p === '/activity' || p === '/backup' ? 'etc' : railGroupOf(p))
 
 // 메뉴 개인화 — 편집 모드일 때 각 항목에 ★·숨김 버튼이 나타난다.
@@ -791,6 +803,14 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
               className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive?'bg-slate-100 text-slate-900 font-semibold':'text-slate-500 hover:bg-slate-50'}`}>
               {botIc('↩')} 삭제 기록
             </NavLink>
+            {/* 자주 쓰는 바깥 사이트 바로가기 (v4.312.2 교한 요청) — 새 탭. 현장 전용 계정엔 안 보임
+                이카운트 회사코드는 주소로 채울 수 없다 → 로그인 화면의 「저장 [Code, ID]」를 한 번 켜 두면 다음부터 채워짐 */}
+            {!fieldOnly && EXT_LINKS.map((l) => (
+              <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" title={l.title} data-usage={l.label} onClick={onNavigate}
+                className={lineOn ? botCls(false) : 'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors text-slate-400 hover:text-slate-700 hover:bg-slate-100'}>
+                <ExtLogo src={l.logo} fallback={botIc(l.icon)} /> {l.label}<span className="ml-auto text-[11px] text-slate-300">↗</span>
+              </a>
+            ))}
           <NavLink to="/help" onClick={onNavigate}
               className={({isActive})=>lineOn ? botCls(isActive) : `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isActive?'text-indigo-600 bg-indigo-50':'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}>
               {botIc('❓')} 도움말
