@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.313.4'
+export const APP_VERSION = 'v4.313.5'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.313.4'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.313.5',
+    date: '2026-12-10',
+    changes: [
+      '기준코드 삭제 — 재고 0 인 빈 재고 줄 때문에 「inventory_item_id_fkey」 로 막히던 것 해결. 재고 0 · 쓴 기록 없는 품목은 지워지고, 쓰인 품목은 「재고 26 남음 · 입출고 11건 …」처럼 왜 못 지우는지 알려 줌',
+    ],
+  },
   {
     version: 'v4.313.4',
     date: '2026-12-10',

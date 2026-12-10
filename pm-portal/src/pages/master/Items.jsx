@@ -254,8 +254,20 @@ export default function Items() {
   })
 
   const deleteMut = useMutation({
-    mutationFn: async (id) => { const { error } = await supabase.from('items').delete().eq('id', id); if (error) throw error },
-    onSuccess: () => qc.invalidateQueries(['items']),
+    // 안전 삭제 (v4.313.5) — 재고 0 · 쓴 기록 없는 품목만. 빈 재고 줄 때문에 막히던 것(inventory_item_id_fkey)을 같이 정리
+    //   쓰인 품목이면 지우지 않고 「왜」를 알려 준다 · SQL 전이면 예전 방식 그대로
+    mutationFn: async (id) => {
+      const { data, error } = await supabase.rpc('pm_item_delete_safe', { p_id: id })
+      if (error && /pm_item_delete_safe|PGRST202|42883/.test((error.code || '') + ' ' + (error.message || ''))) {
+        const r = await supabase.from('items').delete().eq('id', id); if (r.error) throw r.error
+        return { ok: true }
+      }
+      if (error) throw error
+      if (!data?.ok) throw new Error('지울 수 없어요 — ' + (data?.why || []).join(' · ') + ' (쓴 기록이 있는 품목은 남겨 두는 게 맞아요)')
+      return data
+    },
+    onSuccess: () => { qc.invalidateQueries(['items']); toastSuccess('삭제했어요') },
+    onError: (e) => toastError(/inventory_item_id_fkey|foreign key/i.test(e.message) ? '지울 수 없어요 — 재고 · 입출고 등 쓴 기록이 남아 있어요' : e.message),
   })
 
   // 기준코드 채번 — 분류를 고르면 다음 번호를 제안한다.
