@@ -15,7 +15,10 @@ import { markFlowDirty } from './lib/flowSeen'
 initScale()
 
 // 배포 직후 옛 캐시가 새 조각을 못 찾을 때(404) 자동 새로고침 — 사용자는 에러 대신 최신 화면을 봄
+//   새로고침한 뒤에는 「방금 누른 것을 다시」 안내를 띄운다 — 버튼(예: 📥 엑셀)이 그냥 새로고침처럼 보이던 것 (v4.311.11)
+const NEW_VER_KEY = 'pm_new_version_reload'
 window.addEventListener('vite:preloadError', () => {
+  try { sessionStorage.setItem(NEW_VER_KEY, '1') } catch { /* 저장소 못 쓰면 안내 없이 */ }
   window.location.reload()
 })
 
@@ -87,3 +90,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </QueryClientProvider>
   </React.StrictMode>
 )
+
+// 새 버전 때문에 새로고침됐으면 알려 준다 (알림 상자가 붙은 뒤에)
+try {
+  if (sessionStorage.getItem(NEW_VER_KEY)) {
+    sessionStorage.removeItem(NEW_VER_KEY)
+    setTimeout(() => toast('포털이 새 버전으로 바뀌어 새로고침했습니다 — 방금 누른 것을 한 번 더 눌러 주세요', 'info'), 600)
+  }
+} catch { /* 저장소 못 쓰는 브라우저 */ }

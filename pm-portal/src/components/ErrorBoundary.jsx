@@ -27,7 +27,7 @@ export default class ErrorBoundary extends Component {
     if (isChunkErr(err)) {
       try {
         const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0)
-        if (Date.now() - last > 30000) { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); window.location.reload(); return }
+        if (Date.now() - last > 30000) { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); sessionStorage.setItem('pm_new_version_reload', '1'); window.location.reload(); return }
       } catch { /* 저장소 못 쓰면 안내만 */ }
     }
     reportError(err, { kind: 'render', page: this.props.page, where: (info?.componentStack || '').split('\n').slice(1, 4).map(s => s.trim()).join(' < ') })
