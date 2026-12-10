@@ -3,7 +3,7 @@
 //   기록은 이미 쌓이는 것만 쓴다 — 센 기록 pm_cell_check · 품목별 실사 pm_stock_audit (새 표 없음)
 import { supabase } from './supabase'
 import { fetchAll } from './paginate'
-import { ownerCells, withHelpers, checkMap, roundStats, heldSet, dailyOf, rackRanges, isWorkday, ownerOfLoc, normLoc } from './cycleCount'
+import { ownerCells, withHelpers, tourOf, checkMap, roundStats, heldSet, dailyOf, rackRanges, isWorkday, ownerOfLoc, normLoc } from './cycleCount'
 import { isHoliday } from './bizdays'
 
 const addDays = (ymd, n) => { const d = new Date(`${ymd}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -13,7 +13,7 @@ const addDays = (ymd, n) => { const d = new Date(`${ymd}T12:00:00Z`); d.setUTCDa
 export function cycleWeek({ base, audits, people, from, to, today, holiday = isHoliday }) {
   if (!base?.setup) return { setup: false, rows: [], sum: null, diffs: [] }
   const cfg = base.people || {}
-  const byOwner = withHelpers(ownerCells(base.racks, base.owners), cfg)
+  const byOwner = withHelpers(ownerCells(base.racks, base.owners), cfg, base.racks)
   const cmAll = checkMap(base.checks)
   const held = heldSet(base)
   const uidOf = (name) => (people || []).find((p) => p.name === name)?.id || null
@@ -39,7 +39,7 @@ export function cycleWeek({ base, audits, people, from, to, today, holiday = isH
     }
     const daily = dailyOf(cfg, name)
     rows.push({
-      name, helper: !!o.helper, of: o.of || null,
+      name, helper: !!o.helper, of: o.of || null, tour: o.tour ? o.tour.start : null,
       racks: rackRanges(o.racks, base.racks),
       counted: seen.size, target: daily * days.length, daily,
       rs: o.helper ? null : roundStats(o.cells, cmAll, held),   // 한 바퀴는 렉 담당 기준 (도우미는 같은 칸이라 중복)

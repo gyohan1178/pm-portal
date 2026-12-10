@@ -229,6 +229,13 @@ if (_qs.get('cycp')) {
     { id: 4, location: 'N2-03-3', check_date: t, checked_by: 'u-bae', item_cnt: 0, diff_cnt: 0, empty: true, created_at: t + 'T02:00:00Z' },
     { id: 5, location: 'N2-03-2', check_date: t, checked_by: 'u-bae', item_cnt: 0, diff_cnt: 0, empty: true, created_at: t + 'T02:00:00Z' })
 }
+// v4.314.0 전체 순회 — ?cytour=시작렉 (cyc=1 · cycp=1 과 같이) · A1 렉(황주현) 하나 더
+if (_qs.get('cytour')) {
+  S.DATA.pm_rack.push({ code: 'A1', rows_cnt: 2, levels_cnt: 2, zone: 'A', sort_no: 0 })
+  S.DATA.pm_rack_owner.push({ rack_code: 'A1', owner_name: '황주현', late: false })
+  const cp = (S.DATA.pm_settings || []).find((x) => x.key === 'cycle_people')
+  if (cp) cp.value.tour = { 배솔: { start: _qs.get('cytour'), since: '2026-01-01' } }
+}
 // v4.155.0 수주대장으로 미리 만든 호기 — ?pol=1 : ol1 은 PO 없이 수주대장 PO 번호 · ol2 는 붙음(adopted) · ?pol=notbl 은 표 없음(SQL 전)
 if (_qs.get('pol')) {
   S.DATA.purchase_orders = S.DATA.purchase_orders || []

@@ -11,7 +11,7 @@ import { useCanEdit, useMe } from '../../hooks/useProfile'
 import { ilikeAny } from '../../lib/pgFilter'
 import { refreshProcurement } from '../../lib/refresh'
 import { useCycleBase, useCellHold, holdReasonDefault } from '../../hooks/useCycleCount'
-import { ownerCells, checkMap, todayPlan, ownerOfLoc, normLoc, heldSet, withHelpers, dailyOf, mineByDate } from '../../lib/cycleCount'
+import { ownerCells, checkMap, todayPlan, ownerOfLoc, normLoc, heldSet, withHelpers, dailyOf, mineByDate, cmFor } from '../../lib/cycleCount'
 import { fetchAuxAt, fetchAuxByItems, registerAux, releaseAux } from '../../lib/cellAux'
 import { fetchUnitWeights, saveUnitWeight, fmtW } from '../../lib/unitWeight'
 import WeightCount from '../../components/WeightCount'
@@ -74,7 +74,7 @@ export default function CellAudit() {
   const me = useMe()
   const cycle = (() => {
     if (!cyc?.setup) return null
-    const all = withHelpers(ownerCells(cyc.racks, cyc.owners), cyc.people)
+    const all = withHelpers(ownerCells(cyc.racks, cyc.owners), cyc.people, cyc.racks)
     const mineO = me?.name ? all.get(me.name) : null
     const owner = mineO && mineO.cells.includes(location) ? me.name : ownerOfLoc(location, cyc.owners)
     if (!owner) return { owner: null }
@@ -84,7 +84,7 @@ export default function CellAudit() {
     // 도우미는 내가 센 칸만 · 도우미가 붙은 담당자도 본인이 세는 중이면 본인이 센 칸만 (v4.125.0)
     const own = o?.helper || (o?.shared && owner === me?.name && me?.id)
     const mine = own ? (mineByDate(cyc.checks, me?.id).get(today) || new Set()) : null
-    const plan = todayPlan(o?.cells || [], cm, today, 1e9, o?.late, heldSet(cyc), mine, !!o?.reverse)   // 도우미는 거꾸로 (v4.125.0)   // 보류 칸은 「다음 칸」에서 뺌 (v4.114.0)
+    const plan = todayPlan(o?.cells || [], cmFor(o, cm), today, 1e9, o?.late, heldSet(cyc), mine, !!o?.reverse)   // 도우미는 거꾸로 (v4.125.0)   // 보류 칸은 「다음 칸」에서 뺌 (v4.114.0)
     const next = plan.list.find(c => !c.done && c.loc !== location)?.loc || null
     const hold = (cyc.holds || []).find(h => normLoc(h.location) === location) || null
     return { owner, done: plan.done, daily: dailyOf(cyc.people, owner), next, hold, doneToday: cm.get(location)?.last === today, holdSetup: !!cyc.holdSetup }

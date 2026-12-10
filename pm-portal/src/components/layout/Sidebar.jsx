@@ -10,7 +10,7 @@ import { supabase } from '../../lib/supabase'
 import { alertCountFor } from '../../lib/todoView'
 import { todayISO } from '../../lib/utils'
 import { isHoliday } from '../../lib/bizdays'
-import { isWorkday, normLoc, rackOf, dailyOf, helperOf, hasHelper } from '../../lib/cycleCount'
+import { isWorkday, normLoc, rackOf, dailyOf, helperOf, hasHelper, tourOf } from '../../lib/cycleCount'
 import { toast, toastError } from '../../lib/toast'
 import { visibleDepts, flowOf } from '../../lib/workflow'
 import { flowCountsQuery, flowSnapshot, readSeen, freshTotal, setTitleCount, FLOW_SEEN_EVENT } from '../../lib/flowSeen'
@@ -318,7 +318,10 @@ function useAlertCounts(buy = false) {
           if (p?.name && isWorkday(t, isHoliday)) {
             // v4.120.0 — 사람별 하루 목표 · 도우미(남의 렉을 같이 도는 사람은 자기가 센 칸만)
             const helpOf = helperOf(ppl?.value, p.name)
-            const { data: ow, error: oe } = helpOf
+            const tour = helpOf && tourOf(ppl?.value, p.name)   // 전체 순회 — 모든 담당 렉에서 내가 센 칸 (v4.314.0)
+            const { data: ow, error: oe } = tour
+              ? await supabase.from('pm_rack_owner').select('*')
+              : helpOf
               ? await supabase.from('pm_rack_owner').select('*').in('owner_name', helpOf)
               : await supabase.from('pm_rack_owner').select('*').eq('owner_name', p.name)
             if (!oe && ow?.length) {

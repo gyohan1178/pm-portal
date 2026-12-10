@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/paginate'
-import { useCycleBase, useCellHold, holdReasonDefault, useCycleDaily } from '../hooks/useCycleCount'
+import { useCycleBase, useCellHold, holdReasonDefault, useCycleDaily, useCycleTour } from '../hooks/useCycleCount'
 import { useCanEdit } from '../hooks/useProfile'
 import { todayISO, kst } from '../lib/utils'
 import { isHoliday } from '../lib/bizdays'
 import {
   DAILY, ownerCells, checkMap, todayPlan, roundStats, rackRanges, normLoc, loadExtra, saveExtra, isWorkday, weekStrip, heldSet,
-  dailyOf, withHelpers, mineByDate,
+  dailyOf, withHelpers, mineByDate, cmFor, tourPhase,
 } from '../lib/cycleCount'
 
 // 할 일 탭의 「오늘 순환 실사」 줄 (v4.78.0)
@@ -27,7 +27,7 @@ export function useCycleTodo({ who, me, people }) {
   const today = todayISO()
   const [extra, setExtra] = useState(() => loadExtra(today))
   const cfg = base?.people || {}
-  const byOwner = useMemo(() => withHelpers(ownerCells(base?.racks, base?.owners), base?.people), [base])   // 도우미(새 직원 등) 포함 (v4.120.0)
+  const byOwner = useMemo(() => withHelpers(ownerCells(base?.racks, base?.owners), base?.people, base?.racks), [base])   // 도우미(새 직원 등) 포함 (v4.120.0)
   const uidOf = (name) => (me?.name === name ? me?.id : (people || []).find((p) => p.name === name)?.id) || null
   // 도우미가 센 칸 — 사람 id 별 { 날짜: Set(칸) }
   const mineOf = (name) => mineByDate(base?.checks, uidOf(name))
@@ -53,13 +53,15 @@ export function useCycleTodo({ who, me, people }) {
     // 도우미 · 도우미가 붙은 담당자는 자기가 센 칸만 (v4.125.0 담당자도) — 가입 전이라 id 를 모르면 예전처럼 모두 합쳐 센다
     const own = (o.helper || o.shared) && uidOf(name)
     const mine = own ? mineOf(name) : null
-    const plan = todayPlan(o.cells, cm, today, target, o.late, held, own ? (mine.get(today) || new Set()) : null, !!o.reverse)
+    const cmo = cmFor(o, cm)   // 전체 순회는 시작한 날부터 센 기록으로 (v4.314.0)
+    const plan = todayPlan(o.cells, cmo, today, target, o.late, held, own ? (mine.get(today) || new Set()) : null, !!o.reverse)
     const mineSet = new Set(o.cells)
     return {
       key: 'cycle:' + name, name, isMe, o, plan, target, daily,
       complete: plan.done >= target, goalDone: plan.done >= daily,
       holds: (base?.holds || []).filter((h) => mineSet.has(normLoc(h.location))),
-      rs: roundStats(o.cells, cm, held),
+      rs: roundStats(o.cells, cmo, held),
+      phase: tourPhase(o, cmo, held),
       week: weekStrip(o.cells, cm, today, isHoliday, mine),
     }
   }), [names, byOwner, myName, extra, cm, today, held, base, people]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,7 +74,7 @@ export function useCycleTodo({ who, me, people }) {
       if (o.helper && !uidOf(name)) continue   // 아직 가입 전 도우미
       const d = dailyOf(cfg, name)
       const mine = (o.helper || o.shared) && uidOf(name) ? (mineOf(name).get(today) || new Set()) : null
-      if (todayPlan(o.cells, cm, today, d, o.late, held, mine, !!o.reverse).done < d) s.add(name)
+      if (todayPlan(o.cells, cmFor(o, cm), today, d, o.late, held, mine, !!o.reverse).done < d) s.add(name)
     }
     return s
   }, [base, workday, byOwner, cm, today, held, people]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -102,7 +104,8 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
   const nav = useNavigate()
   const [open, setOpen] = useState(lead)   // lead — 휴대폰 할 일 맨 위 (v4.194.0): 칸을 펼쳐 두고 「이어서 세기」 큰 버튼
   const { data: byLoc } = useLocCounts(open)
-  const { plan, target, complete, rs, week, o, isMe, name, holds = [], daily = DAILY, goalDone } = it
+  const { plan, target, complete, rs, week, o, isMe, name, holds = [], daily = DAILY, goalDone, phase } = it
+  const tourApi = useCycleTour()
   const holdApi = useCellHold()
   const canEdit = useCanEdit()
   const dailyApi = useCycleDaily()
@@ -127,7 +130,9 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
           </div>
           <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 flex-wrap">
             {!complete && plan.nextLoc && <span>다음 칸 <b className="font-mono text-indigo-600">{plan.nextLoc}</b></span>}
-            {o.helper
+            {o.tour
+              ? <span data-cycle-tour={phase}>전체 순회 — {o.tour.start}부터 · {phase === 'help' ? <b className="text-indigo-700">{o.of.join(' · ')} 렉 먼저 ({rackRanges(o.tour.helpRacks, cyc.racks)})</b> : <b className="text-emerald-700">전체 렉 차례로</b>} · 내가 센 칸만 셈</span>
+              : o.helper
               ? <span data-cycle-helper>도움 — {o.of.join(' · ')} 렉 · 뒤에서부터 (내가 센 칸만 셈)</span>
               : <span>{rackRanges(o.racks.filter((c) => !o.lateRacks.includes(c)), cyc.racks)}{late}{o.shared && <span data-cycle-shared> · 도우미와 나눠 돎 (앞에서부터 · 내가 센 칸만 셈)</span>}</span>}
             <span>{rs.round}바퀴째 {rs.pct}%</span>
@@ -227,6 +232,19 @@ export function CycleTodoRow({ it, cyc, showName, lead = false }) {
                 ))}
               </span>
               <span className="text-[11px] text-slate-400">— 사람마다 · 모든 기기에 같이</span>
+            </div>
+          )}
+          {canEdit && o.helper && (
+            <div className="flex flex-wrap items-center gap-2 mt-2" data-cycle-tour-set={name}>
+              <span className="text-[11px] text-slate-500">전체 순회 시작 렉</span>
+              <select data-cycle-tour-start value={o.tour?.start || ''} disabled={tourApi.busy}
+                onChange={(e) => tourApi.setTour(name, e.target.value || null, cyc.today, cyc.meName)}
+                className="px-2 py-1 text-[11px] font-bold rounded-lg border border-slate-200 bg-white">
+                <option value="">끄기 — {o.of.join(' · ')} 렉만 거꾸로</option>
+                {o.tour && !(cyc.racks || []).some((r) => String(r.code).toUpperCase() === o.tour.start) && <option value={o.tour.start}>{o.tour.start}부터 (지금 없는 렉)</option>}
+                {(cyc.racks || []).map((r) => <option key={r.code} value={String(r.code).toUpperCase()}>{r.code}부터</option>)}
+              </select>
+              <span className="text-[11px] text-slate-400">— {o.of.join(' · ')} 렉을 먼저 돕고, 끝나면 전체 렉을 렉 순서대로 · 고른 날부터 새로 셈</span>
             </div>
           )}
           {isMe && (

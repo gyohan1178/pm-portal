@@ -21,7 +21,12 @@ export const CYCLE_KEY = 'cycle_people'
 export const dailyOf = (cfg, name) => { const n = Number(cfg?.daily?.[name]); return n > 0 ? n : DAILY }
 export const helperOf = (cfg, name) => (Array.isArray(cfg?.helpers?.[name]) ? cfg.helpers[name] : null)
 // 도우미가 붙은 렉 담당자인지 — 이 사람도 「자기가 센 칸」만 센다 (v4.125.0)
-export const hasHelper = (cfg, name) => Object.values(cfg?.helpers || {}).some((of) => Array.isArray(of) && of.includes(name))
+export const hasHelper = (cfg, name) => Object.entries(cfg?.helpers || {}).some(([h, of]) => Array.isArray(of) && (of.includes(name) || !!cfg?.tour?.[h]?.start))   // 전체 순회 도우미는 모든 렉에 붙는다 (v4.314.0)
+// 전체 순회 (v4.314.0 · 2026-12-10 교한 요청) — 도우미가 시작 렉을 고르면
+//   ① 돕는 사람 렉(예: 김교한)을 시작 렉 쪽부터 앞으로 → ② 끝나면 나머지 렉 전체를 렉 순서대로 (시작 렉부터 한 바퀴)
+//   tour: { 이름: { start: 'N1', since: 'YYYY-MM-DD' } } — since(시작한 날)부터 센 기록으로 바퀴를 센다
+//   (누가 셌든 since 뒤에 센 칸은 센 칸 — 같은 칸을 겹쳐 세지 않게). 없으면 예전처럼 맡은 렉만 거꾸로.
+export const tourOf = (cfg, name) => { const t = cfg?.tour?.[name]; return t && t.start ? { start: String(t.start).toUpperCase(), since: String(t.since || '').slice(0, 10) } : null }
 
 const pad2 = (v) => String(v).padStart(2, '0')
 export const cellLoc = (rack, row, level) => `${String(rack).toUpperCase()}-${pad2(row)}-${level}`
@@ -77,7 +82,7 @@ export function ownerCells(racks, owners) {
 
 // 담당자 표 + 도우미 — 도우미는 맡은 사람들 렉을 합친 칸 목록 (렉 정렬순 그대로)
 //   도우미: helper · reverse(거꾸로 돈다) / 도우미가 붙은 담당자: shared (둘 다 자기가 센 칸만 센다)
-export function withHelpers(byOwner, cfg) {
+export function withHelpers(byOwner, cfg, racks = null) {
   const m = new Map(byOwner)
   for (const [name, of] of Object.entries(cfg?.helpers || {})) {
     const src = (Array.isArray(of) ? of : []).map((n) => byOwner.get(n)).filter(Boolean)
@@ -88,9 +93,61 @@ export function withHelpers(byOwner, cfg) {
     // 맨 뒤 렉은 합친 목록에서도 맨 뒤로
     const isLate = (loc) => o.late.has(loc)
     o.cells = [...o.cells.filter((l) => !isLate(l)), ...o.cells.filter(isLate)]
-    m.set(name, o)
+    const t = tourOf(cfg, name)
+    if (t) for (const [n, x] of byOwner) m.set(n, { ...(m.get(n) || x), shared: true })   // 전체 순회 — 모든 담당자가 「자기가 센 칸」만 (도우미가 센 칸으로 남의 하루 목표가 채워지지 않게)
+    m.set(name, t ? tourHelper(byOwner, o, racks, t) : o)
   }
   return m
+}
+
+// 렉 목록을 start 렉부터 돌린다 — start 가 목록에 없으면 렉 정렬순으로 그 뒤 첫 렉부터
+function rotateFrom(list, start, pos) {
+  if (!list.length) return list
+  let i = list.indexOf(start)
+  if (i < 0) { const p = pos.get(start) ?? -1; i = list.findIndex((c) => (pos.get(c) ?? 0) > p); if (i < 0) i = 0 }
+  return [...list.slice(i), ...list.slice(0, i)]
+}
+
+// 전체 순회 도우미 — 칸 순서: 돕는 렉(시작 렉 쪽부터) → 나머지 렉(시작 렉부터) → 맨 뒤 렉
+function tourHelper(byOwner, help, racks, t) {
+  const cellsOf = new Map(), lateR = new Set()
+  for (const x of byOwner.values()) {
+    for (const c of x.cells) { const r = rackOf(c); if (!cellsOf.has(r)) cellsOf.set(r, []); cellsOf.get(r).push(c) }
+    x.lateRacks.forEach((r) => lateR.add(String(r).toUpperCase()))
+  }
+  const allR = racks?.length
+    ? [...racks].sort((a, b) => (Number(a.sort_no) || 0) - (Number(b.sort_no) || 0)).map((r) => String(r.code).toUpperCase())
+    : [...cellsOf.keys()]
+  const order = allR.filter((c) => cellsOf.has(c))
+  const pos = new Map(allR.map((c, i) => [c, i]))   // 담당 없는 렉을 시작으로 골라도 그 자리 뒤부터
+  const helpSet = new Set(help.racks.map((c) => String(c).toUpperCase()))
+  const first = rotateFrom(order.filter((c) => helpSet.has(c) && !lateR.has(c)), t.start, pos)
+  const rest = rotateFrom(order.filter((c) => !helpSet.has(c) && !lateR.has(c)), t.start, pos)
+  const last = rotateFrom(order.filter((c) => lateR.has(c)), t.start, pos)
+  const rk = [...first, ...rest, ...last]
+  const cells = rk.flatMap((r) => cellsOf.get(r) || [])
+  const late = new Set(last.flatMap((r) => cellsOf.get(r) || []))
+  const helpCells = new Set(first.flatMap((r) => cellsOf.get(r) || []))
+  return { ...help, racks: rk, cells, late, lateRacks: last, reverse: false, tour: { ...t, helpCells, helpRacks: first } }
+}
+
+// 전체 순회는 시작한 날(since)부터 센 기록만으로 바퀴를 센다 — 다른 사람은 그대로 cm
+export function cmFor(o, cm) {
+  if (!o?.tour?.since) return cm
+  const s = o.tour.since
+  const m = new Map()
+  for (const [loc, x] of cm) {
+    const ds = [...x.dates].filter((d) => d >= s)
+    if (ds.length) m.set(loc, { last: ds.reduce((a, b) => (b > a ? b : a)), dates: new Set(ds), days: ds.length })
+  }
+  return m
+}
+
+// 전체 순회 지금 단계 — 'help'(돕는 렉) · 'all'(전체 렉). 첫 바퀴에서 돕는 렉 칸을 다 셌으면(보류 칸 빼고) 'all'
+export function tourPhase(o, cmo, held = null) {
+  if (!o?.tour) return null
+  for (const c of o.tour.helpCells) if (!held?.has(c) && !(cmo.get(c)?.days > 0)) return 'help'
+  return 'all'
 }
 
 // 한 사람이 센 칸 — { 날짜: Set(칸) } (도우미의 오늘 · 이번 주 숫자)

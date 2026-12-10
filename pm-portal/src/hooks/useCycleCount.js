@@ -138,3 +138,27 @@ export function useCycleDaily() {
   }
   return { setDaily, busy }
 }
+
+// 전체 순회 시작 렉 (v4.314.0) — pm_settings 'cycle_people'.tour[이름] = { start, since }
+//   start 가 null 이면 끄기 (예전처럼 맡은 렉만 거꾸로). 바꿀 때마다 since = 오늘 → 새 바퀴로 센다
+export function useCycleTour() {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const setTour = async (name, start, today, by) => {
+    setBusy(true)
+    try {
+      const { data: cur, error: e0 } = await supabase.from('pm_settings').select('value').eq('key', 'cycle_people').maybeSingle()
+      if (e0) throw e0
+      const v = cur?.value && typeof cur.value === 'object' ? { ...cur.value } : {}
+      const t = { ...(v.tour || {}) }
+      if (start) t[name] = { start, since: today }; else delete t[name]
+      v.tour = t
+      const { error } = await supabase.from('pm_settings').upsert({ key: 'cycle_people', value: v, updated_at: new Date().toISOString(), updated_by: by || null }, { onConflict: 'key' })
+      if (error) throw error
+      toastSuccess(start ? `${name} — ${start} 렉부터 전체 순회` : `${name} — 전체 순회 끔 (맡은 렉만)`)
+      qc.invalidateQueries({ queryKey: ['cycle'] })
+      qc.invalidateQueries({ queryKey: ['menuAlerts'] })
+    } catch (e) { toastError('순회 설정 저장 실패: ' + (e.message || e)) } finally { setBusy(false) }
+  }
+  return { setTour, busy }
+}

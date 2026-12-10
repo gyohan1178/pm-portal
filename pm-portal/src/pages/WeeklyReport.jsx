@@ -785,7 +785,7 @@ export default function WeeklyReport() {
                   {cyc.rows.map(r => (
                     <tr key={r.name} className="border-b border-slate-100" data-cycle-row={r.name}>
                       <td className="px-3 py-2 font-bold text-slate-800 whitespace-nowrap">{r.name}{r.helper && <span className="ml-1 text-[10px] font-semibold text-slate-400">도우미</span>}</td>
-                      <td className="px-3 py-2 text-slate-500">{r.helper ? `${(r.of||[]).join(' · ')} 렉을 같이 돎` : r.racks}</td>
+                      <td className="px-3 py-2 text-slate-500">{r.helper ? (r.tour ? `전체 순회 (${r.tour}부터 · ${(r.of||[]).join(' · ')} 렉 먼저)` : `${(r.of||[]).join(' · ')} 렉을 같이 돎`) : r.racks}</td>
                       <td className={`px-3 py-2 text-right font-bold tabular-nums ${r.counted < r.target ? 'text-red-600' : 'text-slate-800'}`}>{r.counted} / {r.target}</td>
                       <td className="px-3 py-2">
                         {r.rs ? (
