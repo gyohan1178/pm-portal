@@ -4,7 +4,7 @@ import { CUSTOMERS } from '../lib/customers'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { ilikeAny } from '../lib/pgFilter'
-import { useMe, isFieldOnly } from '../hooks/useProfile'
+import { useMe, isFieldOnly, canAccessPath } from '../hooks/useProfile'
 import Hl from './ux/Hl'
 
 // 품번 · 품명으로 품목 찾기 (v4.193.0) — 메뉴만 찾던 창에서 품목도. 고르면 통합 검색 결과로 간다
@@ -109,22 +109,28 @@ export default function CommandPalette() {
         e.preventDefault(); setOpen(o => !o); setQ(''); setHi(0)
       } else if (e.key === 'Escape') { setOpen(false) }
     }
-    function onOpen() { setOpen(true); setQ(''); setHi(0) }
+    function onOpen(e) { setOpen(true); setQ(String(e?.detail?.q || '')); setHi(0) }   // 메뉴 위 찾기 칸에서 열 때 (v4.313.3)
     window.addEventListener('keydown', onKey)
     window.addEventListener('open-command-palette', onOpen)
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('open-command-palette', onOpen) }
   }, [])
 
+  // 권한 안의 메뉴만 (v4.313.3 교한 요청) — 메뉴 권한과 같은 규칙 · 「(관리자)」 메뉴는 관리자만
+  const me = useMe()
+  const allowed = useMemo(() => (me ? COMMANDS.filter((c) => {
+    const path = String(c.to || '').split('?')[0]
+    if (/관리자/.test(c.label) && me.role !== 'admin') return false
+    try { return canAccessPath(me, path) } catch { return false }
+  }) : []), [me])
   const cmds = useMemo(() => {
     const s = q.trim().toLowerCase()
-    if (!s) return COMMANDS
-    return COMMANDS.filter(c => (c.label + ' ' + c.group + ' ' + c.keywords).toLowerCase().includes(s))
-  }, [q])
-  // 품목 — 2글자부터 · 입력이 멈춘 뒤 한 번만 찾는다 (현장 전용 계정은 통합 검색이 없어 뺀다)
-  const me = useMe()
+    if (!s) return allowed
+    return allowed.filter(c => (c.label + ' ' + c.group + ' ' + c.keywords).toLowerCase().includes(s))
+  }, [q, allowed])
+  // 품목 — 2글자부터 · 입력이 멈춘 뒤 한 번만 찾는다 (현장 전용 계정 · 통합 검색 권한이 없는 계정은 뺀다)
   const [dq, setDq] = useState('')
   useEffect(() => { const t = setTimeout(() => setDq(q.trim()), 250); return () => clearTimeout(t) }, [q])
-  const itemsOn = open && dq.length >= 2 && !!me && !isFieldOnly(me)
+  const itemsOn = open && dq.length >= 2 && !!me && !isFieldOnly(me) && canAccessPath(me, '/search')
   const { data: hits = [], isFetching } = useQuery({ queryKey: ['paletteItems', dq], queryFn: () => findItems(dq), enabled: itemsOn, staleTime: 60 * 1000 })
   const filtered = useMemo(() => [
     ...cmds,

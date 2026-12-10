@@ -927,6 +927,15 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           </nav>
           <aside className="w-56 min-w-[224px] h-full bg-slate-50 border-r border-slate-200 flex flex-col overflow-y-auto">
             {header}
+            {/* 🔎 찾기 칸 (v4.313.3 교한 요청) — 누르면 빠른 찾기 창(Ctrl+D): 내 권한 안의 메뉴 + 품번 · 품명 */}
+            <div className="px-3 pt-2.5">
+              <button type="button" data-side-search onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
+                title="메뉴 · 품번 · 품명 찾기 (Ctrl+D)"
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-left text-[13px] text-slate-400 hover:border-indigo-300 hover:text-slate-600">
+                <LineIcon e="🔎" size={15} /><span className="flex-1 truncate">메뉴 · 품번 찾기</span>
+                <span className="font-mono text-[10.5px] text-slate-300">Ctrl D</span>
+              </button>
+            </div>
             <p className="px-4 pt-2.5 pb-1 text-[13px] text-slate-500">{g?.desc}</p>
             <RailModeCtx.Provider value={true}>
               {curKey === 'home' && <>
