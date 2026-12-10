@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react'
 //   · /scan(현장 QR 스캔 화면)은 Layout 밖이라 App.jsx 에서 따로 붙인다
 //   · 14:00 이 지나면 띠 · 팝업 모두 저절로 사라진다 (1분마다 시계를 본다) — 다음 배포 때 이 파일을 지워도 된다
 const START = Date.parse('2026-12-10T12:00:00+09:00')
-const END = Date.parse('2026-12-10T14:00:00+09:00')
+const END = Date.parse('2026-12-10T13:40:00+09:00')   // 이전이 일찍 끝나 13:40 에 끔 (v4.312.5 교한 요청)
 const SEEN_KEY = 'pm.notice.move1210'
 const kstDay = (t) => new Date(t + 9 * 3600000).toISOString().slice(0, 10)
 const dLeft = (t) => Math.round((Date.parse('2026-12-10T00:00:00Z') - Date.parse(kstDay(t) + 'T00:00:00Z')) / 86400000)

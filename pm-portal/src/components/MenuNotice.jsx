@@ -4,7 +4,7 @@ import LineIcon from './layout/LineIcon'
 // 서버 이전 뒤 메뉴 바뀐 것 안내 (v4.312.4 교한 요청) — 12/10 14:00 부터 12/31 까지, 이 브라우저에서 한 번
 //   「확인」을 누르면 다시 안 뜬다. 창 밖을 눌러도 닫히지 않는다 (한 번은 읽게)
 //   현장 전용 계정은 예전 메뉴 그대로라 안 띄운다 (Layout 에서 거름)
-const FROM = Date.parse('2026-12-10T14:00:00+09:00')
+const FROM = Date.parse('2026-12-10T13:40:00+09:00')   // 이전 끝 — 13:40 부터 (v4.312.5)
 const UNTIL = Date.parse('2027-01-01T00:00:00+09:00')
 const SEEN_KEY = 'pm.notice.menu1210'
 
@@ -18,11 +18,17 @@ const ITEMS = [
 
 export default function MenuNotice() {
   const [open, setOpen] = useState(false)
+  // 처음 열 때 + 1분마다 — 띄울 시간이 되면 열어 둔 창에도 새로 고침 없이 뜬다 (v4.312.5)
   useEffect(() => {
-    const t = Date.now()
-    if (t < FROM || t >= UNTIL) return
-    try { if (localStorage.getItem(SEEN_KEY)) return } catch { /* 못 읽으면 띄운다 */ }
-    setOpen(true)
+    const check = () => {
+      const t = Date.now()
+      if (t < FROM || t >= UNTIL) return
+      try { if (localStorage.getItem(SEEN_KEY)) return } catch { /* 못 읽으면 띄운다 */ }
+      setOpen(true)
+    }
+    check()
+    const id = setInterval(check, 60 * 1000)
+    return () => clearInterval(id)
   }, [])
   if (!open) return null
   const close = () => { try { localStorage.setItem(SEEN_KEY, new Date().toISOString()) } catch { /* 저장 못 하면 다음에 또 뜬다 */ } setOpen(false) }
