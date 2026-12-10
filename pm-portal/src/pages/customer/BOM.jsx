@@ -1293,7 +1293,6 @@ export default function BOM() {
                   <th className="px-3 py-2 text-left font-bold text-indigo-400">제조사품번</th>
                   <th className="px-3 py-2 text-right font-bold text-indigo-400">QTY</th>
                   <th className="px-3 py-2 text-right font-bold text-indigo-400" title="QTY × 위 LEVEL 수량 — 자동 계산">실수량</th>
-                  <th className="px-3 py-2 text-center font-bold text-indigo-400">관리</th>
                 </tr>
               </thead>
               <tbody>
@@ -1314,7 +1313,6 @@ export default function BOM() {
                       <td className="px-3 py-1.5 font-mono text-[11px] text-slate-400">{r['MFG PN'] ?? r['제조사품번'] ?? ''}</td>
                       <td className="px-3 py-1.5 text-right font-semibold text-slate-700">{bomQtyOf(r)}</td>
                       <td className="px-3 py-1.5 text-right text-slate-500">{preview.eff?.[i] ?? ''}</td>
-                      <td className="px-3 py-1.5 text-center text-slate-400">{r['관리대상'] ?? '-'}</td>
                     </tr>
                   )
                 })}

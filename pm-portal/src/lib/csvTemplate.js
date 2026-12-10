@@ -19,7 +19,7 @@ export function downloadCsvTemplate(filename, headers, sampleRows = []) {
 export const TEMPLATES = {
   bom: {
     filename: 'BOM_업로드_양식.csv',
-    headers: ['상위PN', 'NO', 'LEVEL', 'Category', 'PN', 'Description', 'MFG', 'MFG PN', 'QTY', '실수량', '관리대상', 'UNIT', 'REV'],
+    headers: ['상위PN', 'NO', 'LEVEL', 'PN', 'Description', 'MFG', 'MFG PN', 'QTY', '실수량', 'UNIT', 'REV'],
     samples: [
       { 상위PN: '1600791', NO: 1, LEVEL: 1, Category: '부품', PN: '750000580', Description: 'TUBING HEAT SHRINK 3/4', MFG: 'ALPHAWIRE', 'MFG PN': 'FIT-221-3/4-CL', QTY: 0.5, 실수량: 0.5, 관리대상: 'N', UNIT: 'M', REV: 'A' },
       { 상위PN: '1600791', NO: 2, LEVEL: 1, Category: '부품', PN: '510002080', Description: 'CONN LUG STRAIGHT 6 1/4', MFG: 'JEONO', 'MFG PN': 'JOCO0102-SS06', QTY: 2, 실수량: 2, 관리대상: 'N', UNIT: 'Each', REV: 'A' },

@@ -1,9 +1,9 @@
 // BOM 올리기 · 내려받기 엑셀 양식 (v4.237.0 · v4.238.0)
 //   필수 칸(상위PN · NO · LEVEL · PN · Description · MFG · MFG PN · QTY · UNIT)은 노란 음영
-//   선택 칸(Category · 관리대상 · REV)은 음영 없음 · 실수량은 자동 계산(회색)
+//   선택 칸(REV)은 음영 없음 · Category · 관리대상 칸은 뺐다 (v4.311.10 — 옛 파일에 있으면 올릴 때 그대로 읽음) · 실수량은 자동 계산(회색)
 //   ⚠ DB 에는 QTY(바로 위 상위 1개당)를 넣는다. 실수량 = QTY × 위 LEVEL 들의 QTY — 출고 · 부족자재가 같은 규칙으로 곱해 올린다
 //     (실수량을 DB 에 넣으면 한 번 더 곱해져 2중 계산이 된다)
-export const BOM_HEADERS = ['상위PN', 'NO', 'LEVEL', 'Category', 'PN', 'Description', 'MFG', 'MFG PN', 'QTY', '실수량', '관리대상', 'UNIT', 'REV']
+export const BOM_HEADERS = ['상위PN', 'NO', 'LEVEL', 'PN', 'Description', 'MFG', 'MFG PN', 'QTY', '실수량', 'UNIT', 'REV']
 export const BOM_REQUIRED = ['상위PN', 'NO', 'LEVEL', 'PN', 'Description', 'MFG', 'MFG PN', 'QTY', 'UNIT']
 const REQ = new Set(BOM_REQUIRED)
 const AUTO = '실수량'
@@ -40,10 +40,10 @@ export function missingRequired(rows) {
 }
 
 const SAMPLE = [
-  { 상위PN: '1600791', NO: 1, LEVEL: 1, Category: '부품', PN: '750000580', Description: 'TUBING HEAT SHRINK 3/4', MFG: 'ALPHAWIRE', 'MFG PN': 'FIT-221-3/4-CL', QTY: 0.5, 관리대상: 'N', UNIT: 'M', REV: 'A' },
-  { 상위PN: '1600791', NO: 2, LEVEL: 1, Category: '부품', PN: '510002080', Description: 'CONN LUG STRAIGHT 6 1/4', MFG: 'JEONO', 'MFG PN': 'JOCO0102-SS06', QTY: 2, 관리대상: 'N', UNIT: 'Each', REV: 'A' },
-  { 상위PN: '1600791', NO: 3, LEVEL: 1, Category: '하위ASSY', PN: '1600800', Description: 'SUB ASSY CABLE', MFG: 'JINSUNTECH', 'MFG PN': '1600800', QTY: 2, 관리대상: 'N', UNIT: 'Each', REV: 'A' },
-  { 상위PN: '1600791', NO: 4, LEVEL: 2, Category: '와이어_케이블', PN: '7700063', Description: 'WIRE BRD 7AWG', MFG: 'ALPHAWIRE', 'MFG PN': '1235SV005', QTY: 0.5, 관리대상: 'Y', UNIT: 'M', REV: 'C' },
+  { 상위PN: '1600791', NO: 1, LEVEL: 1, PN: '750000580', Description: 'TUBING HEAT SHRINK 3/4', MFG: 'ALPHAWIRE', 'MFG PN': 'FIT-221-3/4-CL', QTY: 0.5, UNIT: 'M', REV: 'A' },
+  { 상위PN: '1600791', NO: 2, LEVEL: 1, PN: '510002080', Description: 'CONN LUG STRAIGHT 6 1/4', MFG: 'JEONO', 'MFG PN': 'JOCO0102-SS06', QTY: 2, UNIT: 'Each', REV: 'A' },
+  { 상위PN: '1600791', NO: 3, LEVEL: 1, PN: '1600800', Description: 'SUB ASSY CABLE', MFG: 'JINSUNTECH', 'MFG PN': '1600800', QTY: 2, UNIT: 'Each', REV: 'A' },
+  { 상위PN: '1600791', NO: 4, LEVEL: 2, PN: '7700063', Description: 'WIRE BRD 7AWG', MFG: 'ALPHAWIRE', 'MFG PN': '1235SV005', QTY: 0.5, UNIT: 'M', REV: 'C' },
 ]
 export const BOM_SAMPLES = SAMPLE.map((r, i, a) => ({ ...r, 실수량: calcEffQty(a)[i] }))
 
@@ -57,8 +57,6 @@ const HELP = [
   ['QTY', '필수 (노랑)', '바로 위 상위 1개에 드는 수량'],
   ['UNIT', '필수 (노랑)', '단위 (EA · M · Each …)'],
   ['실수량', '자동 (회색)', '어셈블리 1대에 드는 수량 = QTY × 위 LEVEL 들의 QTY. 비워 두면 올릴 때 계산됨 (써 넣어도 저장은 QTY 기준)'],
-  ['Category', '선택', '분류 메모 — 처음 생기는 품목에 들어감'],
-  ['관리대상', '선택 (Y/N)', '재고 · 부족 관리할 품목이면 Y. 처음 생기는 품목에만 적용 · 비우면 Y'],
   ['REV', '선택', '이 BOM 이 요구하는 부품 REV — 도면 REV 대조에 씀'],
 ]
 
@@ -80,7 +78,7 @@ export async function writeBomXlsx(rows, filename, pad = 0) {
       if (!ws[ref]) ws[ref] = { t: 'z' }
       ws[ref].s = r === 0
         ? { font: { bold: true, color: { rgb: kind ? '1F2430' : 'FFFFFF' } }, fill: { fgColor: { rgb: kind ? FILL[kind + 'H'] : FILL.head } }, alignment: { horizontal: 'center', vertical: 'center' }, border }
-        : { fill: kind ? { fgColor: { rgb: FILL[kind] } } : undefined, alignment: { horizontal: h === '관리대상' || h === 'LEVEL' || h === 'NO' || h === 'REV' ? 'center' : undefined }, border }
+        : { fill: kind ? { fgColor: { rgb: FILL[kind] } } : undefined, alignment: { horizontal: h === 'LEVEL' || h === 'NO' || h === 'REV' ? 'center' : undefined }, border }
     }
   })
   if (pad + 1 > nRows) ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: pad, c: BOM_HEADERS.length - 1 } })
@@ -108,10 +106,9 @@ const bare = (c) => String(c || '').replace(/^(AX|ED|CS|VM|HC)-/i, '')
 export function bomRowsForXlsx(rows, assemblyCode) {
   const parent = /^AX-/i.test(assemblyCode || '') ? bare(assemblyCode) : (assemblyCode || '')
   const out = (rows || []).map((b, i) => ({
-    상위PN: parent, NO: i + 1, LEVEL: b.level ?? 1, Category: b.items?.category || '', PN: bare(b.items?.std_code),
+    상위PN: parent, NO: i + 1, LEVEL: b.level ?? 1, PN: bare(b.items?.std_code),
     Description: b.items?.name || '', MFG: b.items?.manufacturer || '', 'MFG PN': b.items?.manufacturer_code || '',
     QTY: b.qty_per_unit,
-    관리대상: b.items?.stock_managed === false ? 'N' : 'Y',
     UNIT: b.items?.unit || '', REV: b.item_rev || '',
   }))
   const eff = calcEffQty(out)

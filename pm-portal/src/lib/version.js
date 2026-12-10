@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.311.9'
+export const APP_VERSION = 'v4.311.10'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,13 @@ export const APP_VERSION = 'v4.311.9'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.311.10',
+    date: '2026-12-10',
+    changes: [
+      'BOM 엑셀 양식 — 올리기 양식 · 「📥 엑셀」 내려받기에서 Category · 관리대상 칸을 뺌 (교한 요청). 예전 파일에 두 칸이 있으면 올릴 때 그대로 읽음 · 관리대상이 없으면 새 품목은 Y',
+    ],
+  },
   {
     version: 'v4.311.9',
     date: '2026-12-10',
