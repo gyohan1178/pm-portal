@@ -8,6 +8,7 @@ import KakaoBriefBox from './KakaoBriefBox'
 import PushBox from './PushBox'
 import AiLinkBox from './AiLinkBox'
 import LoginLinkBox from './LoginLinkBox'
+import PasswordBox from './PasswordBox'   // 내 비밀번호 바꾸기 (v4.313.2)
 
 // 우측 상단 ⚙️에서 열리는 개인 설정. profile = 현재 사용자 pm_profiles row.
 export default function SettingsModal({ profile, onClose }) {
@@ -84,6 +85,9 @@ export default function SettingsModal({ profile, onClose }) {
         </div>
 
         <LoginLinkBox />
+
+        {/* 같이 쓰는 계정(현장 · 조회 전용)은 한 사람이 바꾸면 다른 사람이 못 들어온다 → 안 보임 */}
+        {!(profile?.role === 'field_edit' || profile?.role === 'field_view' || profile?.role === 'viewer') && <PasswordBox />}
 
         <KakaoBriefBox />
 
