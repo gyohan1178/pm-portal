@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext } from 'react'
+import { useState, useEffect, useRef, createContext, useContext } from 'react'
 import LineIcon from './LineIcon'
 import { isFieldOnly, canAccessSection, canSeeFlow, isPurchasing, myAuthUser, sectionOfPath, canAccessPath, extraPaths } from '../../hooks/useProfile'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -138,13 +138,26 @@ const RAIL_GROUPS = {
 }
 // 지금 화면 주소 → 분류 (권한 가드와 같은 기준 · 할 일 · 업무 흐름 등은 홈)
 //   권한 가드 분류와 메뉴 자리가 다른 화면은 메뉴가 있는 분류로 (부족자재 · 결품은 구매 메뉴, 파일 올리기는 홈 …)
+const ADMIN_PAGES = new Set(['/users', '/activity', '/backup', '/restore', '/admin'])
+// 최근 본 화면 (v4.313.0 교한 요청) — 계정 · 브라우저마다 기억, 메뉴 이름을 아는 화면만
+const RECENT_KEY = (uid) => `pm_recent_pages_${uid || 'anon'}`
+const RECENT_MAX = 6
+const RECENT_SHOW = 3
+function readRecent(uid) {
+  try { const a = JSON.parse(localStorage.getItem(RECENT_KEY(uid)) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : [] } catch { return [] }
+}
+function knownMenu(to) {
+  if (MENU_META[to]) return true
+  const m = /^\/customer\/[^/]+\/([^/?#]+)$/.exec(String(to || ''))
+  return !!(m && CS_SUB_META[m[1]])
+}
 function railGroupOf(pathname, vis = {}) {
   const p = String(pathname || '').replace(/\/+$/, '') || '/'
   if (p === '/missing' || p === '/master/price' || p === '/price-lookup') return 'buy'
   if (p === '/upload') return 'home'
   if (p === '/material-request' || p === '/doc-request') return vis.floor ? 'floor' : 'home'
   if (/^\/customer\/[^/]+\/(bom|reqbom)$/.test(p)) return vis.master ? 'master' : 'sales'
-  if (p === '/backup' || p === '/activity') return 'master'
+  if (ADMIN_PAGES.has(p)) return null   // 관리자 화면(맨 아래 줄) — 어느 분류에도 안 켬 (v4.313.0)
   const sec = sectionOfPath(p)
   return RAIL_GROUPS[sec] && sec !== 'fav' ? sec : 'home'
 }
@@ -591,6 +604,18 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   const [favPinned, setFavPinned] = useState(() => { try { return localStorage.getItem(RAIL_PICK_KEY) === '1' } catch { return false } })
   const [pick, setPick] = useState(null)
   useEffect(() => { setPick(null) }, [pathname])   // 화면을 옮기면 그 화면의 분류로 (⭐ 내 메뉴는 고정)
+  // 최근 본 화면 — 옮길 때마다 맨 앞에 (같은 화면은 한 번만)
+  const uidR = profile?.id
+  const [recent, setRecent] = useState(() => readRecent(uidR))
+  useEffect(() => {
+    const p = String(pathname || '').replace(/\/+$/, '') || '/'
+    if (!uidR) return
+    const prev = readRecent(uidR)
+    if (!knownMenu(p)) { setRecent(prev); return }
+    const next = [p, ...prev.filter((x) => x !== p)].slice(0, RECENT_MAX)
+    try { localStorage.setItem(RECENT_KEY(uidR), JSON.stringify(next)) } catch { /* 저장 못 하면 이번 창에서만 */ }
+    setRecent(next)
+  }, [pathname, uidR])
 
   // 그룹별 메뉴 — 순서는 orderedGroups 가 정한다
   const GROUP_EL = {
@@ -705,8 +730,16 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
   // 분류 줄 — 볼 수 있는 분류만 (계정 「메뉴 범위」 권한 그대로) · 순서는 메뉴 정리 ▲▼ 순서
   const railKeys = ['home', 'fav', ...orderedGroups.filter((k) => k !== 'etc' && groupVisible[k])]
   if (!railKeys.includes('master') && groupVisible.etc) railKeys.push('master')
-  const autoKey = railGroupOf(pathname, groupVisible)
+  const autoKey0 = railGroupOf(pathname, groupVisible)
+  // 관리자 화면에서는 분류를 켜지 않고, 옆 메뉴는 보던 분류 그대로 둔다 (v4.313.0)
+  const lastKeyRef = useRef('home')
+  const onAdminPage = autoKey0 === null
+  const autoKey = onAdminPage ? lastKeyRef.current : autoKey0
   const curKey = pick || (favPinned ? 'fav' : railKeys.includes(autoKey) ? autoKey : 'home')
+  if (!onAdminPage || pick) lastKeyRef.current = curKey
+  const railLit = (k) => k === curKey && (!onAdminPage || !!pick || (favPinned && k === 'fav'))   // ⭐ 고정이면 관리자 화면에서도 켬
+  const curNorm = String(pathname || '').replace(/\/+$/, '') || '/'
+  const recentShown = recent.filter((to) => to !== curNorm && !hidden.includes(to) && canAccessPath(profile, to)).slice(0, RECENT_SHOW)
   const choose = (k) => {
     setPick(k)
     const pin = k === 'fav'
@@ -871,7 +904,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           <nav className="w-[72px] min-w-[72px] h-full bg-white border-r border-slate-200 flex flex-col items-center py-2 gap-1.5 overflow-y-auto">
             <div className="mt-1 mb-2.5 w-[62px] flex justify-center [&_img]:max-w-[58px] [&_img]:!h-auto"><BrandMark /></div>
             {railKeys.map((k) => {
-              const r = RAIL_GROUPS[k], on = k === curKey, n = railBadge[k] || 0
+              const r = RAIL_GROUPS[k], on = railLit(k), n = railBadge[k] || 0
               return (
                 <button key={k} data-rail={k} onClick={() => choose(k)} title={r.title + ' — ' + r.desc}
                   className={`relative w-[62px] py-2 rounded-xl flex flex-col items-center gap-1 text-[13px] font-bold leading-tight antialiased ${on ? 'bg-indigo-50 text-indigo-700 font-extrabold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}`}>
@@ -907,6 +940,23 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
               {curKey !== 'home' && curKey !== 'fav' && <RestrictCtx.Provider value={restrictFor(curKey)}>{GROUP_EL[curKey]?.(null)}</RestrictCtx.Provider>}
               {curKey === 'master' && <RestrictCtx.Provider value={restrictFor('etc')}>{GROUP_EL.etc(null)}</RestrictCtx.Provider>}
             </RailModeCtx.Provider>
+            {/* 🕘 최근 본 화면 3개 (v4.313.0 교한 요청) — 지금 화면 · 숨긴 메뉴 · 권한 없는 화면은 뺌 */}
+            {recentShown.length > 0 && (
+              <div data-recent className="mx-3 mt-2 pt-2.5 border-t border-slate-200">
+                <p className="px-1 mb-1 text-[12px] font-extrabold text-slate-500">🕘 최근 본 화면</p>
+                {recentShown.map((to) => {
+                  const [ic, label] = favMeta(to)
+                  const gk = railGroupOf(to, groupVisible)
+                  return (
+                    <NavLink key={to} to={to} title={label}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] text-slate-700 hover:bg-white hover:text-slate-900">
+                      <LineIcon e={ic} size={16} /><span className="truncate">{label}</span>
+                      {gk && RAIL_GROUPS[gk] && <span className="ml-auto flex-shrink-0 text-[11px] text-slate-400">{RAIL_GROUPS[gk].label}</span>}
+                    </NavLink>
+                  )
+                })}
+              </div>
+            )}
             {prefsBar}
             {bottomBlock}
           </aside>
