@@ -11,6 +11,7 @@ import { saveQuotes } from '../lib/quoteBulk'
 import { refreshProcurement } from '../lib/refresh'
 import { toastError, toastSuccess } from '../lib/toast'
 import { kstDT } from '../lib/utils'
+import AiGuide, { aiGuideSeen } from '../components/AiGuide'
 
 const KIND = { due: ['📅 납기 회신', 'bg-sky-50 text-sky-700'], quote: ['💲 견적 단가', 'bg-amber-50 text-amber-700'] }
 const ST = { 대기: 'bg-violet-50 text-violet-700', 처리중: 'bg-amber-50 text-amber-700', 승인: 'bg-emerald-50 text-emerald-700', 거절: 'bg-slate-100 text-slate-500', 만료: 'bg-slate-100 text-slate-400' }
@@ -24,6 +25,7 @@ export default function AiProposals() {
   const me = useMe()
   const qc = useQueryClient()
   const [tab, setTab] = useState('mine')
+  const [guide, setGuide] = useState(() => !aiGuideSeen())   // 처음 들어오면 사용법 먼저 (12/10 교한 요청)
   const ok = aiTeamOk(me)
   const lead = aiLeadOk(me)
   const open = useQuery({
@@ -70,8 +72,13 @@ export default function AiProposals() {
   )
   return (
     <div className="p-4 md:p-6 max-w-5xl space-y-3" data-ai-proposals>
+      {guide && <AiGuide onClose={() => setGuide(false)} />}
       <div>
-        <h1 className="text-lg font-extrabold text-slate-900">🤖 AI 제안함</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-extrabold text-slate-900">🤖 AI 제안함</h1>
+          <button type="button" onClick={() => setGuide(true)} data-ai-guide-open title="AI 연결 사용법 다시 보기"
+            className="ml-auto h-8 px-3 rounded-lg text-[12.5px] font-bold bg-[#eeebfd] text-[#6c5ce7] hover:brightness-95 flex-none">📖 사용법</button>
+        </div>
         <p className="text-[12.5px] text-slate-500 break-keep">Claude · ChatGPT 가 준비한 변경입니다. <b className="text-slate-700">승인</b>을 눌러야 포털에 반영됩니다 (납기 바꾸기 · 품목 단가 등록과 같은 길로 · 기록이 남음). 넣은 사람 · 담당자 · 팀장만 승인할 수 있고, 7일이 지나면 만료됩니다.</p>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
