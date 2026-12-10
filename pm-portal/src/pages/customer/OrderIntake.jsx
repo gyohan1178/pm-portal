@@ -285,7 +285,7 @@ function PackNote({ l }) {
 function OddBadges({ odd, onOk, done, onUndo }) {
   if (!odd && done) {
     return <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-slate-100 text-slate-500 text-[11px] font-bold whitespace-nowrap" data-odd-done
-      title={`특이사항(${[done.rev && `Rev ${done.rev.prev}→${done.rev.now}`, done.price && `단가 ${done.price.pct > 0 ? '+' : ''}${done.price.pct.toFixed(0)}%`, done.note && '⚠ 메모'].filter(Boolean).join(' · ')}) 확인함`}>
+      title={`특이사항(${[done.rev && `Rev ${done.rev.prev}→${done.rev.now}`, done.price && `단가 ${done.price.pct > 0 ? '+' : ''}${done.price.pct.toFixed(0)}%`, done.note && '⚠ 메모', done.chg && `고객 변경 ${done.chg}`].filter(Boolean).join(' · ')}) 확인함`}>
       ✓ 특이사항 확인{done.ok?.name ? ` · ${done.ok.name}` : ''}{done.ok?.at ? ` ${md(done.ok.at)}` : ''}
       {onUndo && <button type="button" onClick={onUndo} className="ml-0.5 text-slate-400 hover:text-red-500" title="확인 취소 — 다시 특이사항에 나옵니다" data-odd-undo>✕</button>}
     </span>
@@ -296,6 +296,7 @@ function OddBadges({ odd, onOk, done, onUndo }) {
     {odd.rev && <span className="px-1.5 py-[1px] rounded bg-red-50 text-red-600 text-[11px] font-bold whitespace-nowrap" title={`바로 앞 PO ${odd.rev.po} 는 Rev ${odd.rev.prev} — 도면 · 자재 Rev 확인`} data-odd-rev>Rev {odd.rev.prev}→{odd.rev.now}</span>}
     {odd.price && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[11px] font-bold whitespace-nowrap" title={`바로 앞 PO ${odd.price.po} 단가 ${fmt(odd.price.prev)} → 이번 ${fmt(odd.price.now)}`} data-odd-price>단가 {pct > 0 ? '+' : ''}{pct.toFixed(Math.abs(pct) < 10 ? 1 : 0)}%</span>}
     {odd.note && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[11px] font-bold whitespace-nowrap" title="메모에 ⚠ — 메모를 확인하세요" data-odd-note>⚠ 메모</span>}
+    {odd.chg && <span className="px-1.5 py-[1px] rounded bg-amber-50 text-amber-700 text-[11px] font-bold whitespace-nowrap" title={`고객 PO 변경 — ${odd.chg}. 이미 회신한 줄이라 회신은 그대로 두었습니다. 맞출 수 있는지 보고 「✓ 확인」`} data-odd-chg>⚠ {/분할/.test(odd.chg) ? '분할' : '납기 당겨짐'} {odd.chg.replace(/^\d\d\/\d\d\s*/, '').replace(/^(납기|분할)\s*/, '')}</span>}
     {onOk && <button type="button" onClick={onOk} className="px-1.5 py-[1px] rounded border border-amber-300 bg-white text-amber-700 text-[11px] font-bold whitespace-nowrap hover:bg-amber-50" title="확인했으면 누르세요 — 특이사항 목록 · 숫자에서 빠집니다 (Rev · 단가가 또 바뀌면 다시 나옴)" data-odd-ok>✓ 확인</button>}
   </>
 }
@@ -970,7 +971,7 @@ export default function OrderIntake() {
   }
   async function axRun() {
     setAxBusy(true)
-    try { const r = await axSyncRun(axPrev, meName); toastSuccess(`PO 엑셀 반영 — 새 PO ${r.created}건 · 바뀐 품목 ${r.changed}${r.tpCreated || r.tpAdded ? ` · 3rd party 새 PO ${r.tpCreated} · 줄 추가 ${r.tpAdded}` : ''}${r.resets ? ` · 재회신 ${r.resets}` : ''}${r.orderDate ? ` · 발주일 채움 ${r.orderDate}` : ''}`); setAxPrev(null); refresh() } catch (e) { toastError('반영 실패: ' + e.message) }
+    try { const r = await axSyncRun(axPrev, meName); toastSuccess(`PO 엑셀 반영 — 새 PO ${r.created}건 · 바뀐 품목 ${r.changed}${r.tpCreated || r.tpAdded ? ` · 3rd party 새 PO ${r.tpCreated} · 줄 추가 ${r.tpAdded}` : ''}${r.resets ? ` · 재회신 ${r.resets}` : ''}${r.kept ? ` · 회신 유지(특이사항) ${r.kept}` : ''}${r.orderDate ? ` · 발주일 채움 ${r.orderDate}` : ''}`); setAxPrev(null); refresh() } catch (e) { toastError('반영 실패: ' + e.message) }
     setAxBusy(false)
   }
 
@@ -1097,13 +1098,13 @@ export default function OrderIntake() {
           tip="구매자재가 「조건부」 또는 「불가」로 회신한 진행 중 줄. 영업이 메모(사유)를 보고 고객사와 납기를 협의할 대상입니다." />
         <Kpi tone="red" label="납기 지남" value={kpis.late.length} sub={`PO ${pos(kpis.late)}건 · 납기 지났는데 미납${lateNoReason ? ` · 사유 없음 ${lateNoReason}줄` : ''}`} {...kpiBtn('late')} loading={isLoading}
           tip="고객사 납기일이 오늘보다 앞인데 아직 「납품 표시」가 안 된 줄. 실제로 나갔다면 납품 표시를 해 주세요." />
-        <Kpi tone="amber" label="⚠ 특이사항" value={kpis.odd.length} sub={`영업 확인 · Rev ${kpis.odd.filter((l) => l.odd.rev).length} · 단가 ${kpis.odd.filter((l) => l.odd.price).length}${kpis.odd.some((l) => l.odd.note) ? ` · 메모 ${kpis.odd.filter((l) => l.odd.note).length}` : ''}`}
+        <Kpi tone="amber" label="⚠ 특이사항" value={kpis.odd.length} sub={`영업 확인 · Rev ${kpis.odd.filter((l) => l.odd.rev).length} · 단가 ${kpis.odd.filter((l) => l.odd.price).length}${kpis.odd.some((l) => l.odd.note) ? ` · 메모 ${kpis.odd.filter((l) => l.odd.note).length}` : ''}${kpis.odd.some((l) => l.odd.chg) ? ` · 납기 · 분할 ${kpis.odd.filter((l) => l.odd.chg).length}` : ''}`}
           on={kpi === 'odd'} onClick={() => { setLateF(null); setKpi(kpi === 'odd' ? null : 'odd'); setMode('line') }} loading={isLoading}
-          tip={`영업이 고객사에 다시 확인할 줄 — 같은 품목의 바로 앞 PO 와 Rev 가 다르거나 · 단가가 ${ODD_PRICE_PCT}% 넘게 다르거나 · 메모에 ⚠ 가 있는 진행 중 줄. 확인했으면 줄의 「✓ 확인」을 누르면 빠집니다.`} />
+          tip={`영업이 고객사에 다시 확인할 줄 — 같은 품목의 바로 앞 PO 와 Rev 가 다르거나 · 단가가 ${ODD_PRICE_PCT}% 넘게 다르거나 · 메모에 ⚠ 가 있거나 · 이미 회신했는데 고객사가 납기를 당기거나 분할한 진행 중 줄. 확인했으면 줄의 「✓ 확인」을 누르면 빠집니다.`} />
         </> : <>
-        <Kpi tone="amber" label="⚠ 특이사항" value={kpis.odd.length} sub={`영업 확인 · Rev ${kpis.odd.filter((l) => l.odd.rev).length} · 단가 ${kpis.odd.filter((l) => l.odd.price).length}${kpis.odd.some((l) => l.odd.note) ? ` · 메모 ${kpis.odd.filter((l) => l.odd.note).length}` : ''}`}
+        <Kpi tone="amber" label="⚠ 특이사항" value={kpis.odd.length} sub={`영업 확인 · Rev ${kpis.odd.filter((l) => l.odd.rev).length} · 단가 ${kpis.odd.filter((l) => l.odd.price).length}${kpis.odd.some((l) => l.odd.note) ? ` · 메모 ${kpis.odd.filter((l) => l.odd.note).length}` : ''}${kpis.odd.some((l) => l.odd.chg) ? ` · 납기 · 분할 ${kpis.odd.filter((l) => l.odd.chg).length}` : ''}`}
           on={kpi === 'odd'} onClick={() => { setLateF(null); setKpi(kpi === 'odd' ? null : 'odd'); setMode('line') }} loading={isLoading}
-          tip={`영업이 고객사에 다시 확인할 줄 — 같은 품목의 바로 앞 PO 와 Rev 가 다르거나 · 단가가 ${ODD_PRICE_PCT}% 넘게 다르거나 · 메모에 ⚠ 가 있는 진행 중 줄. 확인했으면 줄의 「✓ 확인」을 누르면 빠집니다.`} />
+          tip={`영업이 고객사에 다시 확인할 줄 — 같은 품목의 바로 앞 PO 와 Rev 가 다르거나 · 단가가 ${ODD_PRICE_PCT}% 넘게 다르거나 · 메모에 ⚠ 가 있거나 · 이미 회신했는데 고객사가 납기를 당기거나 분할한 진행 중 줄. 확인했으면 줄의 「✓ 확인」을 누르면 빠집니다.`} />
         <Kpi tone="red" label="납기 지남" value={kpis.late.length} sub={`PO ${pos(kpis.late)}건 · 납기 지났는데 미납${lateNoReason ? ` · 사유 없음 ${lateNoReason}줄` : ''}`} {...kpiBtn('late')} loading={isLoading}
           tip="고객사 납기일이 오늘보다 앞인데 아직 「납품 표시」가 안 된 줄. 실제로 나갔다면 납품 표시를 해 주세요." />
         <Kpi tone="red" label="조건부 · 불가" value={kpis.risk.length} sub={`PO ${pos(kpis.risk)}건 · 고객사 납기 협의`} {...kpiBtn('risk')} loading={isLoading}
@@ -1255,10 +1256,10 @@ export default function OrderIntake() {
             <option value="all">자재불출 (전체)</option><option value="yes">📦 불출 끝 (AXCELIS)</option><option value="no">불출 전 (AXCELIS)</option>
           </select>
           <button type="button" onClick={() => { setKpi(kpi === 'odd' ? null : 'odd'); setMode('line') }} data-odd-btn
-            title={`진행 중 줄 가운데 — 같은 품목의 바로 앞 PO 와 Rev 가 다르거나 · 단가가 ${ODD_PRICE_PCT}% 넘게 다르거나 · 메모에 ⚠ 가 있는 줄. 「✓ 확인」한 줄은 빠집니다 (확인 ${(oddMap.done?.size || 0).toLocaleString('ko-KR')}줄)`}
+            title={`진행 중 줄 가운데 — 같은 품목의 바로 앞 PO 와 Rev 가 다르거나 · 단가가 ${ODD_PRICE_PCT}% 넘게 다르거나 · 메모에 ⚠ 가 있거나 · 이미 회신했는데 고객사가 납기를 당기거나 분할한 줄. 「✓ 확인」한 줄은 빠집니다 (확인 ${(oddMap.done?.size || 0).toLocaleString('ko-KR')}줄)`}
             className={`px-3 py-2 rounded-lg text-xs font-bold border whitespace-nowrap ${kpi === 'odd' ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-amber-200 text-amber-700 hover:bg-amber-50'}`}>
             ⚠ 특이사항 {kpis.odd.length.toLocaleString('ko-KR')}
-            <span className="font-semibold text-amber-600/80 ml-1">Rev {kpis.odd.filter((l) => l.odd.rev).length} · 단가 {kpis.odd.filter((l) => l.odd.price).length}{kpis.odd.some((l) => l.odd.note) ? ` · 메모 ${kpis.odd.filter((l) => l.odd.note).length}` : ''}</span>
+            <span className="font-semibold text-amber-600/80 ml-1">Rev {kpis.odd.filter((l) => l.odd.rev).length} · 단가 {kpis.odd.filter((l) => l.odd.price).length}{kpis.odd.some((l) => l.odd.note) ? ` · 메모 ${kpis.odd.filter((l) => l.odd.note).length}` : ''}{kpis.odd.some((l) => l.odd.chg) ? ` · 납기 · 분할 ${kpis.odd.filter((l) => l.odd.chg).length}` : ''}</span>
             {kpi === 'odd' && ' ✕'}
           </button>
         </div>
@@ -1291,7 +1292,8 @@ export default function OrderIntake() {
                     <div className="font-mono text-[11px] text-slate-600">{axPrev.tpNew.slice(0, 12).map((p) => `${p.name} ${p.po_no} (${p.lines.length}줄 · 납기 ${p.lines.map((l) => l.promise_date).filter(Boolean).sort()[0] || '—'}~)`).join(' · ')}{axPrev.tpNew.length > 12 ? ' …' : ''}</div>
                   </div>
                 )}
-                {s.resets > 0 && <div className="text-red-600">· 납기가 당겨지거나 수량이 늘어 <b>재회신 필요</b> {s.resets}건</div>}
+                {s.resets > 0 && <div className="text-red-600">· 품목이 바뀌거나 수량이 늘어 <b>재회신 필요</b> {s.resets}건</div>}
+                {s.kept > 0 && <div className="text-amber-700">· 이미 회신한 줄의 납기 당겨짐 · 분할 — 회신은 그대로 두고 <b>⚠ 특이사항</b>으로 {s.kept}건</div>}
                 {axPrev.hist.length > 0 && (
                   <div className="mt-2 max-h-40 overflow-y-auto bg-white rounded-lg border border-violet-100 p-2 font-mono text-[11px]">
                     {axPrev.hist.slice(0, 60).map((c, i) => (

@@ -39,6 +39,12 @@ export const normKey = (s) => String(s ?? '').toUpperCase().replace(/[^0-9A-Z가
 export const lineKey = (l) => `${l.line_no}/${l.del_line || '1'}`
 const ITEM_COLS = 'id,std_code,name,js_code'
 const REPLY_CLEAR = { reply: null, reply_date: null, reply_memo: null, replied_name: null, replied_at: null }
+// 고객 변경 표시 (v4.312.1 교한) — 이미 회신한 줄의 납기가 당겨지거나 분할돼도 회신은 두고, 줄 메모 끝에 [⚠고객 변경 …] 을 붙여
+//   「⚠ 특이사항」으로 알린다. 마지막 표시 하나만 남긴다 (또 바뀌면 바꿔 쓰고 → 확인한 것도 다시 나온다)
+const CHG_RE = /\s*\[⚠고객 변경 ([^\]]*)\]/g
+const mdOf = (d) => (d ? String(d).slice(5, 10).replace('-', '/') : '—')
+const noteWithChg = (note, text) => `${String(note || '').replace(CHG_RE, '').trim()} [⚠고객 변경 ${text}]`.trim()
+export const chgOf = (note) => { const all = [...String(note || '').matchAll(CHG_RE)]; return all.length ? all[all.length - 1][1] : null }
 export const replyText = (l) => (l?.reply ? `${l.reply}${l.reply_date ? ` · ${l.reply_date}` : ''}` : null)
 
 // 품명 · 사양 속 코드 모양 글자 (ECK114111028-03 · 790-0010-062)
@@ -519,7 +525,8 @@ export async function axSyncPreview(fileRows, rcvDone = null, tpRows = null) {
   rows.forEach((r) => { if (!r.po_number) return; if (!byPo.has(r.po_number)) byPo.set(r.po_number, []); byPo.get(r.po_number).push(r) })
   const headByNo = new Map(heads.map((h) => [h.po_no, h]))
 
-  const newPos = [], upd = [], add = [], headFill = []; const hist = []; let resets = 0, skippedTp = 0
+  const newPos = [], upd = [], add = [], headFill = []; const hist = []; let resets = 0, kept = 0, skippedTp = 0
+  const chgDay = mdOf(kstYmd(new Date()))
   for (const [po_no, ls] of byPo) {
     if (skipNos.has(po_no) && !headByNo.has(po_no)) { skippedTp++; continue }
     const h = headByNo.get(po_no)
@@ -536,21 +543,39 @@ export async function axSyncPreview(fileRows, rcvDone = null, tpRows = null) {
       const m = mine.get(k)
       if (!m) {
         if (r.status === '취소') continue
-        add.push({ order_id: h.id, po_no, r })
-        hist.push({ po_no, order_id: h.id, line_key: k, field: 'line_add', before_val: null, after_val: `${r.items?.std_code || ''} ×${r.qty_ordered}` })
+        // 분할로 새로 생긴 줄 — 같은 라인의 다른 분할에 우리 회신 「가능」이 있으면 물려받고 특이사항으로 알린다 (v4.312.1 교한)
+        //   예전엔 회신 없이 들어와 「미확인」에 떴다 (48376KF 11/2 · 11/3). 회신이 없거나 가능이 아니면 예전처럼 회신을 받는다
+        const ln = k.slice(0, k.indexOf('/'))
+        const sib = [...mine.values()].find((x) => String(x.line_no) === ln && !x.cancelled && x.reply === '가능')
+        const inherit = sib ? {
+          reply: sib.reply, reply_date: null, replied_name: sib.replied_name || null, replied_at: sib.replied_at || null,
+          reply_memo: `${sib.reply_memo ? sib.reply_memo + ' · ' : ''}분할 — ${sib.line_no}/${sib.del_line} 회신 물려받음`,
+          note: noteWithChg(null, `${chgDay} 분할 — ${sib.line_no}/${sib.del_line} 에서 나뉨 ×${r.qty_ordered}`),
+        } : null
+        const hl = { po_no, order_id: h.id, line_key: k, field: 'line_add', before_val: null, after_val: `${r.items?.std_code || ''} ×${r.qty_ordered}${sib ? ` (분할 — ${sib.line_no}/${sib.del_line} 회신 물려받음)` : ''}` }
+        add.push({ order_id: h.id, po_no, r, inherit, sibId: sib?.id || null, hl })
+        hist.push(hl)
+        if (sib) kept++
         continue
       }
       const patch = {}
       const log = (field, before, after) => hist.push({ po_no, order_id: h.id, line_key: k, field, before_val: before == null ? null : String(before), after_val: after == null ? null : String(after) })
-      let reset = false
+      let reset = false, pulled = false
       // 같은 번호인데 품목이 다름 → 품목 변경으로 기록하고 회신을 다시 받는다 (조용히 덮어쓰지 않게, v4.90.6)
       if (r.item_id && m.item_id && r.item_id !== m.item_id) { patch.item_id = r.item_id; log('item', m.raw_pn || m.item_id, r.items?.std_code || r.raw_pn); reset = true }
       if ((m.due_date || '') !== (r.promise_date || '')) {
         patch.due_date = r.promise_date || null; log('due_date', m.due_date, r.promise_date)
-        if (r.promise_date && m.due_date && r.promise_date < m.due_date) reset = true   // 당겨짐
+        if (r.promise_date && m.due_date && r.promise_date < m.due_date) pulled = true   // 당겨짐
       }
       if (!numEq(m.qty, r.qty_ordered)) { patch.qty = Number(r.qty_ordered) || 0; log('qty', m.qty, r.qty_ordered); if (+r.qty_ordered > +m.qty) reset = true }
-      if (reset && m.reply) { Object.assign(patch, REPLY_CLEAR); log('reply_reset', replyText(m), '납기 당겨짐 · 수량 증가로 재회신 필요'); resets++ }
+      // 품목이 바뀌거나 수량이 늘면 회신을 다시 받는다. 납기만 당겨진 줄은 이미 회신했으니 회신은 두고 특이사항으로 알린다 (v4.312.1 교한)
+      if (reset && m.reply) {
+        Object.assign(patch, REPLY_CLEAR); log('reply_reset', replyText(m), '품목 변경 · 수량 증가로 재회신 필요'); resets++
+        if (chgOf(m.note)) patch.note = String(m.note).replace(CHG_RE, '').trim() || null   // 회신을 다시 받으니 예전 「회신 유지」 표시는 지운다
+      } else if (pulled && m.reply && r.status === '진행중' && !m.cancelled) {
+        patch.note = noteWithChg(m.note, `${chgDay} 납기 ${mdOf(m.due_date)}→${mdOf(r.promise_date)}`)
+        log('reply_keep', replyText(m), `납기 당겨짐 — 회신 유지 · 특이사항`); kept++
+      }
       if ((m.rev || '') !== (r.item_rev || '') && r.item_rev) { patch.rev = r.item_rev; log('rev', m.rev, r.item_rev) }
       if (brevReady && r.item_brev && (m.brev || '') !== r.item_brev) { patch.brev = r.item_brev; log('brev', m.brev, r.item_brev) }
       if (r.unit_price != null && !numEq(m.unit_price, r.unit_price)) { patch.unit_price = r.unit_price; log('unit_price', m.unit_price, r.unit_price) }
@@ -564,6 +589,9 @@ export async function axSyncPreview(fileRows, rcvDone = null, tpRows = null) {
       if (Object.keys(patch).length) upd.push({ id: m.id, order_id: h.id, po_no, key: k, patch })
     }
   }
+  // 물려줄 줄이 이번 반영에서 회신이 지워지거나(품목 변경 · 수량 증가) 취소되면 분할 줄도 물려받지 않는다
+  const cleared = new Set(upd.filter((u) => ('reply' in u.patch && u.patch.reply === null) || u.patch.cancelled === true).map((u) => u.id))
+  for (const a of add) if (a.inherit && cleared.has(a.sibId)) { a.inherit = null; a.hl.after_val = a.hl.after_val.replace(/ \(분할 — .*\)$/, ''); kept-- }
   newPos.sort((a, b) => a.po_no.localeCompare(b.po_no))
   // 3rd party (동신 · 동원파츠 …) — 납품되면 엑셀에서 「3rd party」 시트 → Received 로 옮겨진다.
   //   수주대장 「기타」 업체 줄도 같이 납품 처리 (v4.257.0 — 예전엔 건너뛰기만 해서 고객사 PO 만 완료되고 수주대장 · 생산관리는 납품 대기로 남았다)
@@ -665,7 +693,7 @@ export async function axSyncPreview(fileRows, rcvDone = null, tpRows = null) {
       missing: missing.length,
       changedPos: new Set([...upd, ...add].map((u) => u.order_id)).size, orderDate: headFill.length,
       due: cnt('due_date'), qty: cnt('qty'), rev: cnt('rev'), brev: cnt('brev'), price: cnt('unit_price'),
-      delivered: cnt('delivered'), cancelled: cnt('line_del'), added: add.length, resets, skippedTp, tpDelivered,
+      delivered: cnt('delivered'), cancelled: cnt('line_del'), added: add.length, resets, kept, skippedTp, tpDelivered,
       tpNew: tpNew.length, tpNewLines: tpNew.reduce((a, p) => a + p.lines.length, 0), tpAdd: tpAdd.length, tpAmbig, tpDup,
     },
   }
@@ -729,8 +757,12 @@ export async function axSyncRun(pv, meName) {
   await pool(pv.headFill || [], (f) => supabase.from('pm_order').update({ order_date: f.order_date }).eq('id', f.id).is('order_date', null))
   await pool(pv.upd, (u) => supabase.from('pm_order_line').update({ ...u.patch, updated_at: now }).eq('id', u.id))   // 20줄씩 동시에 (v4.90.6)
   if (pv.add.length) {
-    const { error } = await supabase.from('pm_order_line').insert(pv.add.map((a) => importRow(a.order_id, a.r, pv.brevReady)))
-    if (error) throw error
+    // 회신을 물려받는 줄과 아닌 줄은 따로 넣는다 — 한 번에 넣으면 아닌 줄의 회신 · 메모 칸이 기본값 대신 빈 값으로 들어간다
+    for (const grp of [pv.add.filter((a) => !a.inherit), pv.add.filter((a) => a.inherit)]) {
+      if (!grp.length) continue
+      const { error } = await supabase.from('pm_order_line').insert(grp.map((a) => ({ ...importRow(a.order_id, a.r, pv.brevReady), ...(a.inherit || {}) })))
+      if (error) throw error
+    }
   }
   const all = pv.hist.map(({ po_no, ...x }) => ({ ...x, source: 'po_file', changed_name: meName || null }))
   for (let i = 0; i < all.length; i += 500) {
@@ -739,8 +771,8 @@ export async function axSyncRun(pv, meName) {
   }
   const touched = [...new Set([...pv.upd, ...pv.add, ...(pv.tpAdd || []), ...(pv.headFill || []).map((f) => ({ order_id: f.id }))].map((u) => u.order_id))]
   if (touched.length) await supabase.from('pm_order').update({ updated_at: now }).in('id', touched)
-  logActivity('upload', 'pm_order', pv.fileName || null, `AX PO 엑셀 반영 — 새 PO ${created}건 · 바뀐 품목 ${pv.upd.length + pv.add.length}${tpCreated || pv.tpAdd?.length ? ` · 3rd party 새 PO ${tpCreated} · 줄 추가 ${pv.tpAdd?.length || 0}` : ''}${pv.summary.resets ? ` · 재회신 ${pv.summary.resets}` : ''}${pv.headFill?.length ? ` · 발주일 채움 ${pv.headFill.length}` : ''}`, null, 'AXCELIS')
-  return { created, changed: pv.upd.length + pv.add.length, logs: all.length, resets: pv.summary.resets, orderDate: pv.headFill?.length || 0, tpCreated, tpAdded: pv.tpAdd?.length || 0 }
+  logActivity('upload', 'pm_order', pv.fileName || null, `AX PO 엑셀 반영 — 새 PO ${created}건 · 바뀐 품목 ${pv.upd.length + pv.add.length}${tpCreated || pv.tpAdd?.length ? ` · 3rd party 새 PO ${tpCreated} · 줄 추가 ${pv.tpAdd?.length || 0}` : ''}${pv.summary.resets ? ` · 재회신 ${pv.summary.resets}` : ''}${pv.summary.kept ? ` · 회신 유지(특이사항) ${pv.summary.kept}` : ''}${pv.headFill?.length ? ` · 발주일 채움 ${pv.headFill.length}` : ''}`, null, 'AXCELIS')
+  return { created, changed: pv.upd.length + pv.add.length, logs: all.length, resets: pv.summary.resets, kept: pv.summary.kept || 0, orderDate: pv.headFill?.length || 0, tpCreated, tpAdded: pv.tpAdd?.length || 0 }
 }
 
 // PO 엑셀 업로드에서 사람이 「취소」로 고른 줄 → 수주대장 줄도 취소 (v4.260.0)
@@ -892,7 +924,7 @@ export function bizDaysSince(ts, now = new Date()) {
 export const SOURCE_LABEL = { pdf: 'PDF', manual: '직접', ax_import: 'PO 파일', po_file: 'PO 파일', nas: 'NAS 자동', excel: '엑셀 이관' }
 // 특이사항 메모 칸 (pm_order.note) — SQL 전이면 이 안내 (v4.109.0)
 export const NOTE_SQL_HINT = '특이사항 메모 칸이 아직 없습니다 — Supabase SQL Editor 에서 수주대장_특이사항메모_반영_261028.sql 을 먼저 실행해 주세요'
-export const FIELD_LABEL = { customer: '고객사', note: '특이사항 메모', po_no: 'PO 번호', slip_no: '명세서번호', kind: '구분', sales_done: '판매입력 마감', qty: '수량', due_date: '납기', unit_price: '단가', rev: 'Rev', item: '품목', line_add: '줄 추가', line_del: '줄 삭제', reply_reset: '회신 초기화', delivered: '납품', reply: '회신', ship_to: '납품처', plan_link: '발주 확정', release_date: '협력사 불출일', fill: '빈 칸 채움', revive: '취소 → 되살림', odd_ok: '특이사항 확인', brev: 'BREV', mat_check: '자재 점검' }
+export const FIELD_LABEL = { customer: '고객사', note: '특이사항 메모', po_no: 'PO 번호', slip_no: '명세서번호', kind: '구분', sales_done: '판매입력 마감', qty: '수량', due_date: '납기', unit_price: '단가', rev: 'Rev', item: '품목', line_add: '줄 추가', line_del: '줄 삭제', reply_reset: '회신 초기화', delivered: '납품', reply: '회신', ship_to: '납품처', plan_link: '발주 확정', release_date: '협력사 불출일', fill: '빈 칸 채움', revive: '취소 → 되살림', odd_ok: '특이사항 확인', reply_keep: '회신 유지', brev: 'BREV', mat_check: '자재 점검' }
 
 // 특이사항 — 같은 고객사 · 같은 품목의 「바로 앞 PO」와 Rev · 단가가 다른 줄 + 메모에 ⚠ 가 있는 줄 (v4.90.7)
 //   lines: 펼친 줄({...줄, o: PO 머리}) · 반환 Map(줄 id → { rev?, price?, note? })
@@ -937,7 +969,11 @@ export function oddsOf(lines) {
   }
   for (const l of lines) {
     if (l.cancelled || !/⚠/.test(l.note || '')) continue
-    out.set(l.id, { ...(out.get(l.id) || {}), note: true })
+    const chg = chgOf(l.note)   // [⚠고객 변경 …] 은 「납기 · 분할」로 따로 (v4.312.1) — 그 밖의 ⚠ 만 「메모」
+    const x = { ...(out.get(l.id) || {}) }
+    if (chg) x.chg = chg
+    if (/⚠/.test(String(l.note).replace(CHG_RE, ''))) x.note = true
+    out.set(l.id, x)
   }
   // 확인한 특이사항은 뺀다 (v4.101.0) — 확인할 때의 내용(oddSig)과 지금이 같을 때만. 새 차이가 생기면 다시 나온다
   //   out.done = 확인해서 뺀 줄 (줄 id → { ...특이사항, ok: { name, at } }) — PO 상세에 「확인함」으로만 보인다
@@ -956,6 +992,7 @@ export const oddSig = (odd) => (!odd ? '' : [
   odd.rev && `R:${odd.rev.prev}>${odd.rev.now}`,
   odd.price && `P:${+odd.price.prev}>${+odd.price.now}`,
   odd.note && 'N',
+  odd.chg && `C:${odd.chg}`,
 ].filter(Boolean).join('|'))
 export const ODD_OK_SQL_HINT = '특이사항 확인 칸이 아직 없습니다 — Supabase SQL Editor 에서 수주대장_특이사항확인_반영_261026.sql 을 먼저 실행해 주세요'
 

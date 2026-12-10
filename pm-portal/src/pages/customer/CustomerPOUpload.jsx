@@ -610,7 +610,7 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
       const ts = r.tpSync
       const tpMsg = ts && (ts.created || ts.updated || ts.unlinked)
         ? ` · 3rd party 생산관리(신규 ${ts.created}, 갱신 ${ts.updated}${ts.unlinked ? `, 연결 해제 ${ts.unlinked}` : ''})` : ''
-      const ordMsg = r.ord ? ` · 수주대장(새 PO ${r.ord.created} · 바뀐 품목 ${r.ord.changed}${r.ord.tpCreated || r.ord.tpAdded ? ` · 3rd party 새 PO ${r.ord.tpCreated} · 줄 추가 ${r.ord.tpAdded}` : ''}${r.ord.resets ? ` · 재회신 ${r.ord.resets}` : ''}${r.ord.orderDate ? ` · 발주일 채움 ${r.ord.orderDate}` : ''})` : ''
+      const ordMsg = r.ord ? ` · 수주대장(새 PO ${r.ord.created} · 바뀐 품목 ${r.ord.changed}${r.ord.tpCreated || r.ord.tpAdded ? ` · 3rd party 새 PO ${r.ord.tpCreated} · 줄 추가 ${r.ord.tpAdded}` : ''}${r.ord.resets ? ` · 재회신 ${r.ord.resets}` : ''}${r.ord.kept ? ` · 회신 유지(특이사항) ${r.ord.kept}` : ''}${r.ord.orderDate ? ` · 발주일 채움 ${r.ord.orderDate}` : ''})` : ''
       const shipMsg = `${r.ledCancel ? ` · 수주대장 취소 ${r.ledCancel}줄` : ''}${r.tpDlv ? ` · 3rd party 납품 ${r.tpDlv}줄` : ''}${r.shipN ? ` · 🚚 배송중 ${r.shipN}줄` : ''}`
       setResult(`적용 완료 —${shipMsg ? shipMsg.slice(2) + ' ·' : ''} 변경 ${r.changed}건, 신규 ${r.inserted}건${r.created ? `, 자동등록 ${r.created}건` : ''}${r.done ? `, 납품완료 ${r.done}건` : ''}${r.canceled ? `, 취소 ${r.canceled}건` : ''}${r.priceFilled ? `, 완료건 단가채움 ${r.priceFilled}건` : ''}${syncMsg}${doneMsg}${tpMsg}${ordMsg}`)
       setRows([]); setDiff(null); setDisCheck({}); setTp({ rows: [], skipped: [] }); setShipped([])
@@ -697,7 +697,8 @@ export default function CustomerPOUpload({ csId, csCode, onClose, initialFile, o
                           {sm.changedPos > 0 && <div>· 바뀐 PO <b>{sm.changedPos}</b>건 — 납기 {sm.due} · 수량 {sm.qty} · SREV {sm.rev}{sm.brev ? ` · BREV ${sm.brev}` : ''} · 단가 {sm.price} · 납품 {sm.delivered} · 취소 {sm.cancelled}{sm.added ? ` · 품목 추가 ${sm.added}` : ''}</div>}
                           {sm.orderDate > 0 && <div>· 발주일이 빈 PO <b>{sm.orderDate}</b>건 — 엑셀 「Date Placed」 로 채움</div>}
                           {(sm.tpNew > 0 || sm.tpAdd > 0) && <div className="text-fuchsia-700" data-tp-new>· 3rd party 시트 → 「기타」 업체 — 새 PO <b>{sm.tpNew}</b>건 · {sm.tpNewLines}품목{sm.tpAdd ? ` · 있는 PO 에 줄 추가 ${sm.tpAdd}` : ''} ({op.tpNew.slice(0, 4).map(p => `${p.name} ${p.po_no}`).join(', ')}{op.tpNew.length > 4 ? ' …' : ''})</div>}
-                          {sm.resets > 0 && <div className="text-red-600">· 납기가 당겨지거나 수량이 늘어 <b>구매자재 재회신 필요</b> {sm.resets}건</div>}
+                          {sm.resets > 0 && <div className="text-red-600">· 품목이 바뀌거나 수량이 늘어 <b>구매자재 재회신 필요</b> {sm.resets}건</div>}
+                          {sm.kept > 0 && <div className="text-amber-700">· 이미 회신한 줄의 납기 당겨짐 · 분할 — 회신은 그대로 두고 <b>⚠ 특이사항</b>으로 {sm.kept}건</div>}
                         </div>}
                     {op && sm.missing > 0 && <div className="mt-1 text-amber-700">· 엑셀 어디에도 없는 수주대장 진행 중 줄 {sm.missing} — 바꾸지 않음</div>}
                     {op && sm.tpDelivered > 0 && <div className="mt-1 text-fuchsia-700" data-tp-dlv>· 3rd party 납품 완료 <b>{sm.tpDelivered}</b>줄 — 수주대장 「기타」 업체도 납품 처리 ({op.tpPos.slice(0, 4).join(', ')}{op.tpPos.length > 4 ? ' …' : ''})</div>}
