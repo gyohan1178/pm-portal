@@ -18,6 +18,29 @@ import { todayISO, ymdKST, kstDT } from '../../lib/utils'
 import PoCart, { addToCart, fetchCart } from './PoCart'
 import { ilikeAny } from '../../lib/pgFilter'
 import { cutLabel } from '../../lib/requestCut'
+import { deptStyle, deptShort } from '../../lib/bomStyle'
+
+// 품목 관리부서 배지 (v4.311.12 · 교한 요청) — 자재요청할 때 「이 품목은 어느 부서 담당」인지 보이게. 보기만 한다
+//   품목 기준정보의 관리부서(items.dept) — 구매자재팀 · 하네스. 비어 있으면 안 보인다
+function useItemDepts(ids) {
+  const key = [...new Set((ids || []).filter(Boolean))].sort()
+  const { data } = useQuery({
+    queryKey: ['itemDepts', key], enabled: key.length > 0, staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      const m = {}
+      for (let i = 0; i < key.length; i += 150) {
+        const { data, error } = await supabase.from('items').select('id,dept').in('id', key.slice(i, i + 150))
+        if (error) throw error
+        ;(data || []).forEach((x) => { if (String(x.dept || '').trim()) m[x.id] = x.dept })
+      }
+      return m
+    },
+  })
+  return data || {}
+}
+const DeptBadge = ({ dept, className = 'mr-1' }) => String(dept || '').trim()
+  ? <span data-mr-dept={deptShort(dept)} title={`관리부서: ${dept}`} className={`${className} inline-flex items-center px-1.5 py-px rounded text-[10.5px] font-bold font-sans align-middle whitespace-nowrap ${deptStyle(dept)}`}>{deptShort(dept)}</span>
+  : null
 import { buildLabelZpl } from '../../lib/labelZpl'
 import { requestLabelRows, groupPrintRows, sendZplToPrinter } from '../../lib/requestLabel'
 import { downloadRequestExcel } from '../../lib/requestExcel'
@@ -67,6 +90,7 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
   const [open, setOpen] = useState({})
   const left = (r) => Math.max(0, (Number(r.qty) || 0) - (Number(r.issued_qty) || 0))
   const keyOf = (r) => r.item_id || r.std_code || `free:${r.item_name || r.id}`
+  const depts = useItemDepts((rows || []).map((r) => r.item_id))
   const groups = useMemo(() => {
     const m = new Map()
     rows.forEach((r) => { const k = keyOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r) })
@@ -130,7 +154,7 @@ export function ItemTable({ rows, sel, setSel, canEdit, mrChk, stock, onIssue, g
                 <td className="px-2 py-1.5"><input type="checkbox" checked={on(u)} readOnly className="w-3.5 h-3.5 accent-indigo-600 pointer-events-none" /></td>
                 <td className="px-2 py-1.5 font-mono font-bold text-indigo-600 whitespace-nowrap" title={f.std_code || ''}>
                   {multi && <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((o) => ({ ...o, [u.key]: !o[u.key] })) }} className="mr-1 text-slate-400 hover:text-slate-700" data-mr-group-toggle>{isOpen ? '▴' : '▾'}</button>}{f.std_code || '-'}</td>
-                <td className="px-2 py-1.5 truncate" title={f.item_name}>{f.item_name}{!multi && f.reason && <span className="block text-[10.5px] text-sky-700 truncate">💬 {f.reason}</span>}</td>
+                <td className="px-2 py-1.5 truncate" title={f.item_name}><DeptBadge dept={depts[f.item_id]} />{f.item_name}{!multi && f.reason && <span className="block text-[10.5px] text-sky-700 truncate">💬 {f.reason}</span>}</td>
                 <td className="px-2 py-1.5 text-slate-500 whitespace-nowrap truncate" title={[f.maker, f.maker_code].filter(Boolean).join(' · ')}>{f.maker || ''}{f.maker_code ? <span className="font-mono"> · {f.maker_code}</span> : ''}</td>
                 <td className="px-2 py-1.5 text-right font-bold whitespace-nowrap tabular-nums">{n0(u.qty)}<span className="font-normal text-slate-400 ml-0.5">{f.unit}</span>{u.left !== u.qty && <span className="block text-[10px] text-amber-600">남은 {n0(u.left)}</span>}</td>
                 {canEdit && <td className={`px-2 py-1.5 text-right tabular-nums whitespace-nowrap ${short ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>{u.stock == null ? '—' : n0(u.stock)}</td>}
@@ -386,6 +410,7 @@ export default function MaterialRequest() {
     ex_type: '',         // 사용목적 구분 — '' 일반 · 불량 · 파손 (v4.298.0 교환 접수)
   })
   const [rows, setRows] = useState([emptyRow()])
+  const formDepts = useItemDepts(rows.map((r) => r.item_id))
   // 교환 접수 사진 — 고를 때 바로 줄여 둔다 { blob, url, size, name } (v4.298.0)
   const [exPhotos, setExPhotos] = useState([])
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -652,7 +677,7 @@ export default function MaterialRequest() {
       const t = v.trim()
       // 품번·품명·제조사품번 어느 쪽으로도 찾을 수 있게 한다
       const { data, error } = await supabase.from('items')
-        .select('id,std_code,name,unit,manufacturer,manufacturer_code')
+        .select('id,std_code,name,unit,manufacturer,manufacturer_code,dept')
         .or(ilikeAny(['std_code', 'name', 'manufacturer_code', 'manufacturer'], t))
         .limit(15)
       if (seq !== searchSeq.current) return   // 늦게 온 옛 검색 결과가 최신 결과를 덮지 않게
@@ -1837,7 +1862,7 @@ ${groups.map(sheet).join('\n')}
                       return (
                         <tr key={r.key} className="border-t border-slate-100" data-mr-paste-line={r.std_code || r.item_name}>
                           <td className="px-2 py-1 font-mono font-bold text-indigo-600">{r.std_code || <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[11px] font-sans text-amber-700">미등록</span>}</td>
-                          <td className="px-2 py-1"><span className="text-slate-700">{r.item_name}</span>{r.maker_code && <span className="ml-1.5 text-[11px] text-slate-400">{r.maker} <span className="font-mono">{r.maker_code}</span></span>}
+                          <td className="px-2 py-1"><DeptBadge dept={formDepts[r.item_id]} /><span className="text-slate-700">{r.item_name}</span>{r.maker_code && <span className="ml-1.5 text-[11px] text-slate-400">{r.maker} <span className="font-mono">{r.maker_code}</span></span>}
                             {j?.warn && <div className="text-[11px] text-amber-700" data-mr-form-check>⚠ {mrCheckText(j).filter(x => x.warn).map(x => x.t).join(' · ')}</div>}</td>
                           {isCut && [['cut_mm', ferr.cut && !(Number(r.cut_mm) > 0)], ['strip_l_mm'], ['strip_r_mm']].map(([f, bad]) => <td key={f} className="px-1 py-1"><input type="number" min="0" value={r[f] || ''} onChange={e => set({ [f]: e.target.value })} className={`w-full px-1 py-1 text-right border rounded ${bad ? 'border-rose-500 ring-2 ring-rose-100' : 'border-amber-200'}`} /></td>)}
                           <td className="px-2 py-1 whitespace-nowrap text-right"><input type="number" inputMode="decimal" min="0" step="any" value={r.qty} onChange={e => set({ qty: e.target.value })}
@@ -1858,7 +1883,7 @@ ${groups.map(sheet).join('\n')}
                   <div className="flex-1 min-w-0">
                     {r._assy ? (
                       <>
-                        <p className="font-mono text-sm font-bold text-indigo-600">{r.std_code}</p>
+                        <p className="font-mono text-sm font-bold text-indigo-600">{r.std_code}<DeptBadge dept={formDepts[r.item_id]} className="ml-1.5" /></p>
                         <p className="text-xs font-bold text-slate-700">{r.item_name}</p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           부품 {n(r._parts)}종
@@ -1877,7 +1902,7 @@ ${groups.map(sheet).join('\n')}
                       </div>
                     ) : r.std_code ? (
                       <>
-                        <p className="font-mono text-sm font-bold text-indigo-600">{r.std_code}</p>
+                        <p className="font-mono text-sm font-bold text-indigo-600">{r.std_code}<DeptBadge dept={formDepts[r.item_id]} className="ml-1.5" /></p>
                         <p className="text-xs text-slate-600">{r.item_name}</p>
                         <p className="text-[11px] text-slate-400">
                           {r.maker}{r.maker && r.maker_code ? ' · ' : ''}
@@ -2060,7 +2085,7 @@ ${groups.map(sheet).join('\n')}
                 return (
                   <button key={h.id} onClick={() => pickItem(h)}
                     className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50">
-                    <p className="font-mono text-sm font-bold text-indigo-600">{h.std_code}</p>
+                    <p className="font-mono text-sm font-bold text-indigo-600">{h.std_code}<DeptBadge dept={h.dept} className="ml-1.5" /></p>
                     <p className="text-xs text-slate-600">{h.name}</p>
                     <p className="text-[11px] text-slate-400">
                       {h.manufacturer}{h.manufacturer && h.manufacturer_code ? ' · ' : ''}
@@ -2193,7 +2218,7 @@ ${groups.map(sheet).join('\n')}
                   onChange={e => setCodeForm(f => ({ ...f, dept: e.target.value }))}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
                   <option value="">미지정</option>
-                  <option value="지원본부">지원본부</option>
+                  <option value="구매자재팀">구매자재팀</option>
                   <option value="하네스">하네스</option>
                 </select>
               </div>

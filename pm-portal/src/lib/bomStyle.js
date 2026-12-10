@@ -30,12 +30,12 @@ export function catStyle(cat) {
 export const indentOf = (lv) => 10 + Math.max((Number(lv) || 1) - 1, 0) * 22
 
 
-// 관리부서 배지 — 하네스팀 / 지원본부
+// 관리부서 배지 — 하네스팀 / 구매자재팀 (예전 값 「지원본부」도 구매자재로 보인다 · v4.311.12 교한 요청)
 // BOM 조회·불출 화면에서 어느 팀이 관리하는 자재인지 바로 보이게 한다.
 export function deptStyle(dept) {
   const d = String(dept || '')
   if (d.includes('하네스')) return 'bg-violet-100 text-violet-700'
-  if (d.includes('지원')) return 'bg-teal-100 text-teal-700'
+  if (d.includes('지원') || d.includes('구매')) return 'bg-teal-100 text-teal-700'
   return 'bg-slate-100 text-slate-400'
 }
 
@@ -44,6 +44,6 @@ export function deptShort(dept) {
   const d = String(dept || '').trim()
   if (!d) return ''
   if (d.includes('하네스')) return '하네스'
-  if (d.includes('지원')) return '지원'
+  if (d.includes('지원') || d.includes('구매')) return '구매자재'
   return d.slice(0, 4)
 }
