@@ -51,6 +51,7 @@ export function diffSummary(before, after, labels = {}) {
 export const ACTION_LABEL = {
   create: '등록', update: '수정', delete: '삭제',
   upload: '업로드', merge: '병합', print: '출력',
+  login: '로그인', export: '내려받기',
 }
 
 export const ACTION_STYLE = {
@@ -60,6 +61,8 @@ export const ACTION_STYLE = {
   upload: 'bg-indigo-100 text-indigo-700',
   merge:  'bg-violet-100 text-violet-700',
   print:  'bg-slate-100 text-slate-600',
+  login:  'bg-sky-100 text-sky-700',
+  export: 'bg-teal-100 text-teal-700',
 }
 
 export const TARGET_LABEL = {
@@ -76,6 +79,9 @@ export const TARGET_LABEL = {
   customer_po: '고객사 PO',
   production: '생산관리',
   pm_profiles: '계정',
+  pm_settings: '설정',
+  auth: '접속',
+  download: '파일',
   cleanup: '데이터 정리',
   pm_order: '수주대장',
 }

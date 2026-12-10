@@ -11,6 +11,35 @@ import Spin from '../../components/ux/Spin'
 
 const n = (v) => (Number(v) || 0).toLocaleString('ko-KR')
 const DB_LIMIT_BYTES = 8 * 1024 ** 3
+// Supabase Pro 한도 (2026-12 기준) — 넘으면 넘은 만큼 요금. 데이터 전송량은 DB 안에서 못 세서 Supabase 화면으로
+const FILE_LIMIT_BYTES = 100 * 1024 ** 3
+const MAU_LIMIT = 100000
+const SB_REF = (String(import.meta.env.VITE_SUPABASE_URL || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.co/i) || [])[1] || ''
+const SB_USAGE_URL = `https://supabase.com/dashboard/org/nmibvibssrcisefbgcrf/usage${SB_REF ? `?projectRef=${SB_REF}` : ''}`   // 조직(jinsuntech-process) 사용량 화면
+const bytes = (b) => {
+  const v = Number(b) || 0
+  if (v >= 1024 ** 3) return (v / 1024 ** 3).toFixed(2) + ' GB'
+  if (v >= 1024 ** 2) return (v / 1024 ** 2).toFixed(1) + ' MB'
+  return Math.round(v / 1024) + ' KB'
+}
+const pctOf = (v, lim) => Math.round((Number(v) || 0) / lim * 1000) / 10
+
+// 서버 사용량 지표 한 칸
+function Meter({ label, value, sub, pct }) {
+  const cls = pct > 80 ? 'bg-rose-500' : pct > 60 ? 'bg-amber-500' : 'bg-emerald-500'
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-3">
+      <p className="text-[11px] text-slate-400">{label}</p>
+      <p className="text-lg font-bold text-slate-900 tabular-nums">{value}</p>
+      <p className="text-[11px] text-slate-400 truncate" title={sub}>{sub}</p>
+      {pct != null && (
+        <div className="mt-1.5 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div className={`h-full ${cls}`} style={{ width: `${Math.max(Math.min(pct, 100), pct > 0 ? 1 : 0)}%` }} />
+        </div>
+      )}
+    </div>
+  )
+}
 
 const when = (ts) => {
   const d = new Date(ts)
@@ -35,7 +64,7 @@ export default function ActivityLog() {
     queryKey: ['activityList', days, action],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('pm_activity_list', {
-        p_days: days, p_user: null, p_action: action || null, p_limit: 300,
+        p_days: days, p_user: null, p_action: action || null, p_limit: 1000,   // 300 → 1000 (v4.312.3 — 서울 Pro 로 여유)
       })
       if (error) throw error
       return data || []
@@ -57,6 +86,17 @@ export default function ActivityLog() {
       const { data, error } = await supabase.rpc('pm_db_usage')
       if (error) throw error
       return data?.[0] || null
+    },
+    staleTime: 5 * 60 * 1000,
+  })
+
+  // 서버 사용량 지표 (v4.312.3) — 함수가 없으면(SQL 전) null → 그 칸만 안 보인다
+  const { data: plan = null } = useQuery({
+    queryKey: ['planUsage'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('pm_plan_usage')
+      if (error) return null
+      return data || null
     },
     staleTime: 5 * 60 * 1000,
   })
@@ -104,7 +144,7 @@ export default function ActivityLog() {
     <div className="space-y-4">
       {confirmEl}
       <PageHead crumb="관리자" title="활동 이력 · 용량"
-        desc="주요 작업 기록과 데이터베이스 사용량입니다. 조회·검색은 기록하지 않습니다. (관리자 전용)" />
+        desc="주요 작업 · 로그인 · 파일 내려받기 · 계정 권한 변경 기록과 서버 사용량입니다. 조회 · 검색은 기록하지 않습니다. (관리자 전용)" />
 
       {/* 용량 */}
       {usage && (
@@ -138,6 +178,23 @@ export default function ActivityLog() {
         </div>
       )}
 
+      {/* 서버 사용량 — Pro 한도 대비 (v4.312.3 교한 요청) */}
+      {plan && (
+        <div className="space-y-2" data-plan-usage>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-slate-700">서버 사용량 <span className="font-normal text-slate-400">— Pro 한도 대비 · 이번 달</span></p>
+            <a href={SB_USAGE_URL} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-indigo-600 hover:underline">데이터 전송량 · 전체 사용량 (Supabase) ↗</a>
+          </div>
+          <div className="kpi-grid grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <Meter label="DB 전체 (서버 기준)" value={bytes(plan.db_bytes)} sub={`8 GB 중 ${pctOf(plan.db_bytes, DB_LIMIT_BYTES)}%`} pct={pctOf(plan.db_bytes, DB_LIMIT_BYTES)} />
+            <Meter label="파일 (불량 사진 등)" value={bytes(plan.file_bytes)} sub={`${n(plan.file_count)}개 · 100 GB 중 ${pctOf(plan.file_bytes, FILE_LIMIT_BYTES)}%`} pct={pctOf(plan.file_bytes, FILE_LIMIT_BYTES)} />
+            <Meter label="이번 달 로그인한 사람" value={`${n(plan.mau)}명`} sub={`승인 계정 ${n(plan.users)}명 · 한도 ${n(MAU_LIMIT)}명`} pct={pctOf(plan.mau, MAU_LIMIT)} />
+            <Meter label="이번 달 화면 · 버튼 사용" value={`${n(plan.usage_month)}회`} sub={`활동 이력 이번 달 ${n(plan.activity_month)}건 · 전체 ${n(plan.activity_rows)}건`} />
+          </div>
+          <p className="text-[11px] text-slate-400">데이터 전송량(Egress, 한도 250 GB/월)과 API 요청 수는 DB 안에서 셀 수 없어 오른쪽 위 Supabase 화면에서 봅니다. 한도를 넘어도 지출 한도(Spend cap)가 켜져 있으면 요금이 더 나가지 않습니다.</p>
+        </div>
+      )}
+
       {/* 사용자별 요약 */}
       {!!summary.length && (
         <div className="kpi-grid grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -156,7 +213,7 @@ export default function ActivityLog() {
       {/* 필터 */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
-          {[[1, '오늘'], [7, '7일'], [30, '30일'], [90, '90일']].map(([d, l]) => (
+          {[[1, '오늘'], [7, '7일'], [30, '30일'], [90, '90일'], [365, '1년']].map(([d, l]) => (
             <button key={d} onClick={() => setDays(d)}
               className={`px-3 py-1 text-xs font-semibold rounded-md ${days === d ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
               {l}

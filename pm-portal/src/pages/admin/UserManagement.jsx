@@ -2,6 +2,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import PageHead from '../../components/PageHead'
 import { useState, useEffect } from 'react'
 import { toast, toastError, toastSuccess } from '../../lib/toast'
+import { logActivity } from '../../lib/activityLog'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { ROLE_LABEL, SECTIONS, allowedSections, DEPTS, DEPT_SCOPE_KEY, getDeptScope, setDeptScope, loadDeptScope, extraPaths, followsDept, sectionOfPath } from '../../hooks/useProfile'
@@ -61,6 +62,7 @@ export default function UserManagement() {
         if (Object.keys(patch).length) {
           const { error } = await supabase.from('pm_profiles').update(patch).eq('id', p.id)
           if (error) throw error
+          logProfileChange(p, patch)
         }
       }
       await markProfileCheckDone(p.id, myId)
@@ -74,6 +76,7 @@ export default function UserManagement() {
     mutationFn: async ({ id, patch }) => {
       const { error } = await supabase.from('pm_profiles').update(patch).eq('id', id)
       if (error) throw error
+      logProfileChange(profiles.find((x) => x.id === id), patch)   // 승인 · 권한 · 부서 · 메뉴 바꾼 기록 (v4.312.3)
     },
     onSuccess: () => { qc.invalidateQueries(['profiles']); qc.invalidateQueries({ queryKey: ['pendingSignups'] }) },   // 메뉴 숫자도 바로 (v4.115.0)
     onError: (e) => toastError('변경 오류: ' + e.message),
@@ -329,6 +332,7 @@ function DeptScopeModal({ value, onClose, onSaved }) {
     const { error } = await supabase.from('pm_settings').upsert({ key: DEPT_SCOPE_KEY, value: v, updated_at: new Date().toISOString() }, { onConflict: 'key' })
     setBusy(false)
     if (error) { toastError('부서별 기본 권한 저장 실패 — ' + error.message); return }
+    logActivity('update', 'pm_settings', DEPT_SCOPE_KEY, '부서별 기본 권한 바꿈')   // (v4.312.3)
     toastSuccess('부서별 기본 권한 저장됨 — 「부서 기본 따르기」 계정에 바로 적용됩니다')
     onSaved(v)
   }
@@ -448,4 +452,17 @@ function ScopeModal({ profile, deptScope, onSave, onClose }) {
       </div>
     </div>
   )
+}
+
+// 계정 바꾼 기록 — 누구의 무엇을 바꿨는지 한 줄 (v4.312.3 교한 요청 — 사용 이력 넓히기)
+function logProfileChange(p, patch) {
+  const parts = []
+  if (patch.status) parts.push(patch.status === 'approved' ? '가입 승인' : patch.status === 'rejected' ? '가입 거절' : `상태 ${patch.status}`)
+  if ('role' in patch) parts.push(`권한 ${ROLE_LABEL[patch.role] || patch.role}`)
+  if ('dept' in patch) parts.push(`부서 ${patch.dept || '없음'}`)
+  if ('name' in patch) parts.push(`이름 ${patch.name}`)
+  if ('is_lead' in patch) parts.push(patch.is_lead ? '팀장 지정' : '팀장 해제')
+  if ('menu_scope' in patch) parts.push(Array.isArray(patch.menu_scope) && patch.menu_scope.length ? `메뉴 권한 ${patch.menu_scope.length}개` : '메뉴 권한 전체')
+  if (!parts.length) return
+  logActivity(patch.status === 'approved' ? 'create' : 'update', 'pm_profiles', p?.email || p?.id || null, `${p?.name || '(이름 없음)'} — ${parts.join(' · ')}`)
 }

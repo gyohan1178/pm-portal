@@ -7,6 +7,7 @@ import Layout from './components/layout/Layout'
 import Login from './pages/Login'
 import { pendingConsentPath } from './lib/oauthConsent'
 import { takeOauthResult, clearOauthResult, providerLabel } from './lib/oauth'
+import { noteLogin } from './lib/downloadLog'
 import { toastError, toastSuccess } from './lib/toast'
 import PendingApproval from './pages/PendingApproval'
 
@@ -122,6 +123,9 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === 'TOKEN_REFRESHED') return
       if (event === 'SIGNED_OUT') clearOauthResult()   // 지난 카카오 안내가 로그인 화면에 다시 뜨지 않게
+      // 실제 로그인만 활동 이력에 (v4.312.3) — 비밀번호 로그인(앞서 로그아웃 상태) · 카카오 로그인 복귀(주소에 code/토큰)
+      //   새로 고침 · 다시 열기 때도 SIGNED_IN 이 오지만 그때는 uidRef 가 아직 모름(undefined) + 주소에 code 가 없다 → 안 셈
+      if (event === 'SIGNED_IN' && next?.user?.id && (uidRef.current === null || (uidRef.current === undefined && /[?#&](code|access_token)=/.test(window.location.href)))) noteLogin(next.user.id)
       // 로그아웃 · 다른 사람으로 로그인 → 앞 사람 데이터(내 프로필 · 권한 · 메뉴 숫자 · 할 일 …)를 비운다 (v4.115.1)
       //   같은 탭에서 다른 계정으로 들어가면 5분 동안 앞 사람 권한 · 이름이 남아 있던 것
       const uid = next?.user?.id || null
