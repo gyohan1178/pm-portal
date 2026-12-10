@@ -304,10 +304,29 @@ export default function QuotePriceReqs({ onPick }) {
   }
   // 견적 건별 묶음 (v4.311.5) — 회신 기한 빠른 건부터 · 보이는 부품이 없는 건은 뺀다
   //   한 부품이 여러 건에 들어 있으면 건마다 보인다 (단가는 한 번 넣으면 모두 반영)
-  const groups = useMemo(() => reqs.map((r) => {
-    const ps = shown.filter((p) => p.from.some((f) => f.rfq.id === r.id))
-    return { r, ps, leftN: ps.filter((p) => !p.priced).length }
-  }).filter((g) => g.ps.length), [reqs, shown])
+  // 머리글 정렬 (v4.311.6 · 교한 요청) — 부품 표는 머리글을 눌러, 건 목록은 위 정렬 줄로. 누를 때마다 ▲ ↔ ▼ · 고른 정렬은 기억
+  const [pSort, setPSort] = useState(() => { try { return JSON.parse(localStorage.getItem('priceReqs_psort') || 'null') || { k: '', d: 1 } } catch { return { k: '', d: 1 } } })
+  const [gSort, setGSort] = useState(() => { try { return JSON.parse(localStorage.getItem('priceReqs_gsort') || 'null') || { k: 'due', d: 1 } } catch { return { k: 'due', d: 1 } } })
+  const flip = (setter, key) => (k) => setter((o) => { const x = { k, d: o.k === k ? -o.d : 1 }; try { localStorage.setItem(key, JSON.stringify(x)) } catch { /* 기억 못 해도 됨 */ } return x })
+  const sortP = flip(setPSort, 'priceReqs_psort')
+  const sortG = flip(setGSort, 'priceReqs_gsort')
+  const cmp = (a, b) => (a == null || a === '' ? (b == null || b === '' ? 0 : 1) : b == null || b === '' ? -1   // 빈 값은 늘 아래
+    : typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'ko', { numeric: true }))
+  const pVal = (p, k, rid) => k === 'code' ? keyLabel(p.code)
+    : k === 'name' ? (p.item?.name || p.paste?.name || '')
+    : k === 'mfr' ? (p.item?.manufacturer || p.paste?.maker || '')
+    : k === 'rfq' ? (rid == null ? p.due : [...new Set(p.from.filter((f) => f.rfq.id === rid).map((f) => f.line.pn).filter(Boolean))].join(','))
+    : k === 'price' ? (p.priced ? Number(p.item.purchase_price) : null)
+    : k === 'note' ? (p.note?.note || '') : null
+  const sortParts = (ps, rid) => (pSort.k ? [...ps].sort((a, b) => { const x = pVal(a, pSort.k, rid), y = pVal(b, pSort.k, rid); const c = cmp(x, y); return (x == null || x === '' || y == null || y === '') ? c : c * pSort.d }) : ps)
+  const gVal = (g, k) => k === 'due' ? g.r.due_date : k === 'cs' ? csName(g.r.customer_code) : k === 'title' ? g.r.title : k === 'req' ? g.r.price_req_at : k === 'left' ? g.leftN : null
+  const groups = useMemo(() => {
+    const gs = reqs.map((r) => {
+      const ps = shown.filter((p) => p.from.some((f) => f.rfq.id === r.id))
+      return { r, ps, leftN: ps.filter((p) => !p.priced).length }
+    }).filter((g) => g.ps.length)
+    return gs.sort((a, b) => { const x = gVal(a, gSort.k), y = gVal(b, gSort.k); const c = cmp(x, y); return (x == null || x === '' || y == null || y === '') ? c : c * gSort.d })
+  }, [reqs, shown, gSort]) // eslint-disable-line react-hooks/exhaustive-deps
   const curG = view === 'req' && cur != null ? groups.find((g) => g.r.id === cur) || null : null
   // 들어간 건이 목록에서 빠지면(부품이 다 들어와 「남은 것만」에서 사라짐 · 요청 끝) 건 목록으로 돌아간다
   useEffect(() => { if (cur != null && !isLoading && !groups.some((g) => g.r.id === cur)) setCur(null) }, [cur, groups, isLoading])
@@ -318,6 +337,11 @@ export default function QuotePriceReqs({ onPick }) {
   const toggleChk = (code) => setChk((s) => { const x = new Set(s); x.has(code) ? x.delete(code) : x.add(code); return x })
 
   // 견적 건 아래 부품 줄 (v4.311.5) — 예전 평평한 목록의 한 줄과 같다 · 견적 불가 입력칸은 그 건 아래에서만 열림
+  // 머리글 정렬 단추 — 지금 정렬된 칸은 ▲ ▼ 표시
+  const sortH = (k, label) => (
+    <button type="button" onClick={() => sortP(k)} data-price-reqs-sort={k} title="눌러서 정렬 (다시 누르면 반대로)"
+      className={`font-bold hover:text-violet-700 ${pSort.k === k ? 'text-violet-700' : ''}`}>{label}{pSort.k === k ? (pSort.d > 0 ? ' ▲' : ' ▼') : ''}</button>
+  )
   const partRows = (p, r) => {   // r = 그 견적 건 (건별) · null = 품목별 보기
                   const rid = r ? r.id : null
                   // 이 견적 건에서 재견적으로 풀린 이전 견적 불가 (최근 것 먼저)
@@ -480,19 +504,28 @@ export default function QuotePriceReqs({ onPick }) {
               </div>
             )
           })()}
+          {view === 'req' && !curG && groups.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1 text-[11.5px]" data-price-reqs-gsort>
+              <span className="text-slate-400 mr-1">정렬</span>
+              {[['due', '회신 기한'], ['cs', '고객사'], ['title', '건명'], ['req', '요청일'], ['left', '남은 부품']].map(([k, label]) => (
+                <button key={k} type="button" onClick={() => sortG(k)} data-price-reqs-gsort-btn={k}
+                  className={`px-2 py-0.5 rounded-full border font-bold ${gSort.k === k ? 'bg-violet-50 border-violet-300 text-violet-700' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}>{label}{gSort.k === k ? (gSort.d > 0 ? ' ▲' : ' ▼') : ''}</button>
+              ))}
+            </div>
+          )}
           <div className="overflow-x-auto max-h-[520px] overflow-y-auto rounded-lg border border-slate-100" data-price-reqs-table>
             <table className="w-full min-w-[1080px] text-xs">
               {(view === 'part' || curG) && <thead className="bg-slate-50 text-slate-500 sticky top-0"><tr className="text-left">
                 <th className="pl-3 pr-1 py-2 w-8">{editable && <input type="checkbox" checked={allChk} disabled={!chkable.length} data-price-reqs-chk-all title="보이는 남은 부품 모두 고르기 · 풀기"
                   onChange={(e) => setChk(e.target.checked ? new Set(chkable.map((p) => p.code)) : new Set())} className="w-4 h-4 accent-rose-600" />}</th>
-                <th className="px-3 py-2 font-bold">품번 · 품명</th><th className="px-3 font-bold">제조사 · 제조사품번</th>
-                <th className="px-3 font-bold">{view === 'part' ? '견적 건 (고객사 · 회신 기한)' : '들어간 견적 품목'}</th><th className="px-3 font-bold text-right">현재 매입가</th>
-                <th className="px-3 font-bold" title="「단가 넣기」에서 적습니다 · 품목에 붙어 견적 작성 줄 비고에 자동 입력">📝 견적 특이사항</th><th className="px-3 font-bold"></th>
+                <th className="px-3 py-2 font-bold">{sortH("code", "품번")} · {sortH("name", "품명")}</th><th className="px-3 font-bold">{sortH("mfr", "제조사 · 제조사품번")}</th>
+                <th className="px-3 font-bold">{sortH("rfq", view === 'part' ? '견적 건 (고객사 · 회신 기한)' : '들어간 견적 품목')}</th><th className="px-3 font-bold text-right">{sortH("price", "현재 매입가")}</th>
+                <th className="px-3 font-bold" title="「단가 넣기」에서 적습니다 · 품목에 붙어 견적 작성 줄 비고에 자동 입력">{sortH("note", "📝 견적 특이사항")}</th><th className="px-3 font-bold"></th>
               </tr></thead>}
               <tbody>
                 {!groups.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-400">남은 부품이 없습니다 — 「🔍 다시 점검」을 눌러 견적 접수에 반영하세요</td></tr>}
-                {view === 'part' && shown.flatMap((p) => partRows(p, null))}
-                {curG && curG.ps.flatMap((p) => partRows(p, curG.r))}
+                {view === 'part' && sortParts(shown, null).flatMap((p) => partRows(p, null))}
+                {curG && sortParts(curG.ps, curG.r.id).flatMap((p) => partRows(p, curG.r))}
                 {view === 'req' && !curG && groups.map(({ r, ps, leftN }) => {
                   const d = r.due_date ? dday(r.due_date, today) : null
                   const gChk = ps.filter(canChk)
