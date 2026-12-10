@@ -43,6 +43,7 @@ export default function UserManagement() {
   const [myId, setMyId] = useState(null)
   const [scopeEdit, setScopeEdit] = useState(null) // 메뉴권한 편집 중인 프로필
   const [deptEdit, setDeptEdit] = useState(false)  // 부서별 기본 권한 창 (v4.310.0)
+  const [pwOpen, setPwOpen] = useState(false)       // 🔑 비밀번호 다시 정하기 창 (v4.313.1)
   const [deptScope, setDeptScopeState] = useState(() => getDeptScope())
   useEffect(() => { loadDeptScope().then((v) => setDeptScopeState(v)) }, [])
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setMyId(data?.user?.id)) }, [])
@@ -142,8 +143,10 @@ export default function UserManagement() {
             className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap ${tab === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500'}`}>{label}</button>
         ))}
       </div>
+        <button data-pw-reset-open onClick={() => setPwOpen(true)}
+          className="ml-auto px-3 py-1.5 text-xs font-bold rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100">🔑 비밀번호 다시 정하기</button>
         <button data-dept-scope-open onClick={() => setDeptEdit(true)}
-          className="ml-auto px-3 py-1.5 text-xs font-bold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">🏢 부서별 기본 권한</button>
+          className="px-3 py-1.5 text-xs font-bold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">🏢 부서별 기본 권한</button>
       </div>
 
       {kakao && tab === 'active' && targets.length > 0 && (
@@ -285,6 +288,7 @@ export default function UserManagement() {
         </>
       )}
       {scopeEdit && <ScopeModal profile={scopeEdit} deptScope={deptScope} onSave={saveScope} onClose={() => setScopeEdit(null)} />}
+      {pwOpen && <PasswordResetModal people={active} onClose={() => setPwOpen(false)} />}
       {deptEdit && <DeptScopeModal value={deptScope} onClose={() => setDeptEdit(false)}
         onSaved={(v) => { setDeptScope(v); setDeptScopeState(v); qc.invalidateQueries({ queryKey: ['profiles'] }); qc.invalidateQueries({ queryKey: ['myProfile'] }); qc.invalidateQueries({ queryKey: ['profile'] }); setDeptEdit(false) }} />}
     </div>
@@ -314,6 +318,89 @@ const SCREENS = [
   ...CS_SCREENS,
 ]
 const secLabel = (k) => SECTIONS.find((s) => s.key === k)?.label || k
+
+// 🔑 비밀번호 다시 정하기 (v4.313.1 교한 요청) — 서버 이전 뒤 로그인이 풀렸는데 비밀번호를 잊은 사람
+//   JS 포털 계정(사람 고르기) · 하네스 공정관리 계정(아이디 → 하네스와 같은 방식으로 로그인 이메일) 둘 다
+//   관리자만 (DB 함수 pm_admin_set_password 도 관리자 확인) · 비밀번호 값은 어디에도 저장 · 기록하지 않는다
+function harnessEmail(id) {   // 하네스 AUTH.makeEmail 과 똑같이 — 글자마다 UTF-16 값을 16진수로 이어 붙임
+  const s = String(id || '').trim(); let hex = ''
+  for (let i = 0; i < s.length; i++) hex += s.charCodeAt(i).toString(16)
+  return 'u' + hex + '@jinsun.local'
+}
+function PasswordResetModal({ people, onClose }) {
+  const [kind, setKind] = useState('portal')   // portal | harness
+  const [who, setWho] = useState('')
+  const [hid, setHid] = useState('')
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(null)
+  const list = [...people].filter((p) => p.email && p.role !== 'admin').sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'))
+  const target = kind === 'portal' ? list.find((p) => p.id === who) : null
+  const email = kind === 'portal' ? (target?.email || '') : (hid.trim() ? harnessEmail(hid) : '')
+  const label = kind === 'portal' ? (target ? `${target.name || target.email} (JS 포털)` : '') : (hid.trim() ? `${hid.trim()} (하네스 공정관리)` : '')
+  const ok = !!email && pw.length >= 6 && !busy
+  async function save() {
+    if (!ok) return
+    if (!window.confirm(`${label} 의 비밀번호를 지금 넣은 것으로 바꿉니다.\n\n본인에게 새 비밀번호를 직접 알려 주세요.`)) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('pm_admin_set_password', { p_email: email, p_password: pw })
+    setBusy(false)
+    if (error) {
+      toastError(/function .*pm_admin_set_password|schema cache/i.test(error.message) ? '서버 준비가 아직입니다 — 비밀번호다시정하기 SQL 을 먼저 실행하세요' : '비밀번호 바꾸기 실패 — ' + error.message)
+      return
+    }
+    setDone({ label, name: data?.name, kind })
+    setPw('')
+    toastSuccess('비밀번호를 바꿨습니다')
+  }
+  const inp = 'w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200'
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-5" data-pw-reset-modal>
+        <h3 className="text-base font-bold text-slate-800 mb-1">🔑 비밀번호 다시 정하기</h3>
+        <p className="text-xs text-slate-400 mb-3 leading-relaxed">비밀번호를 잊은 사람에게 새 비밀번호를 정해 줍니다. 바꾼 뒤 본인에게 직접 알려 주세요.<br />카카오를 연결한 사람은 비밀번호 없이 「카카오로 로그인」만 누르면 됩니다.</p>
+        {done ? (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800 space-y-1" data-pw-reset-done>
+            <p className="font-bold">✓ {done.label} — 비밀번호를 바꿨습니다</p>
+            <p className="text-[12.5px] text-emerald-700">{done.kind === 'portal'
+              ? '본인에게: 이메일 + 새 비밀번호로 로그인 → 안내 창에서 카카오 연결 (다음부터 카카오 버튼만)'
+              : '본인에게: 하네스 화면에서 아이디 + 새 비밀번호로 로그인'}</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex gap-1 bg-slate-100 rounded-lg p-1 text-xs font-semibold">
+              {[['portal', 'JS 포털'], ['harness', '하네스 공정관리']].map(([k, t]) => (
+                <button key={k} type="button" data-pw-kind={k} onClick={() => setKind(k)}
+                  className={`flex-1 py-1.5 rounded-md ${kind === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500'}`}>{t}</button>
+              ))}
+            </div>
+            {kind === 'portal' ? (
+              <label className="block"><span className="block text-xs font-bold text-slate-500 mb-1">누구</span>
+                <select value={who} onChange={(e) => setWho(e.target.value)} className={inp} data-pw-who>
+                  <option value="">사람 고르기</option>
+                  {list.map((p) => <option key={p.id} value={p.id}>{p.name || '(이름 없음)'} · {p.dept || '-'} · {p.email}</option>)}
+                </select>
+              </label>
+            ) : (
+              <label className="block"><span className="block text-xs font-bold text-slate-500 mb-1">하네스 아이디 <span className="font-normal text-slate-400">(로그인할 때 치는 아이디 그대로 · 예: 검사1)</span></span>
+                <input value={hid} onChange={(e) => setHid(e.target.value)} className={inp} placeholder="아이디" data-pw-hid />
+              </label>
+            )}
+            <label className="block"><span className="block text-xs font-bold text-slate-500 mb-1">새 비밀번호 <span className="font-normal text-slate-400">(6자 이상 · 본인에게 알려 줄 것)</span></span>
+              <input value={pw} onChange={(e) => setPw(e.target.value)} className={inp} type="text" autoComplete="off" spellCheck={false} data-pw-new />
+            </label>
+            <p className="text-[11px] text-slate-400">포털 관리자 · 하네스 최고 관리자 계정은 여기서 못 바꿉니다. 바꾼 사실은 활동 이력에 남고, 비밀번호 값은 남지 않습니다.</p>
+          </div>
+        )}
+        <div className="flex gap-2 justify-end mt-4">
+          {done && <button type="button" onClick={() => { setDone(null); setWho(''); setHid('') }} className="px-3 py-1.5 text-sm font-semibold text-slate-600 rounded-lg hover:bg-slate-100">한 명 더</button>}
+          <button type="button" onClick={onClose} className="px-3 py-1.5 text-sm font-semibold text-slate-500 rounded-lg hover:bg-slate-100">{done ? '닫기' : '취소'}</button>
+          {!done && <button type="button" onClick={save} disabled={!ok} data-pw-save className="px-3 py-1.5 text-sm font-bold text-white bg-amber-600 rounded-lg hover:bg-amber-700 disabled:opacity-40">{busy ? '바꾸는 중…' : '비밀번호 바꾸기'}</button>}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 // 부서별 기본 권한 — 부서 × 분류 체크표 · pm_settings 에 저장 (v4.310.0)
 function DeptScopeModal({ value, onClose, onSaved }) {
