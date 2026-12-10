@@ -1,25 +1,26 @@
 // 🤖 AI 제안함 (v4.279.0) — Claude · ChatGPT 커넥터가 넣은 「제안」을 사람이 승인해 반영한다 (구매자재팀만)
 //   납기 회신 → pm_po_set_vendor_date (📅 납기 바꾸기와 같은 길 · 사유 · 기록) · 견적 단가 → saveQuotes (품목 단가 등록과 같은 길)
 //   승인 순서: pm_ai_claim(잡기) → 반영 → pm_ai_finish('승인') · 반영이 실패하면 pm_ai_finish('대기') 로 되돌린다
+//   가공물 입고일자 + 메모 (v4.315.0 · 12/10 교한) → pm_prod_set_arrival (입고일자 · 비고만 · 줄마다 변경 이력) · SQL: AI제안함_생산관리입고일_반영_261210.sql
 //   넣은 사람 · 담당자 · 팀장만 승인 · 거절 · 팀장은 「넘기기」 · 7일 지나면 만료 · SQL: AI제안함_반영_261202.sql
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useMe } from '../hooks/useProfile'
-import { AI_PROP_KEY, AI_CLIENTS, AI_TEAM, aiTeamOk, aiLeadOk, aiCanAct, dueLineState, groupByDate } from '../lib/aiProposals'
+import { AI_PROP_KEY, AI_CLIENTS, AI_TEAM, aiTeamOk, aiLeadOk, aiCanAct, dueLineState, prodLineState, groupByDate } from '../lib/aiProposals'
 import { saveQuotes } from '../lib/quoteBulk'
 import { refreshProcurement } from '../lib/refresh'
 import { toastError, toastSuccess } from '../lib/toast'
 import { kstDT } from '../lib/utils'
 import AiGuide, { aiGuideSeen } from '../components/AiGuide'
 
-const KIND = { due: ['📅 납기 회신', 'bg-sky-50 text-sky-700'], quote: ['💲 견적 단가', 'bg-amber-50 text-amber-700'] }
+const KIND = { due: ['📅 납기 회신', 'bg-sky-50 text-sky-700'], quote: ['💲 견적 단가', 'bg-amber-50 text-amber-700'], prod: ['🏭 가공물 입고', 'bg-emerald-50 text-emerald-700'] }
 const ST = { 대기: 'bg-violet-50 text-violet-700', 처리중: 'bg-amber-50 text-amber-700', 승인: 'bg-emerald-50 text-emerald-700', 거절: 'bg-slate-100 text-slate-500', 만료: 'bg-slate-100 text-slate-400' }
 const md = (d) => (d ? String(d).slice(5, 10).replace('-', '/') : '-')
 const won = (n) => (n == null || n === '' ? '-' : `${Number(n).toLocaleString('ko-KR')}원`)
 const ageDays = (t) => (Date.now() - new Date(t).getTime()) / 864e5
 const noTable = (e) => e && (e.code === '42P01' || e.code === 'PGRST205' || /pm_ai_proposals/.test(e.message || '') && /does not exist|schema cache/.test(e.message || ''))
-const fnErr = (e) => (e?.message || String(e)).replace(/^.*?ERROR:\s*/, '')
+const fnErr = (e) => (e?.code === 'PGRST202' && /pm_prod_set_arrival/.test(e?.message || '') ? 'SQL(AI제안함_생산관리입고일_반영_261210.sql)을 먼저 실행해야 합니다' : (e?.message || String(e)).replace(/^.*?ERROR:\s*/, ''))
 
 export default function AiProposals() {
   const me = useMe()
@@ -79,7 +80,7 @@ export default function AiProposals() {
           <button type="button" onClick={() => setGuide(true)} data-ai-guide-open title="AI 연결 사용법 다시 보기"
             className="ml-auto h-8 px-3 rounded-lg text-[12.5px] font-bold bg-[#eeebfd] text-[#6c5ce7] hover:brightness-95 flex-none">📖 사용법</button>
         </div>
-        <p className="text-[12.5px] text-slate-500 break-keep">Claude · ChatGPT 가 준비한 변경입니다. <b className="text-slate-700">승인</b>을 눌러야 포털에 반영됩니다 (납기 바꾸기 · 품목 단가 등록과 같은 길로 · 기록이 남음). 넣은 사람 · 담당자 · 팀장만 승인할 수 있고, 7일이 지나면 만료됩니다.</p>
+        <p className="text-[12.5px] text-slate-500 break-keep">Claude · ChatGPT 가 준비한 변경입니다. <b className="text-slate-700">승인</b>을 눌러야 포털에 반영됩니다 (납기 바꾸기 · 품목 단가 등록 · 생산관리 가공물 입고일과 같은 길로 · 기록이 남음). 넣은 사람 · 담당자 · 팀장만 승인할 수 있고, 7일이 지나면 만료됩니다.</p>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {tabBtn('mine', '내 제안', mine.length)}
@@ -90,7 +91,7 @@ export default function AiProposals() {
       {noTable(err) ? <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">AI 제안함 SQL(AI제안함_반영_261202.sql)을 먼저 실행해야 합니다</p>
         : err ? <p className="text-sm text-rose-600">불러오지 못했습니다: {err.message}</p>
         : loading ? <div className="h-24 rounded-xl pm-skel" />
-        : !list.length ? <p className="text-sm text-slate-400 bg-white border border-slate-200 rounded-xl px-4 py-8 text-center" data-ai-empty>{tab === 'done' ? '처리한 제안이 없습니다' : '대기 중인 제안이 없습니다 — Claude · ChatGPT 에서 「납기 회신 반영해줘」 · 「견적 단가 넣어줘」라고 하면 여기로 옵니다'}</p>
+        : !list.length ? <p className="text-sm text-slate-400 bg-white border border-slate-200 rounded-xl px-4 py-8 text-center" data-ai-empty>{tab === 'done' ? '처리한 제안이 없습니다' : '대기 중인 제안이 없습니다 — Claude · ChatGPT 에서 「납기 회신 반영해줘」 · 「견적 단가 넣어줘」 · 「가공물 분할 입고일 넣어줘」라고 하면 여기로 옵니다'}</p>
         : list.map((p) => <Card key={p.id} p={p} me={me} lead={lead} team={team.data || []} onChanged={refresh} qc={qc} />)}
     </div>
   )
@@ -103,19 +104,23 @@ function Card({ p, me, lead, team, onChanged, qc }) {
   const isOpen = ['대기', '처리중'].includes(p.status)
   const canAct = aiCanAct(me, p)
   // 납기: 지금 발주 상태 (제안 뒤 바뀌었는지)
+  //   생산관리: 지금 입고일 · 메모 (제안 뒤 바뀌었는지 · 이미 반영됐는지)
+  const live = p.kind === 'due' || p.kind === 'prod'
   const cur = useQuery({
-    queryKey: [AI_PROP_KEY, 'po', p.id], enabled: p.kind === 'due' && isOpen, staleTime: 30 * 1000,
+    queryKey: [AI_PROP_KEY, p.kind === 'prod' ? 'prod' : 'po', p.id], enabled: live && isOpen, staleTime: 30 * 1000,
     queryFn: async () => {
-      const ids = lines.map((l) => l.po_id).filter(Boolean)
+      const ids = lines.map((l) => (p.kind === 'prod' ? l.id : l.po_id)).filter(Boolean)
       if (!ids.length) return {}
-      const { data, error } = await supabase.from('purchase_orders').select('id,po_number,vendor_date,promise_date,status,qty_remaining').in('id', ids)
+      const { data, error } = p.kind === 'prod'
+        ? await supabase.from('production').select('id,status,arrival_date,memo').in('id', ids)
+        : await supabase.from('purchase_orders').select('id,po_number,vendor_date,promise_date,status,qty_remaining').in('id', ids)
       if (error) throw error
       return Object.fromEntries((data || []).map((x) => [x.id, x]))
     },
   })
-  const waitCur = p.kind === 'due' && isOpen && !cur.isSuccess
-  const state = (l) => (p.kind === 'due' ? (cur.data ? dueLineState(l, cur.data[l.po_id]) : { off: false }) : { off: false })
-  const keyOf = (l, i) => (p.kind === 'due' ? l.po_id : `${l.item_id}#${i}`)
+  const waitCur = live && isOpen && !cur.isSuccess
+  const state = (l) => (!cur.data ? { off: false } : p.kind === 'due' ? dueLineState(l, cur.data[l.po_id]) : p.kind === 'prod' ? prodLineState(l, cur.data[l.id]) : { off: false })
+  const keyOf = (l, i) => (p.kind === 'due' ? l.po_id : p.kind === 'prod' ? l.id : `${l.item_id}#${i}`)
   const [pick, setPick] = useState(() => new Set(lines.map(keyOf)))
   const [upd, setUpd] = useState(() => Object.fromEntries(lines.map((l, i) => [keyOf(l, i), !!l.update_price])))
   const chosen = lines.filter((l, i) => pick.has(keyOf(l, i)) && !state(l).off)
@@ -125,7 +130,7 @@ function Card({ p, me, lead, team, onChanged, qc }) {
     if (busy || !chosen.length || waitCur) return
     if (p.status === '처리중' && !window.confirm(p.kind === 'quote'
       ? '이 제안은 처리 중에 멈췄습니다. 견적이 이미 들어갔을 수 있으니 「품목 단가 등록 · 견적 이력」에서 먼저 확인하세요.\n그래도 다시 반영할까요?'
-      : '이 제안은 처리 중에 멈췄습니다. 이미 같은 날짜가 된 줄은 빠지고 나머지만 반영합니다. 다시 반영할까요?')) return
+      : '이 제안은 처리 중에 멈췄습니다. 이미 같은 값이 된 줄은 빠지고 나머지만 반영합니다. 다시 반영할까요?')) return
     setBusy(true)
     const { error: ce } = await supabase.rpc('pm_ai_claim', { p_id: p.id })
     if (ce) { setBusy(false); toastError('처리를 시작하지 못했습니다: ' + fnErr(ce)); onChanged(); return }
@@ -140,6 +145,14 @@ function Card({ p, me, lead, team, onChanged, qc }) {
         }
         refreshProcurement(qc)
         qc.invalidateQueries({ queryKey: ['purchase'], exact: false })
+      } else if (p.kind === 'prod') {
+        const { data, error } = await supabase.rpc('pm_prod_set_arrival', {
+          p_rows: chosen.map((l) => ({ id: l.id, new_date: l.new_date || null, memo: l.memo || null })),
+          p_reason: `${pay.reason || 'AI 제안'} (AI 제안 #${p.id})`,
+        })
+        if (error) throw error
+        done.push({ n: Number(data) || 0, ids: chosen.map((l) => l.id) })
+        qc.invalidateQueries({ queryKey: ['production'], exact: false })
       } else {
         await saveQuotes(chosen.map((l, i) => ({ item_id: l.item_id, unit_price: l.unit_price, lead_time: l.lead_time, moq: l.moq, updatePrice: !!upd[keyOf(l, lines.indexOf(l))] })),
           { vendorId: pay.vendor_id, quoteDate: pay.quote_date, validUntil: pay.valid_until, memo: [pay.memo, `AI 제안 #${p.id}`].filter(Boolean).join(' · '), onSaved: () => { quotesSaved = true } })
@@ -159,7 +172,7 @@ function Card({ p, me, lead, team, onChanged, qc }) {
     const { error: fe } = await supabase.rpc('pm_ai_finish', { p_id: p.id, p_status: '승인', p_result: { applied: done, picked: chosen.length, of: lines.length } })
     setBusy(false); onChanged()
     if (fe) toastError('반영은 됐지만 제안 상태를 못 바꿨습니다: ' + fnErr(fe))
-    else toastSuccess(p.kind === 'due' ? `${done.reduce((s, x) => s + x.n, 0)}줄 받을 날 변경` : `견적 ${chosen.length}품목 저장`)
+    else toastSuccess(p.kind === 'due' ? `${done.reduce((s, x) => s + x.n, 0)}줄 받을 날 변경` : p.kind === 'prod' ? `생산관리 ${done[0]?.n ?? 0}줄 가공물 입고 · 메모 변경` : `견적 ${chosen.length}품목 저장`)
   }
   async function reject() {
     if (busy) return
@@ -189,7 +202,7 @@ function Card({ p, me, lead, team, onChanged, qc }) {
         <span className="basis-full md:basis-auto md:ml-auto text-[11px] text-slate-400 md:whitespace-nowrap">#{p.id} · {AI_CLIENTS[p.client_id] || 'AI'} · {p.created_name || '-'} · {kstDT(p.created_at)}{old ? ' · ⏰ 밀림' : ''}</span>
       </div>
       <div className="text-[11.5px] text-slate-500 mt-0.5">
-        {p.kind === 'due' ? <>사유 「{pay.reason}」</> : <>{pay.vendor} · 견적일 {pay.quote_date}{pay.valid_until ? ` · 유효 ${pay.valid_until}` : ''}{pay.memo ? ` · ${pay.memo}` : ''}</>}
+        {p.kind === 'due' || p.kind === 'prod' ? <>사유 「{pay.reason}」</> : <>{pay.vendor} · 견적일 {pay.quote_date}{pay.valid_until ? ` · 유효 ${pay.valid_until}` : ''}{pay.memo ? ` · ${pay.memo}` : ''}</>}
         {' · '}담당 <b className="text-slate-700">{p.assignee_name || '-'}</b>
         {!isOpen && p.decided_name && <> · {p.status} {p.decided_name} {kstDT(p.decided_at)}</>}
         {p.note && <> · <span className="text-amber-700">{p.note}</span></>}
@@ -208,6 +221,12 @@ function Card({ p, me, lead, team, onChanged, qc }) {
                     <td className="py-1 pr-3 whitespace-nowrap">{l.std_code} <span className="text-slate-400">{l.item_name}</span></td>
                     <td className="py-1 pr-3 whitespace-nowrap">잔량 {Number(l.qty_remaining || 0).toLocaleString('ko-KR')}{l.qty_ordered ? `/${Number(l.qty_ordered).toLocaleString('ko-KR')}` : ''}</td>
                     <td className="py-1 pr-3 whitespace-nowrap"><span className="text-slate-400 line-through">{md(l.old_vendor_date || l.promise_date)}</span> → <b className="text-violet-700">{md(l.new_date)}</b></td>
+                  </>) : p.kind === 'prod' ? (<>
+                    <td className="py-1 pr-3 font-mono whitespace-nowrap">{l.pn} <b className="text-slate-700">{l.hogi}</b></td>
+                    <td className="py-1 pr-3 whitespace-nowrap">입고 {l.new_date ? <><span className="text-slate-400 line-through">{md(l.old_date)}</span> → <b className="text-violet-700">{md(l.new_date)}</b></> : <span className="text-slate-400">{md(l.old_date)} 그대로</span>}</td>
+                    <td className="py-1 pr-3 text-[11.5px] min-w-[140px] max-w-[260px]">{l.memo ? <span className="break-keep">메모 {l.old_memo && <span className="text-slate-400 line-through mr-1">{l.old_memo}</span>}<b className="text-violet-700">{l.memo}</b></span> : ''}</td>
+                    <td className="py-1 pr-3 whitespace-nowrap text-slate-500">{l.status}{l.req_date ? ` · 납기 ${md(l.req_date)}` : ''}</td>
+                    <td className="py-1 pr-3 text-slate-500 max-w-[200px] truncate" title={l.name}>{l.customer_code ? `${l.customer_code} · ` : ''}{l.name}</td>
                   </>) : (<>
                     <td className="py-1 pr-3 font-mono whitespace-nowrap">{l.std_code}</td>
                     <td className="py-1 pr-3 text-slate-500 max-w-[260px] truncate">{l.name}</td>
@@ -226,7 +245,7 @@ function Card({ p, me, lead, team, onChanged, qc }) {
         <div className="flex flex-wrap items-center gap-1.5 mt-2">
           {canAct ? (<>
             <button type="button" onClick={approve} disabled={busy || !chosen.length || waitCur} data-ai-approve
-              className="h-8 px-3 rounded-lg bg-violet-600 text-white text-[12.5px] font-bold disabled:opacity-40">{waitCur ? '발주 확인 중…' : p.status === '처리중' ? `⚠ 멈춘 처리 다시 (${chosen.length})` : `✔ 승인 (${chosen.length}${p.kind === 'due' ? '줄' : '품목'} 반영)`}</button>
+              className="h-8 px-3 rounded-lg bg-violet-600 text-white text-[12.5px] font-bold disabled:opacity-40">{waitCur ? (p.kind === 'prod' ? '생산관리 확인 중…' : '발주 확인 중…') : p.status === '처리중' ? `⚠ 멈춘 처리 다시 (${chosen.length})` : `✔ 승인 (${chosen.length}${p.kind === 'quote' ? '품목' : '줄'} 반영)`}</button>
             <button type="button" onClick={reject} disabled={busy} data-ai-reject className="h-8 px-3 rounded-lg border border-slate-200 text-[12.5px] font-bold text-slate-500 hover:bg-slate-50">✕ 거절</button>
           </>) : <span className="text-[11.5px] text-slate-400">넣은 사람 · 담당자 · 팀장만 승인할 수 있습니다</span>}
           {lead && p.status === '대기' && (
