@@ -59,6 +59,14 @@ function useFlowFresh(profile, on) {
 }
 
 // 즐겨찾기에 표시할 이름·아이콘
+// 내 메뉴 이름 (v4.311.7) — 고객사 주소(/customer/ax/purchase 처럼)는 MENU_META 에 없어 주소가 그대로 보였다 → 화면 이름으로
+const CS_SUB_META = { cpo: ['📑', '고객사 PO'], short: ['⚠', '부족자재'], purchase: ['🛒', '구매발주'], bom: ['🧬', 'BOM'], reqbom: ['🔢', '소요량 조회'], forecast: ['📈', '포캐스트'] }
+function favMeta(to) {
+  if (MENU_META[to]) return MENU_META[to]
+  const m = /^\/customer\/[^/]+\/([^/?#]+)/.exec(String(to || ''))
+  if (m && CS_SUB_META[m[1]]) return CS_SUB_META[m[1]]
+  return ['📌', String(to || '').split('/').filter(Boolean).pop() || to]
+}
 export const MENU_META = {
   '/restore': ['↩','삭제 기록'],
   '/quality/lot': ['🏷','로트 관리'],
@@ -321,7 +329,7 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const link = (
     <NavLink to={to} end={end} onClick={onNavigate}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[10px] text-[16px] md:text-[16px] font-semibold tracking-[-0.2px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px] font-medium'} relative transition-colors
+        `flex items-center gap-2.5 px-4 ${rail ? 'py-[11px] md:py-[8px] text-[16px] md:text-[14px] font-semibold tracking-[-0.2px]' : 'py-[11px] md:py-[5px] text-[15px] md:text-[13px] font-medium'} relative transition-colors
         ${isActive || alsoOn
           ? 'text-indigo-600 bg-indigo-50 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.5 before:bg-indigo-600 before:rounded-r'
           : line ? 'text-slate-700 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
@@ -735,7 +743,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     )}
   </>)
   const favList = favorites.map(to => {
-    const [ic, label] = MENU_META[to] || ['📌', to]
+    const [ic, label] = favMeta(to)
     return <MenuItem key={to} to={to} icon={ic} onNavigate={onNavigate}>{label}</MenuItem>
   })
   const prefsBar = (<>
@@ -804,7 +812,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             {!railOn && <BrandMark />}
-            {railOn && <span className="flex items-center gap-2 text-[16px] font-extrabold text-slate-800 truncate"><LineIcon e={RAIL_GROUPS[curKey]?.icon} size={19} />{String(RAIL_GROUPS[curKey]?.title || '').replace(/^\S+\s/, '')}</span>}
+            {railOn && <span className="flex items-center gap-2 text-[15px] font-extrabold text-slate-800 truncate"><LineIcon e={RAIL_GROUPS[curKey]?.icon} size={19} />{String(RAIL_GROUPS[curKey]?.title || '').replace(/^\S+\s/, '')}</span>}
             {/* 버전 — 배포 반영 확인을 맨 아래까지 안 내려도 되게 로고 옆에 (v4.240.0) */}
             {!railOn && (
             <button data-ver-top onClick={() => setShowChangelog(true)} title="업데이트 이력 보기"

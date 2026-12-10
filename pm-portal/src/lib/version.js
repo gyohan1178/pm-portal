@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.311.6'
+export const APP_VERSION = 'v4.311.7'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,14 @@ export const APP_VERSION = 'v4.311.6'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.311.7',
+    date: '2026-12-10',
+    changes: [
+      '⭐ 내 메뉴 — 구매발주(고객사 주소 화면)를 넣으면 「/customer/ax/purchase」처럼 주소가 보이던 것 → 「🛒 구매발주」로 (고객사 PO · 부족자재 · BOM · 소요량 · 포캐스트도 같이)',
+      '새 메뉴 왼쪽 메뉴 글씨 16px → 14px · 줄 간격 조금 줄임 · 분류 제목 15px — 본 화면 글씨와 차이가 너무 크다는 의견 (교한)',
+    ],
+  },
   {
     version: 'v4.311.6',
     date: '2026-12-10',
