@@ -920,10 +920,10 @@ export default function MaterialRequest() {
           desc: '모자란 만큼만 담으면 재고 · 걸린 발주 잔량 · 이미 담기함에 있는 수량을 뺀 수량만 담깁니다. Esc 를 누르면 아무것도 안 담습니다.',
           items: has.slice(0, 6).map(x => { const j = poJ.get(x.item_id); return `${x.std_code || x.item_name} — 잔량 ${n(j.rem)}${j.eta ? ` · 입고 ${j.eta.slice(5).replace('-', '/')}${j.late ? ' (지남)' : ''}` : ''}${j.short ? ` · ${n(j.short)} 부족` : ''}` }),
           more: Math.max(0, has.length - 6),
-          okText: `모자란 만큼만 담기 (${n(need.length)}줄)`, cancelText: '그래도 다 담기',
+          okText: `요청 수량 다 담기 (${n(checked.length)}줄)`, cancelText: `모자란 만큼만 (${n(need.length)}줄)`,
         })
         if (r === null) return
-        if (r) rows = need
+        if (!r) rows = need   // v4.311.9 기본(확인) = 다 담기 · 취소 = 모자란 만큼만
       }
       if (!rows.length) { toastError('고른 줄은 재고나 걸린 발주로 충분합니다 — 담을 것이 없습니다'); return }
     }
@@ -2336,18 +2336,19 @@ ${groups.map(sheet).join('\n')}
                 <button onClick={() => doIssue(true)} data-mr-issue
                   title="재고에서 빼고 출고 이력을 남깁니다 — 재고가 모자라도 진행하고 그만큼 재고가 마이너스로 보입니다"
                   className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50">불출 처리</button>
-                {poJ && (() => { const k = shortRows(checked, poJ).length; return (
-                  <button onClick={() => doOrder(true)} disabled={!k} data-order-need
-                    title="재고와 이미 걸린 발주 잔량을 빼고 모자란 수량만 담기함에 넣습니다"
-                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-indigo-600 text-white bg-indigo-600 disabled:opacity-40">🛒 발주 필요분만 담기{k ? ` (${n(k)})` : ''}</button>) })()}
+                {/* v4.311.9 기본 = 요청 수량 전부 담기 (교한) — 필요분만은 더보기로 */}
+                <button onClick={() => doOrder(false)} data-order-all
+                  title="요청 수량을 그대로 담기함에 넣습니다 (일부 불출된 줄은 남은 수량). 납기·구매처·단가를 채운 뒤 한꺼번에 등록합니다"
+                  className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-indigo-600 text-white bg-indigo-600">🛒 발주 담기</button>
                 <button onClick={() => changeStatus('반려')} data-mr-reject
                   className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 text-slate-500 bg-white">반려</button>
-                <BarMenu id="more" right open={barMenu} setOpen={setBarMenu} data-req-more label="⋯ 더보기 ▾" title="불출 가능일 · 부서 변경 · 발주 담기 · 코드 부여 요청 · 되돌리기"
+                <BarMenu id="more" right open={barMenu} setOpen={setBarMenu} data-req-more label="⋯ 더보기 ▾" title="불출 가능일 · 부서 변경 · 발주 필요분만 담기 · 코드 부여 요청 · 되돌리기"
                   cls="border-slate-300 text-slate-600 bg-white">
                   <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold text-slate-400">처리</p>
                   <MenuBtn onClick={openReady} title="현장이 언제 준비되는지 알 수 있게 날짜를 회신합니다">📅 불출 가능일</MenuBtn>
                   <MenuBtn onClick={openReassign} title="우리 팀 일이 아닌 요청을 다른 팀으로 넘깁니다">🔀 부서 변경</MenuBtn>
-                  <MenuBtn onClick={() => doOrder(false)} title="바로 발주하지 않고 담기함에 넣습니다. 납기·구매처·단가를 채운 뒤 한꺼번에 등록합니다">🛒 발주 담기 (전량)</MenuBtn>
+                  {poJ && (() => { const k = shortRows(checked, poJ).length; return (
+                    <MenuBtn onClick={() => doOrder(true)} disabled={!k} data-order-need title="재고와 이미 걸린 발주 잔량을 빼고 모자란 수량만 담기함에 넣습니다">🛒 발주 필요분만 담기{k ? ` (${n(k)})` : ''}</MenuBtn>) })()}
                   <MenuBtn onClick={needCode} disabled={!checked.some(r => !r.item_id)} title="기준코드가 없어 처리할 수 없는 건입니다. 코드 부여를 요청합니다">🏷 코드 부여 요청</MenuBtn>
                   <p className="px-2.5 pt-1.5 pb-0.5 text-[10px] font-bold text-slate-400 border-t border-slate-100 mt-1">되돌리기</p>
                   <MenuBtn onClick={undoReject} disabled={!checked.some(r => r.status === '반려')} title="반려를 취소하고 요청 상태로 되돌립니다">↩ 반려 취소</MenuBtn>
