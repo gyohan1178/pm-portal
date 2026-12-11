@@ -1,222 +1,476 @@
 import PageHead from '../components/PageHead'
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import AnalysisTabs from '../components/AnalysisTabs'
+import { useMemo, useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import { fetchAll } from '../lib/paginate'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { ResizableTable } from '../components/ResizableTable'
-import { useTableSort } from '../hooks/useTableSort'
 import { SkelBar } from '../components/ux/Skeleton'
 import InfoTip from '../components/ux/InfoTip'
+import { downloadSheet } from '../lib/exportSheet'
+import { toastError } from '../lib/toast'
 
-// 매출 대시보드 — 고객사 PO(order_type='customer_po') 기반 월별·고객사별 매출 현황
-const CS_COLOR = { AXCELIS:'#4F46E5', Edwards:'#3B82F6', VM:'#059669', CSK:'#D97706' }
-const csColor = n => CS_COLOR[n] || '#94a3b8'
-const fmtEok = v => (v/1e8).toFixed(2)
+// 📊 경영 대시보드 (예전 「매출 대시보드」 · v4.316.0 · 2026-12-11 교한)
+//   매출 = 수주대장 (pm_order_sales_monthly) — 납품한 수량은 납품일 달 「완료」, 남은 수량은 납기 달 「예정」
+//   매입 = 이카운트 구매 확정 (pm_ecount_monthly 공급가) + 발주 미입고 (pm_pending_purchase_monthly 「예정」)
+//   대표님 보고용 — 고객사 · 기간 필터, 종합(매출 vs 매입) · 매출 · 매입 세 보기.
+//   ⚠ 「매출 − 매입」은 이익이 아니다 (자재비만 뺀 값). 하네스 공통 매입은 고객사로 나누지 않는다.
+//   색은 dataviz 검사기 통과한 순서 (2026-12-11) — 보라는 포털 주요 버튼 전용이라 고객사 색으로 안 씀.
 
-// ⚠ 예전엔 .limit(20000) 이었지만 Supabase 는 한 번에 1000행까지만 준다 — 순서도 없어서
-//   불러올 때마다 다른 1000행이 와서 매출 숫자가 왔다갔다했다 (pm_sales 2,820행, 2026-10-26).
-//   고유 id 순서로 끝까지 나눠 받는다 (fetchAll).
-async function fetchSales() {
-  const [pos, { data: css }, sales] = await Promise.all([
-    fetchAll(() => supabase.from('purchase_orders')
-      .select('id,customer_id,ccn,qty_ordered,unit_price,promise_date,order_date,status,issued')
-      .eq('order_type','customer_po').order('id')),
-    supabase.from('customers').select('id,name'),
-    fetchAll(() => supabase.from('pm_sales').select('id,part_no,qty,unit_price,ccn,promise_date,status_note,customer_code,updated_at').order('id')),
+const CUST = ['Edwards', 'AXCELIS', 'VM', 'CSK', '기타']
+const COMMON = '하네스 공통'
+const COLOR = { Edwards: '#257de0', AXCELIS: '#f47230', VM: '#00b894', CSK: '#f2a600', 기타: '#ee7fac', [COMMON]: '#008a17' }
+const C_SALES = '#257de0', C_BUY = '#f47230'
+const SALES_CS = { AX: 'AXCELIS', ED: 'Edwards', VM: 'VM', CSK: 'CSK', ETC: '기타' }
+const BUY_CS = { 에드워드: 'Edwards', 엑셀리스: 'AXCELIS', VM: 'VM', CSK: 'CSK', 하네스: COMMON, 기타: '기타' }
+const M = [...Array(12)].map((_, i) => `${i + 1}월`)
+const PRE = [['연간', 0, 11], ['상반기', 0, 5], ['하반기', 6, 11], ['1분기', 0, 2], ['2분기', 3, 5], ['3분기', 6, 8], ['4분기', 9, 11]]
+const MEM = 'salesDash.v2'   // 고객사 · 보기만 기억 (기간은 기억 안 함)
+
+const eok = (v) => (v / 1e8).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')
+const z12 = () => Array(12).fill(0)
+const sum = (a) => a.reduce((x, y) => x + y, 0)
+
+async function fetchDash(year) {
+  const [s, b, p] = await Promise.all([
+    supabase.rpc('pm_order_sales_monthly', { p_year: year }),
+    supabase.rpc('pm_ecount_monthly', { p_year: year }),
+    supabase.rpc('pm_pending_purchase_monthly', { p_year: year }),
   ])
-  const csMap = Object.fromEntries((css||[]).map(c=>[c.id,c.name]))
-  // 진행중 PO (예정 매출) — pm_sales에 실적이 있으니 완료건 중복 피하려 '완료' 아닌 것만
-  //   v4.90.4 — 취소된 PO 는 예정 매출에서 뺀다 (고객사가 취소한 줄이 예정으로 잡히던 문제)
-  const poRows = (pos||[]).filter(p=>p.status!=='완료' && p.status!=='취소').map(p=>({
-    csName: csMap[p.customer_id]||'기타',
-    month: (p.promise_date||p.order_date||'').slice(0,7),
-    isUsd: (p.ccn||'').trim().toUpperCase() === 'B',
-    baseAmount: (Number(p.qty_ordered)||0) * (Number(p.unit_price)||0),
-    qty_ordered: p.qty_ordered, unit_price: p.unit_price,
-    done: false,   // 예정
-  })).filter(p=>p.month)
-  // pm_sales (실매출, 납품완료) — 취소 제외
-  const csCodeMap = { AX:'AXCELIS' }
-  const saleRows = (sales||[]).filter(r=>r.status_note!=='발주 취소').map(r=>({
-    csName: csCodeMap[r.customer_code]||r.customer_code||'AXCELIS',
-    month: (r.promise_date||'').slice(0,7),
-    isUsd: (r.ccn||'').trim().toUpperCase() === 'B',
-    baseAmount: (Number(r.qty)||0) * (Number(r.unit_price)||0),
-    qty_ordered: r.qty, unit_price: r.unit_price,
-    done: true,    // 실매출(완료)
-  })).filter(r=>r.month)
-  const lastUpdated = (sales||[]).reduce((mx,r)=> r.updated_at>mx?r.updated_at:mx, '')
-  return { rows: [...poRows, ...saleRows], lastUpdated }
+  return {
+    sales: s.data || [], salesErr: s.error?.message || null,
+    buy: b.data || [], buyErr: b.error?.message || null,
+    pend: p.data || [], pendErr: p.error?.message || null,
+  }
 }
 
+function readMem() { try { return JSON.parse(localStorage.getItem(MEM) || '{}') } catch { return {} } }
+
 export default function SalesDashboard() {
-  const { data: fetched, isLoading } = useQuery({ queryKey:['salesDash'], queryFn: fetchSales })
-  const rows = fetched?.rows || []
-  const lastUpdated = fetched?.lastUpdated || ''
-  const [year, setYear] = useState(String(new Date().getFullYear())) // 연도 선택
-  const [fx, setFx] = useState(1400) // USD→KRW 환율 (키인)
+  const nowY = new Date().getFullYear()
+  const [year, setYear] = useState(nowY)
+  const [fx, setFx] = useState(1400)
+  const mem = readMem()
+  const [tab, setTab] = useState(['all', 'sales', 'buy'].includes(mem.tab) ? mem.tab : 'all')
+  const [cs, setCs] = useState(['전체', ...CUST].includes(mem.cs) ? mem.cs : '전체')
+  const [m1, setM1] = useState(0)
+  const [m2, setM2] = useState(11)
+  const [tip, setTip] = useState(null)
+  useEffect(() => { try { localStorage.setItem(MEM, JSON.stringify({ tab, cs })) } catch { /* 저장 못 해도 화면은 그대로 */ } }, [tab, cs])
 
-  // 데이터에 존재하는 연도 목록 (드롭다운용)
-  const years = useMemo(()=>{
-    const ys = [...new Set(rows.map(r=>r.month.slice(0,4)).filter(Boolean))].sort().reverse()
-    return ys.length ? ys : [String(new Date().getFullYear())]
-  },[rows])
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['salesDash2', year], queryFn: () => fetchDash(year), staleTime: 5 * 60 * 1000,
+  })
 
-  const d = useMemo(()=>{
-    // 환율 적용: 달러(CCN=B)는 fx 곱함, 원화는 그대로
-    const amt = r => r.isUsd ? r.baseAmount * fx : r.baseAmount
-    const csSet = [...new Set(rows.map(r=>r.csName))].sort()
-    const byMonth = {}
-    // 선택 연도의 1~12월 미리 생성 (빈 달도 0으로 표시)
-    for (let m=1; m<=12; m++){
-      const key = `${year}-${String(m).padStart(2,'0')}`
-      byMonth[key] = { month:key, total:0, qty:0, done:0, pending:0, cnt:0 }
-      csSet.forEach(cs=>{ byMonth[key][cs] = 0 })
+  const fxUse = fx > 0 ? fx : 1400   // 환율 칸을 비우면 달러 매출이 0 이 되지 않게
+  const NOW = year === nowY ? new Date().getMonth() : -1
+  const today = new Date()
+  const todayMd = `${today.getMonth() + 1}/${today.getDate()}`
+
+  // ── 고객사 × 월 (원) ──
+  const base = useMemo(() => {
+    const S = Object.fromEntries(CUST.map((k) => [k, { d: z12(), r: z12(), od: z12(), np: z12() }]))
+    const P = Object.fromEntries([...CUST, COMMON].map((k) => [k, { p: z12(), pp: z12() }]))
+    for (const r of data?.sales || []) {
+      const k = SALES_CS[r.customer_code] || '기타', i = Number(r.m) - 1
+      if (!(i >= 0 && i < 12)) continue
+      const f = r.usd ? fxUse : 1
+      S[k].d[i] += (Number(r.done) || 0) * f
+      S[k].r[i] += (Number(r.remain) || 0) * f
+      S[k].od[i] += (Number(r.overdue) || 0) * f
+      S[k].np[i] += Number(r.no_price) || 0
     }
-    rows.filter(r=>r.month.slice(0,4)===year).forEach(r=>{
-      const a = amt(r)
-      const b = byMonth[r.month]; if(!b) return
-      b[r.csName] = (b[r.csName]||0) + a
-      b.total += a
-      b.qty += Number(r.qty_ordered)||0
-      b.cnt += 1
-      if (r.done) b.done += a       // 완료(실매출 = pm_sales)
-      else b.pending += a           // 예정 (진행중 PO)
-    })
-    const months = Object.values(byMonth).sort((a,b)=>a.month.localeCompare(b.month))
-      .map(m=>({ ...m, label:m.month.slice(5,7)+'월' }))
-    const noPrice = rows.filter(r=>r.month.slice(0,4)===year && !r.unit_price).length
-    const total = months.reduce((a,m)=>a+m.total,0)
-    const doneTotal = months.reduce((a,m)=>a+m.done,0)
-    const pendingTotal = months.reduce((a,m)=>a+m.pending,0)
-    return { csSet, months, noPrice, total, doneTotal, pendingTotal }
-  },[rows,year,fx])
+    for (const r of data?.buy || []) {
+      if (Number(r.year) !== year) continue
+      const k = BUY_CS[r.customer] || '기타', i = Number(r.month) - 1
+      if (i >= 0 && i < 12) P[k].p[i] += Number(r.supply_amt) || 0
+    }
+    for (const r of data?.pend || []) {
+      if (Number(r.year) !== year) continue
+      const k = BUY_CS[r.customer] || '기타', i = Number(r.month) - 1
+      if (i >= 0 && i < 12) P[k].pp[i] += Number(r.pending_amt) || 0
+    }
+    return { S, P }
+  }, [data, fxUse, year])
 
-  const tableRows = useMemo(()=>d.months.map(m=>({
-    month:m.month, cnt:m.cnt, qty:m.qty, total:m.total, done:m.done, pending:m.pending, rate: m.total>0? Math.round(m.done/m.total*100):0
-  })),[d])
-  const { sorted, sortKey, sortDir, onSort } = useTableSort(tableRows, { defaultKey:'month', defaultDir:'asc' })
+  const v = useMemo(() => {
+    const { S, P } = base
+    const rng = []; for (let i = m1; i <= m2; i++) rng.push(i)
+    const cl = CUST.filter((k) => cs === '전체' || cs === k)
+    const bk = cs === '전체' ? [...CUST, COMMON] : [cs]
+    const sD = (k) => sum(rng.map((i) => S[k].d[i])), sR = (k) => sum(rng.map((i) => S[k].r[i]))
+    const bP = (k) => sum(rng.map((i) => P[k].p[i])), bPP = (k) => sum(rng.map((i) => P[k].pp[i]))
+    const sd = sum(cl.map(sD)), sr = sum(cl.map(sR)), bp = sum(bk.map(bP)), bpp = sum(bk.map(bPP))
+    const allS = sum(CUST.map((k) => sD(k) + sR(k)))
+    const noPrice = sum(cl.map((k) => sum(rng.map((i) => S[k].np[i]))))
+    const overdue = sum(cl.map((k) => sum(rng.map((i) => S[k].od[i]))))
+    const shown = cl.filter((k) => sD(k) + sR(k) + bP(k) + bPP(k) > 0)   // 매출 · 매입 둘 다 0 인 고객사는 표 · 막대에서 뺀다
+    return { rng, cl, shown, bk, sD, sR, bP, bPP, sd, sr, sT: sd + sr, bp, bpp, bT: bp + bpp, allS, noPrice, overdue }
+  }, [base, cs, m1, m2])
 
-  const COLS = [
-    { key:'month', label:'월',        defaultWidth:90 },
-    { key:'cnt',   label:'PO 건수',   defaultWidth:80,  style:{textAlign:'right'} },
-    { key:'qty',   label:'수량',      defaultWidth:90,  style:{textAlign:'right'} },
-    { key:'total', label:'매출(억)',  defaultWidth:100, style:{textAlign:'right'} },
-    { key:'done',  label:'완료(억)',  defaultWidth:100, style:{textAlign:'right'} },
-    { key:'pending', label:'예정(억)', defaultWidth:100, style:{textAlign:'right'} },
-    { key:'rate',  label:'완료율',    defaultWidth:80,  style:{textAlign:'right'} },
+  const per = m1 === 0 && m2 === 11 ? `${year}년 연간` : m1 === m2 ? `${year}년 ${M[m1]}` : `${year}년 ${M[m1]}~${M[m2]}`
+  const who = cs === '전체' ? '전체 고객사' : cs
+  const hasNow = NOW >= m1 && NOW <= m2
+  const setRange = (a, b) => { setM1(Math.min(a, b)); setM2(Math.max(a, b)) }
+  const reset = () => { setCs('전체'); setRange(0, 11) }
+  const empty = !isLoading && v.sT === 0 && v.bT === 0
+
+  // ── 보기별 계열 ──
+  const isS = tab === 'sales'
+  const keys = tab === 'all' ? [] : isS ? v.cl : v.bk
+  const val = (k, i) => (isS ? base.S[k].d[i] + base.S[k].r[i] : base.P[k].p[i] + base.P[k].pp[i])
+  const estAt = (k, i) => (isS ? base.S[k].r[i] : base.P[k].pp[i])
+  const ksum = (k) => (isS ? v.sD(k) + v.sR(k) : v.bP(k) + v.bPP(k))
+  const ord = [...keys].sort((a, b) => ksum(b) - ksum(a))
+  const mos = v.rng.map((i) => sum(keys.map((k) => val(k, i))))
+  const series = tab === 'all'
+    ? [{ key: '매출', color: C_SALES, vals: v.rng.map((i) => ({ v: sum(v.cl.map((k) => base.S[k].d[i])), e: sum(v.cl.map((k) => base.S[k].r[i])) })) },
+       { key: '자재 매입', color: C_BUY, vals: v.rng.map((i) => ({ v: sum(v.bk.map((k) => base.P[k].p[i])), e: sum(v.bk.map((k) => base.P[k].pp[i])) })) }]
+    : keys.map((k) => ({ key: k, color: COLOR[k], vals: v.rng.map((i) => ({ v: val(k, i) - estAt(k, i), e: estAt(k, i) })) }))
+
+  const notes = [
+    <><b>매출</b> = 수주대장. 납품한 수량은 <b>납품일</b> 달에 「완료」, 아직 안 나간 수량은 <b>납기</b> 달에 「예정」으로 잡습니다. 취소 줄 · 발주 예정 PO 는 뺍니다. 달러 PO 는 위 환율({fxUse.toLocaleString()}원)로 바꿉니다.{fx <= 0 && <b className="text-rose-600"> 환율 칸이 비어 1,400원으로 계산했습니다.</b>}</>,
+    <><b>매입</b> = 이카운트 구매 확정(공급가). 「예정」은 발주했지만 아직 입고 · 구매입력 전인 금액입니다.</>,
   ]
+  if (hasNow) notes.push(<><b>{M[NOW]}은 진행 중</b> — 매출은 남은 예정까지, 매입은 {todayMd} 까지 입력분 + 예정입니다. 달을 마감하면 숫자가 바뀝니다.</>)
+  if (tab !== 'sales') notes.push(<><b>매출 − 매입은 이익이 아닙니다.</b> 자재 매입만 뺀 값이고 인건비 · 경비 · 재고 증감은 들어 있지 않습니다.</>)
+  if (tab !== 'sales' && cs === '전체') notes.push(<><b>하네스 공통</b> 매입은 여러 고객사에 같이 쓰는 자재라 고객사별로 나누지 않고 따로 보여 줍니다.</>)
+  if (tab !== 'sales' && cs !== '전체') notes.push(<>{cs} 만 볼 때 <b>하네스 공통 매입은 빠집니다</b> — 그 고객사 매입률은 실제보다 낮게 보일 수 있습니다.</>)
+  if (tab === 'all' && (m2 - m1 < 5 || v.bT > v.sT)) notes.push(<><b>짧은 기간의 매입률은 어긋날 수 있습니다</b> — 매입은 자재를 <b>산 달</b>, 매출은 <b>납품한 달</b>에 잡혀서, 미리 사 둔 달은 100% 를 넘기도 합니다. 흐름은 연간 · 반기로 보세요.</>)
+  if (v.overdue > 0 && tab !== 'buy') notes.push(<>예정 중 <b>{eok(v.overdue)}억</b>은 <b>납기가 이미 지났는데 아직 안 나간</b> 수량입니다 — 지난 달 매출로 잡지 않고 이번 달 예정에 넣었습니다.</>)
+  if (v.noPrice > 0 && tab !== 'buy') notes.push(<>단가가 없는 수주 줄 <b>{v.noPrice.toLocaleString()}줄</b>은 0원으로 잡혀 있습니다 — 수주대장에 단가를 채우면 정확해집니다.</>)
 
-  if (isLoading) return (
-    <div className="p-4 max-w-5xl mx-auto space-y-4" data-sales-loading>
-      <AnalysisTabs />
-      <div className="flex items-end justify-between" data-skeleton><div className="space-y-2"><SkelBar w={140} h={20} /><SkelBar w={300} h={11} /></div><SkelBar w={220} h={30} /></div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-        {[0, 1, 2].map((i) => <div key={i} className="bg-white rounded-xl border border-slate-200 p-4 space-y-2" data-skeleton><SkelBar w={90} h={11} /><SkelBar w={80} h={24} /><SkelBar w={110} h={9} /></div>)}
-      </div>
-      <div className="bg-white rounded-xl border border-slate-200 p-4" data-skeleton><SkelBar w={130} h={11} /><SkelBar w="100%" h={220} className="mt-3" /></div>
-    </div>
-  )
+  async function exportXlsx() {
+    try {
+      const won = (x) => Math.round(x)
+      let rows
+      if (tab === 'all') {
+        const row = (name, s, d, r, b) => ({ 고객사: name, '매출(원)': won(s), '완료(원)': won(d), '예정(원)': won(r), '자재 매입(원)': won(b), '매출−매입(원)': won(s - b), 매입률: s > 0 ? pct(b, s) : '—' })
+        rows = v.shown.map((k) => row(k, v.sD(k) + v.sR(k), v.sD(k), v.sR(k), v.bP(k) + v.bPP(k)))
+        if (cs === '전체') rows.push(row(COMMON, 0, 0, 0, v.bP(COMMON) + v.bPP(COMMON)))
+        rows.push(row('합계', v.sT, v.sd, v.sr, v.bT))
+      } else {
+        rows = ord.map((k) => ({ 고객사: k, ...Object.fromEntries(v.rng.map((i) => [`${M[i]}(원)`, won(val(k, i))])), '합계(원)': won(ksum(k)) }))
+        rows.push({ 고객사: '합계', ...Object.fromEntries(v.rng.map((i, j) => [`${M[i]}(원)`, won(mos[j])])), '합계(원)': won(sum(mos)) })
+      }
+      await downloadSheet({
+        rows, fileName: `경영대시보드_${tab === 'all' ? '종합' : isS ? '매출' : '매입'}_${per.replace(/\s/g, '')}.xlsx`, sheetName: '경영대시보드',
+        title: `경영 대시보드 — ${tab === 'all' ? '종합 (매출 · 매입)' : isS ? '매출' : '자재 매입'}`,
+        meta: [['기간', per], ['고객사', who], ['단위', '원 (공급가)'], ['환율', `USD ${fxUse.toLocaleString()}원`], ['기준', '매출=수주대장 · 매입=이카운트 구매 확정 · 매출−매입은 이익 아님']],
+      })
+    } catch (e) { toastError('엑셀 내려받기 실패: ' + (e?.message || e)) }
+  }
+
+  const pill = (on) => `px-3 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap ${on ? 'bg-slate-800 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`
+  const card = 'bg-white rounded-xl border border-slate-200 p-4'
 
   return (
-    <div className="p-4 max-w-5xl mx-auto space-y-4 print-root">
+    <div className="p-4 max-w-[1240px] mx-auto space-y-4 print-root" onMouseLeave={() => setTip(null)}>
       <style>{`
         @media print {
-          @page { size: A4 portrait; margin: 6mm; }
+          @page { size: A4 landscape; margin: 6mm; }
           aside, header, nav { display:none !important; }
           main { padding:0 !important; overflow:visible !important; }
           body { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
           .no-print { display:none !important; }
-          .print-root { zoom:0.72; }
-          .print-root .p-4 { padding:8px !important; }
-          .print-root .p-3 { padding:6px !important; }
-          .print-root table { font-size:9px !important; }
-          .print-root td, .print-root th { padding:2px 6px !important; }
-          .print-root .recharts-responsive-container { height:150px !important; }
+          .print-root { zoom:0.78; }
           .print-root * { page-break-inside:avoid; }
         }
       `}</style>
-      <PageHead crumb="분석" title="매출 대시보드"
-        desc={<>고객사 PO 기준 · 납기월 집계 · {year}년 합계 <b className="text-slate-600">{fmtEok(d.total)}억</b> <span className="text-emerald-600">(완료 {fmtEok(d.doneTotal)} · 예정 {fmtEok(d.pendingTotal)})</span>{lastUpdated && <span className="text-slate-300 ml-1">· 실적 갱신 {String(lastUpdated).slice(0,10)}</span>}</>}>
-        <div className="flex items-center gap-2 flex-wrap">
-        <label className="flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-100">
-          <span title="CCN=B(달러) PO에 적용">💱 USD</span>
-          <input type="number" value={fx} onChange={e=>setFx(Number(e.target.value)||0)}
-            className="w-16 text-right font-mono text-slate-900 outline-none" />
+      <PageHead crumb="분석" title="💼 경영 대시보드"
+        desc={<>고객사별 · 월별 <b className="text-slate-600">매출</b>(수주대장)과 <b className="text-slate-600">자재 매입</b>(이카운트 구매 확정)을 한 화면에서 봅니다. 금액은 공급가(부가세 제외) · 단위 억 원.</>}>
+        <label className="no-print flex items-center gap-1 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-100">
+          <span title="달러 PO(통화 USD · CCN B)에 곱하는 환율">💱 USD</span>
+          <input type="number" value={fx} onChange={(e) => setFx(Number(e.target.value) || 0)} className="w-16 text-right font-mono text-slate-900 outline-none" />
           <span className="text-slate-400">원</span>
         </label>
-        <button onClick={() => window.print()} className="no-print inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-slate-800 text-white hover:bg-slate-700 whitespace-nowrap">🖨️ 출력</button>
-        <Link to="/sales/upload" className="no-print inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">📥 실적 업로드</Link>
-        <select value={year} onChange={e=>setYear(e.target.value)}
-          className="text-xs font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-          {years.map(y=>(<option key={y} value={y}>{y}년</option>))}
+        <select value={year} onChange={(e) => { setYear(Number(e.target.value)); setRange(0, 11) }}
+          className="text-xs font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-3 py-2">
+          {[nowY + 1, nowY, nowY - 1, nowY - 2].map((y) => <option key={y} value={y}>{y}년</option>)}
         </select>
-        </div>
+        <button onClick={exportXlsx} className="no-print px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50">📥 엑셀</button>
+        <button onClick={() => window.print()} className="no-print px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50">🖨️ 출력</button>
       </PageHead>
-      <AnalysisTabs />
 
-      <div className="kpi-grid grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs font-bold text-slate-500 flex items-center gap-1">예상 매출 (전체)<InfoTip text="고른 연도의 「기매출」 + 「잔여」. 각 줄은 수량 × 단가이고, CCN 이 B 인 줄은 달러라 위 USD 칸의 환율을 곱해 원화로 바꿉니다(나머지는 원화 그대로). 단가가 없는 줄은 0원으로 들어갑니다." /></p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">{fmtEok(d.total)}<span className="text-sm text-slate-400 ml-1">억</span></p>
-          <p className="text-[11px] text-slate-400 mt-0.5">{year}년 PO 총액</p>
+      {/* 보기 */}
+      <div className="no-print inline-flex gap-1 p-1 bg-slate-100 rounded-lg">
+        {[['all', '종합'], ['sales', '매출'], ['buy', '매입']].map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`px-4 py-1.5 text-[13px] font-bold rounded-md ${tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{l}</button>
+        ))}
+      </div>
+
+      {/* 필터 — 고객사 / 기간 */}
+      <div className={`${card} space-y-2 no-print`}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="w-12 text-[11.5px] font-bold text-slate-400">고객사</span>
+          {['전체', ...CUST].map((k) => (
+            <button key={k} onClick={() => setCs(k)} className={`${pill(cs === k)} inline-flex items-center gap-1.5`}>
+              {k !== '전체' && <span className="w-2.5 h-2.5 rounded-full" style={{ background: COLOR[k] }} />}{k}
+            </button>
+          ))}
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs font-bold text-emerald-600 flex items-center gap-1">기매출 (납품완료)<InfoTip text="「실적 업로드」로 올린 매출 실적 중 납기가 고른 연도인 줄의 합계 (「발주 취소」 줄 제외). 달러(CCN=B)는 위 환율로 바꿔 더합니다." /></p>
-          <p className="text-2xl font-bold text-emerald-700 mt-1">{fmtEok(d.doneTotal)}<span className="text-sm text-slate-400 ml-1">억</span></p>
-          <p className="text-[11px] text-slate-400 mt-0.5">완료·납품 처리된 금액</p>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs font-bold text-indigo-600 flex items-center gap-1">잔여 (진행중)<InfoTip align="right" text="아직 완료되지 않은 고객사 PO(상태 「완료」 · 「취소」 제외)의 금액. 납기일이 고른 연도인 것만 — 납기일이 없으면 발주일로 봅니다. 달러(CCN=B)는 위 환율로 바꿔 더합니다." /></p>
-          <p className="text-2xl font-bold text-indigo-700 mt-1">{fmtEok(d.total - d.doneTotal)}<span className="text-sm text-slate-400 ml-1">억</span></p>
-          <p className="text-[11px] text-slate-400 mt-0.5">아직 납품 안 된 예정액</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="w-12 text-[11.5px] font-bold text-slate-400">기간</span>
+          {PRE.map(([n, a, b]) => <button key={n} onClick={() => setRange(a, b)} className={pill(m1 === a && m2 === b)}>{n}</button>)}
+          {NOW >= 0 && <button onClick={() => setRange(NOW, NOW)} className={pill(m1 === NOW && m2 === NOW)}>이번 달</button>}
+          <select value={m1} onChange={(e) => setRange(Number(e.target.value), m2)} className="ml-2 text-xs font-bold border border-slate-200 rounded-lg px-2 py-1.5">{M.map((m, i) => <option key={i} value={i}>{m}</option>)}</select>
+          <span className="text-slate-400">~</span>
+          <select value={m2} onChange={(e) => setRange(m1, Number(e.target.value))} className="text-xs font-bold border border-slate-200 rounded-lg px-2 py-1.5">{M.map((m, i) => <option key={i} value={i}>{m}</option>)}</select>
         </div>
       </div>
 
-      {d.noPrice>0 && (
-        <p className="text-[11px] text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          ⚠️ 단가 미입력 PO {d.noPrice}건은 0원으로 집계됨 — 고객사 PO에 단가를 채우면 정확해집니다.
-        </p>
+      {isLoading ? (
+        <div className="space-y-3" data-skeleton>
+          <SkelBar w="100%" h={46} />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className={card}><SkelBar w={90} h={11} /><SkelBar w={80} h={26} className="mt-2" /></div>)}</div>
+          <SkelBar w="100%" h={260} />
+        </div>
+      ) : error ? (
+        <div className={`${card} text-sm text-rose-600`}>불러오지 못했습니다 — {error.message} <button onClick={() => refetch()} className="ml-2 px-2 py-1 text-xs font-bold border border-slate-200 rounded-lg text-slate-600">다시 시도</button></div>
+      ) : (
+        <>
+          {data?.salesErr && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              ⚠ 수주대장 매출을 못 불러왔습니다 — 지금 매출 숫자는 <b>0 으로 틀리게</b> 보입니다.{' '}
+              {/pm_order_sales_monthly|PGRST202|42883|Could not find/i.test(data.salesErr) ? <>SQL <b>매출대시보드_수주대장월별_반영_261211.sql</b> 을 먼저 실행해 주세요.</> : <>다시 시도해 주세요.</>}
+              <span className="text-rose-500"> ({data.salesErr})</span> <button onClick={() => refetch()} className="ml-1 underline font-bold">다시 시도</button>
+            </div>
+          )}
+          {(data?.buyErr || data?.pendErr) && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              ⚠ 매입 자료를 못 불러왔습니다 — 매입 숫자가 <b>틀리게</b> 보입니다.
+              {data.buyErr && <> 이카운트 확정: {data.buyErr}.</>}{data.pendErr && <> 입고 전 발주: {data.pendErr}.</>}
+              <button onClick={() => refetch()} className="ml-1 underline font-bold">다시 시도</button>
+            </div>
+          )}
+
+          {empty ? (
+            <div className={`${card} text-center py-10`}>
+              <p className="text-sm text-slate-500">이 조건의 매출 · 매입이 없습니다 <span className="text-slate-400">({per} · {who})</span></p>
+              <button onClick={reset} className="mt-3 px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 text-slate-600">조건 풀기</button>
+            </div>
+          ) : (
+            <>
+              {/* 한 줄 요약 */}
+              <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-violet-500 px-4 py-3 text-[14px] text-slate-800 leading-relaxed">
+                {tab === 'all' ? (
+                  <>
+                    <b>{per} · {who}</b> — 매출 <b className="tabular-nums">{eok(v.sT)}억</b>{v.sr > 0 && <span className="text-slate-500"> (예정 {eok(v.sr)} 포함)</span>}, 자재 매입 <b className="tabular-nums">{eok(v.bT)}억</b>{v.bpp > 0 && <span className="text-slate-500"> (예정 {eok(v.bpp)} 포함)</span>} · 매입률 <b>{pct(v.bT, v.sT)}</b>
+                    <div className="text-xs text-slate-400">매입률 = 자재 매입 ÷ 매출. 낮을수록 자재비 부담이 적습니다.</div>
+                  </>
+                ) : (
+                  <>
+                    <b>{per} · {who}</b> — {isS ? '매출' : '자재 매입'} <b className="tabular-nums">{eok(isS ? v.sT : v.bT)}억</b>
+                    <span className="text-slate-500"> ({isS ? '완료' : '확정'} {eok(isS ? v.sd : v.bp)} · 예정 {eok(isS ? v.sr : v.bpp)})</span>
+                    {cs === '전체' && ord.length > 0 && <> · 가장 큰 곳 <b>{ord[0]}</b> {pct(ksum(ord[0]), isS ? v.sT : v.bT)}</>}
+                  </>
+                )}
+              </div>
+
+              {/* 지표 */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {tab === 'all' ? (
+                  <>
+                    <Kpi l="💼 매출" val={eok(v.sT)} n={`완료 ${eok(v.sd)} · 예정 ${eok(v.sr)}`} tip="수주대장 — 납품한 수량 × 단가(납품일 달) + 남은 수량 × 단가(납기 달). 달러는 위 환율로 바꿉니다." />
+                    <Kpi l="🧾 자재 매입" val={eok(v.bT)} n={`확정 ${eok(v.bp)} · 예정 ${eok(v.bpp)}`} tip="이카운트 구매입력(공급가) + 발주했지만 아직 입고 전인 금액(입고 예정 달)." />
+                    <Kpi l="➖ 매출 − 매입" val={eok(v.sT - v.bT)} n="이익 아님 · 자재비만 뺀 값" />
+                    <Kpi l="📐 매입률" val={pct(v.bT, v.sT)} unit="" n={<>자재 매입 ÷ 매출{v.bT > v.sT && <span className="ml-1 px-1.5 rounded-full bg-amber-50 text-amber-700 font-bold">⚠ 시차 — 아래 안내</span>}</>} />
+                  </>
+                ) : (() => {
+                  const tot = isS ? v.sT : v.bT, done = isS ? v.sd : v.bp, est = isS ? v.sr : v.bpp
+                  const top = mos.length ? mos.indexOf(Math.max(...mos)) : 0
+                  return (
+                    <>
+                      <Kpi l={isS ? '💼 매출' : '🧾 자재 매입'} val={eok(tot)} n={per} />
+                      <Kpi l={isS ? '✅ 납품 완료' : '✅ 구매 확정'} val={eok(done)} n={`${pct(done, tot)} · ${isS ? '납품일 기준' : '이카운트'}`} />
+                      <Kpi l="⏳ 예정" val={eok(est)} n={isS ? '아직 안 나간 수량 · 납기 기준' : '발주 · 입고 전'} />
+                      <Kpi l="📅 월 평균" val={eok(sum(mos) / Math.max(1, mos.length))} n={`가장 큰 달 ${M[v.rng[top]]} ${eok(mos[top] || 0)}억`} />
+                    </>
+                  )
+                })()}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
+                <div className={card}>
+                  <div className="text-sm font-extrabold text-slate-900">{tab === 'all' ? '월별 매출 · 매입' : isS ? '월별 매출 — 고객사별' : '월별 자재 매입 — 고객사별'}</div>
+                  <div className="text-[11.5px] text-slate-400 mb-2">{per} · {who} · {tab === 'all' ? '빗금 = 예정' : `진한 막대 = ${isS ? '완료' : '확정'}, 빗금 = 예정`}</div>
+                  <div className="flex flex-wrap gap-3 text-xs text-slate-600 mb-1">
+                    {series.map((s) => <span key={s.key} className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />{s.key}</span>)}
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm border border-slate-400" style={{ background: 'repeating-linear-gradient(45deg,#94a3b8 0 2px,#fff 2px 4px)' }} />예정</span>
+                  </div>
+                  <BarChartSvg series={series} months={v.rng} mode={tab === 'all' ? 'group' : 'stack'} now={NOW} onTip={setTip} />
+                </div>
+
+                <div className={card}>
+                  <div className="text-sm font-extrabold text-slate-900">{tab === 'all' ? '고객사별 매입률' : '고객사별 합계'}</div>
+                  <div className="text-[11.5px] text-slate-400 mb-2">{tab === 'all' ? '자재 매입 ÷ 매출 · 하네스 공통 제외' : `${per} · 큰 순`}</div>
+                  {tab === 'all' ? v.shown.map((k) => {
+                    const s = v.sD(k) + v.sR(k), b = v.bP(k) + v.bPP(k)
+                    return (
+                      <div key={k} className="grid grid-cols-[84px_1fr_48px] gap-2 items-center my-2.5">
+                        <span className="text-[13px] font-bold text-slate-800 inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: COLOR[k] }} />{k}</span>
+                        <span className="h-3.5 bg-slate-100 rounded overflow-hidden"><span className="block h-full rounded" style={{ width: `${Math.min(100, s ? (b / s) * 100 : 0)}%`, background: COLOR[k] }} /></span>
+                        <b className="text-right text-slate-800 tabular-nums">{pct(b, s)}</b>
+                      </div>
+                    )
+                  }) : (() => {
+                    const mx = Math.max(1, ...keys.map(ksum)), tot = isS ? v.sT : v.bT
+                    return ord.map((k) => {
+                      const e = sum(v.rng.map((i) => estAt(k, i))), t = ksum(k)
+                      return (
+                        <div key={k} className="grid grid-cols-[100px_1fr_64px] gap-2 items-center my-2.5">
+                          <span className="text-[12.5px] font-bold text-slate-800 leading-tight"><span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5" style={{ background: COLOR[k] }} />{k}<div className="text-[11px] font-semibold text-slate-400 ml-4">{pct(t, tot)}</div></span>
+                          <span className="h-3.5 bg-slate-100 rounded overflow-hidden flex">
+                            <span style={{ width: `${((t - e) / mx) * 100}%`, background: COLOR[k] }} />
+                            <span style={{ width: `${(e / mx) * 100}%`, background: COLOR[k], opacity: 0.32 }} />
+                          </span>
+                          <b className="text-right text-slate-800 tabular-nums">{eok(t)}억</b>
+                        </div>
+                      )
+                    })
+                  })()}
+                </div>
+              </div>
+
+              {/* 표 */}
+              <div className={card}>
+                <div className="text-sm font-extrabold text-slate-900">{tab === 'all' ? '고객사별 매출 · 매입' : isS ? '고객사 × 월 매출' : '고객사 × 월 자재 매입'}</div>
+                <div className="text-[11.5px] text-slate-400 mb-2">{per} · 억 원{tab !== 'all' && ' · 파란 글자 = 예정이 들어 있는 칸'}</div>
+                <div className="overflow-x-auto">
+                  {tab === 'all' ? (
+                    <table className="w-full text-[12.5px] tabular-nums">
+                      <thead><tr className="bg-slate-50 text-slate-600 border-b-2 border-slate-200">
+                        {['고객사', '매출', '└ 완료', '└ 예정', '자재 매입', '매출 − 매입', '매입률', '매출 비중'].map((h, i) => <th key={h} className={`px-2 py-2 font-bold whitespace-nowrap ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}
+                      </tr></thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {v.shown.map((k) => {
+                          const s = v.sD(k) + v.sR(k), b = v.bP(k) + v.bPP(k)
+                          return (
+                            <tr key={k} className="text-right text-slate-800">
+                              <td className="px-2 py-2.5 text-left whitespace-nowrap"><span className="inline-block w-2.5 h-2.5 rounded-full mr-2" style={{ background: COLOR[k] }} />{k}</td>
+                              <td className="px-2 font-bold">{eok(s)}</td><td className="px-2 text-slate-400">{eok(v.sD(k))}</td><td className="px-2 text-slate-400">{v.sR(k) ? eok(v.sR(k)) : '—'}</td>
+                              <td className="px-2">{eok(b)}</td><td className="px-2">{eok(s - b)}</td><td className="px-2 font-bold">{pct(b, s)}</td><td className="px-2 text-slate-400">{pct(s, v.allS)}</td>
+                            </tr>
+                          )
+                        })}
+                        {cs === '전체' && (() => { const b = v.bP(COMMON) + v.bPP(COMMON); return (
+                          <tr className="text-right text-slate-400 bg-slate-50/50">
+                            <td className="px-2 py-2.5 text-left whitespace-nowrap"><span className="inline-block w-2.5 h-2.5 rounded-full mr-2" style={{ background: COLOR[COMMON] }} />{COMMON} <span className="ml-1 px-2 rounded-full bg-slate-100 text-[11px] font-bold">고객사 미배분</span></td>
+                            <td className="px-2">—</td><td className="px-2">—</td><td className="px-2">—</td><td className="px-2 text-slate-700">{eok(b)}</td><td className="px-2 text-slate-700">−{eok(b)}</td><td className="px-2">—</td><td className="px-2">—</td>
+                          </tr>) })()}
+                        <tr className="text-right font-extrabold text-slate-900 bg-slate-50">
+                          <td className="px-2 py-2.5 text-left">합계</td><td className="px-2">{eok(v.sT)}</td><td className="px-2">{eok(v.sd)}</td><td className="px-2">{v.sr ? eok(v.sr) : '—'}</td>
+                          <td className="px-2">{eok(v.bT)}</td><td className="px-2">{eok(v.sT - v.bT)}</td><td className="px-2">{pct(v.bT, v.sT)}</td><td className="px-2">{cs === '전체' ? '100%' : pct(v.sT, v.allS)}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table className="w-full text-[12.5px] tabular-nums">
+                      <thead><tr className="bg-slate-50 text-slate-600 border-b-2 border-slate-200">
+                        <th className="px-2 py-2 text-left font-bold">고객사</th>
+                        {v.rng.map((i) => <th key={i} className={`px-2 py-2 text-right font-bold whitespace-nowrap ${i === NOW ? 'bg-violet-50 text-violet-700' : ''}`}>{M[i]}</th>)}
+                        <th className="px-2 py-2 text-right font-bold">합계</th><th className="px-2 py-2 text-right font-bold">비중</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-slate-100">
+                        <tr className="text-right font-extrabold text-slate-900 bg-slate-50">
+                          <td className="px-2 py-2.5 text-left">합계</td>
+                          {v.rng.map((i, j) => <td key={i} className={`px-2 ${i === NOW ? 'bg-violet-50' : ''}`}>{eok(mos[j])}</td>)}
+                          <td className="px-2">{eok(sum(mos))}</td><td className="px-2">100%</td>
+                        </tr>
+                        {ord.map((k) => (
+                          <tr key={k} className={`text-right ${k === COMMON ? 'text-slate-500' : 'text-slate-800'}`}>
+                            <td className="px-2 py-2.5 text-left whitespace-nowrap"><span className="inline-block w-2.5 h-2.5 rounded-full mr-2" style={{ background: COLOR[k] }} />{k}</td>
+                            {v.rng.map((i) => { const x = val(k, i); return <td key={i} className={`px-2 ${estAt(k, i) ? 'text-blue-600' : ''} ${i === NOW ? 'bg-violet-50/60' : ''}`}>{x ? eok(x) : '—'}</td> })}
+                            <td className="px-2 font-bold">{eok(ksum(k))}</td><td className="px-2 text-slate-400">{pct(ksum(k), isS ? v.sT : v.bT)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+                <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 text-[11.5px] text-slate-500 leading-relaxed space-y-0.5">
+                  {notes.map((n, i) => <div key={i}>· {n}</div>)}
+                </div>
+              </div>
+            </>
+          )}
+        </>
       )}
 
-      <div className="bg-white rounded-xl border border-slate-200 p-4">
-        <p className="text-xs font-bold text-slate-500 mb-2">월별 매출 (고객사 적층)</p>
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={d.months}>
-            <XAxis dataKey="label" tick={{fontSize:11}} />
-            <YAxis tickFormatter={v=>fmtEok(v)} tick={{fontSize:11}} width={44} />
-            <Tooltip formatter={(v,n)=>[`${fmtEok(v)}억`, n]} labelFormatter={l=>`${year}년 ${l}`} />
-            <Legend wrapperStyle={{fontSize:11}} />
-            {d.csSet.map((cs,i)=>(
-              <Bar key={cs} dataKey={cs} stackId="a" fill={csColor(cs)}
-                radius={i===d.csSet.length-1?[3,3,0,0]:[0,0,0,0]} />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-
-      <ResizableTable cols={COLS} storageKey="sales_cols" sortKey={sortKey} sortDir={sortDir} onSort={onSort} fill fillMin={360}>
-        {() => (
-          <tbody className="divide-y divide-slate-100">
-            {sorted.map(r=>(
-              <tr key={r.month} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono font-semibold text-slate-700">{r.month}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-slate-500">{r.cnt}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-slate-500">{r.qty.toLocaleString()}</td>
-                <td className="px-3 py-2 text-right tabular-nums font-bold text-slate-800">{fmtEok(r.total)}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-emerald-600">{fmtEok(r.done)}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-indigo-500">{fmtEok(r.pending)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">
-                  <span className={`font-bold ${r.rate>=80?'text-emerald-600':r.rate>=50?'text-amber-600':'text-slate-400'}`}>{r.rate}%</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        )}
-      </ResizableTable>
+      {tip && (
+        <div className="fixed z-50 pointer-events-none rounded-md bg-slate-800 px-2.5 py-1.5 text-xs text-white leading-relaxed whitespace-nowrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>
+          <div className="text-slate-300">{tip.t}</div><div>{tip.l} <b>{tip.v}억</b></div>
+        </div>
+      )}
     </div>
+  )
+}
+
+function Kpi({ l, val, n, unit = '억', tip }) {
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 px-4 py-3.5">
+      <div className="text-xs font-bold text-slate-400 flex items-center gap-1">{l}{tip && <InfoTip text={tip} />}</div>
+      <div className="text-[26px] font-extrabold text-slate-900 mt-1 tabular-nums leading-tight">{val}{unit && <span className="text-[13px] text-slate-400 font-bold ml-1">{unit}</span>}</div>
+      <div className="text-[11.5px] text-slate-400 mt-0.5">{n}</div>
+    </div>
+  )
+}
+
+// 막대 그래프 — 축 하나 · 진한 막대 = 완료/확정, 빗금 = 예정 · 마우스를 올리면 금액
+//   mode 'stack' = 고객사 쌓기(위에 합계), 'group' = 매출 · 매입 나란히
+function BarChartSvg({ series, months, mode, now, onTip }) {
+  const W = 780, H = 290, L = 44, B = 28, T = 18
+  const n = Math.max(1, months.length), cw = (W - L - 6) / n
+  const tops = months.map((_, j) => (mode === 'stack'
+    ? sum(series.map((s) => s.vals[j].v + s.vals[j].e))
+    : Math.max(0, ...series.map((s) => s.vals[j].v + s.vals[j].e))))
+  const peak = Math.max(1, ...tops) / 1e6   // 백만 원
+  const step = peak > 1500 ? 500 : peak > 600 ? 200 : peak > 250 ? 100 : 50
+  const mx = Math.ceil(peak / step) * step
+  const y = (won) => H - B - ((won / 1e6) / mx) * (H - B - T)
+  const pid = (c) => `h${c.slice(1)}`
+  const colors = [...new Set(series.map((s) => s.color))]
+  const show = (e, t, l, val) => onTip({ x: e.clientX, y: e.clientY, t, l, v: eok(val) })
+  const els = []
+  for (let g = 0; g <= mx; g += step) {
+    els.push(<line key={`g${g}`} x1={L} x2={W} y1={y(g * 1e6)} y2={y(g * 1e6)} stroke={g ? '#eef0f4' : '#d5d9e2'} />)
+    els.push(<text key={`t${g}`} x={L - 7} y={y(g * 1e6) + 4} fontSize="10.5" fill="#98a0b0" textAnchor="end">{(g / 100).toLocaleString()}</text>)
+  }
+  months.forEach((mi, j) => {
+    const x0 = L + j * cw
+    if (mode === 'stack') {
+      const w = Math.min(cw * 0.56, 46), x = x0 + (cw - w) / 2
+      let acc = 0
+      for (const part of ['v', 'e']) {
+        series.forEach((s) => {
+          const a = s.vals[j][part]; if (!(a > 0)) return   // 반품으로 음수인 달은 막대에서 뺀다 (합계 · 표에는 그대로)
+          const h = y(acc) - y(acc + a)
+          els.push(<rect key={`${j}${part}${s.key}`} x={x} y={y(acc + a)} width={w} height={Math.max(0, h - 2)}
+            fill={part === 'e' ? `url(#${pid(s.color)})` : s.color} stroke={part === 'e' ? s.color : 'none'}
+            onMouseMove={(e) => show(e, `${M[mi]} · ${s.key}`, part === 'e' ? '예정' : '완료', a)} onMouseLeave={() => onTip(null)} />)
+          acc += a
+        })
+      }
+      if (acc > 0) els.push(<text key={`s${j}`} x={x + w / 2} y={y(acc) - 5} fontSize="10.5" fill="#4a5162" textAnchor="middle" fontWeight="700">{eok(acc)}</text>)
+    } else {
+      const gw = Math.min(cw * 0.74, 64), w = (gw - 3) / series.length, xs = x0 + (cw - gw) / 2
+      series.forEach((s, k) => {
+        const x = xs + k * (w + 3), vv = s.vals[j].v, e = s.vals[j].e
+        if (vv > 0) els.push(<rect key={`${j}v${k}`} x={x} y={y(vv)} width={w} height={y(0) - y(vv)} rx="2" fill={s.color}
+          onMouseMove={(ev) => show(ev, `${M[mi]} · ${s.key}`, '확정', vv)} onMouseLeave={() => onTip(null)} />)
+        if (e > 0) els.push(<rect key={`${j}e${k}`} x={x} y={y(vv + e)} width={w} height={Math.max(0, y(vv) - y(vv + e) - 2)} fill={`url(#${pid(s.color)})`} stroke={s.color}
+          onMouseMove={(ev) => show(ev, `${M[mi]} · ${s.key}`, '예정', e)} onMouseLeave={() => onTip(null)} />)
+      })
+    }
+    els.push(<text key={`m${j}`} x={x0 + cw / 2} y={H - 9} fontSize="11.5" fill={mi === now ? '#6c5ce7' : '#4a5162'} fontWeight={mi === now ? 800 : 400} textAnchor="middle">{M[mi]}{mi === now ? '·진행 중' : ''}</text>)
+  })
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="block" role="img" aria-label="월별 막대 그래프 — 아래 표에 같은 숫자">
+      <defs>{colors.map((c) => (
+        <pattern key={c} id={pid(c)} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="5" height="5" fill="#fff" /><rect width="2.2" height="5" fill={c} />
+        </pattern>
+      ))}</defs>
+      <text x={L - 7} y={10} fontSize="10" fill="#98a0b0" textAnchor="end">억</text>
+      {els}
+    </svg>
   )
 }

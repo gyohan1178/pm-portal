@@ -45,7 +45,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✔', m) } else { fail++;
   ok(act.some(t => t.includes('관제탑')), '첫 화면 = 관제탑: ' + JSON.stringify(act))
 
   console.log('6) 분석 탭의 관제탑')
-  await go('r=/sales')
+  await go('r=/purchase-dashboard')   // v4.316.0 경영 대시보드(/sales)는 분석 탭을 뺌
   const tabs = await pg.$$eval('a', as => as.filter(a => a.textContent.includes('🎯 관제탑')).map(a => a.getAttribute('href')))
   ok(tabs.length && tabs.every(h => h === '/control-tower'), '분석 탭 관제탑 → /control-tower: ' + JSON.stringify(tabs))
 

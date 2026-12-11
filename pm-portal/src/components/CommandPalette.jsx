@@ -60,7 +60,7 @@ function buildCommands() {
   push('기타', '기준코드 매핑', '/master/codemap', 'codemap maeping 품목관계')
   // 주간 / 분석
   push('분석', '주간업무보고', '/weekly', 'weekly jugan')
-  push('분석', '매출 대시보드', '/sales', 'sales maechul')
+  push('분석', '경영 대시보드', '/sales', 'sales maechul 매출 매입 종합 경영')
   push('분석', '매입 대시보드', '/purchase-dashboard', 'purchase dashboard maeip 매입 현황')
   push('분석', 'What-if 시뮬레이터', '/what-if', 'whatif')
   push('분석', '원가분석', '/cost', 'cost wonga bunseok')

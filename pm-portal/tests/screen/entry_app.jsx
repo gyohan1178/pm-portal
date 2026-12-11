@@ -829,6 +829,25 @@ if (_qs.get('wkprint')) {
   S.RPCFN.pm_pending_purchase_monthly = () => [10, 11, 12].flatMap((m) => CSN.slice(0, 4).map((c) => ({ year: yr, month: m, customer: c, pending_amt: 40000000 })))
   S.RPCFN.pm_vendor_purchase_yearly = () => Array.from({ length: 20 }, (_, i) => { const r = { vendor: '협력사' + (i + 1), total_amt: (20 - i) * 120000000, customers: [{ cs: CSN[i % 4], amt: (20 - i) * 120000000 }], is_etc: i === 19 }; for (let m = 1; m <= 12; m++) r['m' + m] = m <= 11 ? (20 - i) * 10000000 : 0; return r })
 }
+// v4.316.0 경영 대시보드 — ?dash=1 : 수주대장 매출 · 이카운트 매입 예시 (2026)
+//   ED 원화: 1~11월 완료 1억씩 + 12월 예정 5억 / AX 달러: 1~11월 완료 5만 달러씩(×1400 = 0.7억) · 단가 없는 줄 3
+//   매입: 에드워드 0.6억씩(1~11월) · 엑셀리스 0.5억씩 · 하네스 0.1억씩 · 12월 예정 엑셀리스 3억 (2027년 1월 예정 9.99억은 섞이면 안 됨)
+//   ED 12월 예정 5억 중 1억은 납기 지남
+if (_qs.get('dash')) {
+  const yr = (y) => y === 2026
+  S.RPCFN.pm_order_sales_monthly = ({ p_year }) => !yr(p_year) ? [] : [
+    ...Array.from({ length: 11 }, (_, i) => ({ customer_code: 'ED', usd: false, m: i + 1, done: 100000000, remain: 0, no_price: 0, n: 10 })),
+    { customer_code: 'ED', usd: false, m: 12, done: 0, remain: 500000000, overdue: 100000000, no_price: 0, n: 5 },
+    { customer_code: 'ED', usd: false, m: 12, done: 0, remain: 0, overdue: 0, no_price: 0, n: 0 },
+    ...Array.from({ length: 11 }, (_, i) => ({ customer_code: 'AX', usd: true, m: i + 1, done: 50000, remain: 0, no_price: i === 0 ? 3 : 0, n: 4 })),
+  ]
+  S.RPCFN.pm_ecount_monthly = ({ p_year }) => !yr(p_year) ? [] : [
+    ...Array.from({ length: 11 }, (_, i) => ({ year: 2026, month: i + 1, customer: '에드워드', cnt: 3, supply_amt: 60000000, total_amt: 66000000 })),
+    ...Array.from({ length: 11 }, (_, i) => ({ year: 2026, month: i + 1, customer: '엑셀리스', cnt: 3, supply_amt: 50000000, total_amt: 55000000 })),
+    ...Array.from({ length: 11 }, (_, i) => ({ year: 2026, month: i + 1, customer: '하네스', cnt: 3, supply_amt: 10000000, total_amt: 11000000 })),
+  ]
+  S.RPCFN.pm_pending_purchase_monthly = ({ p_year }) => !yr(p_year) ? [] : [{ year: 2026, month: 12, customer: '엑셀리스', pending_amt: 300000000, po_count: 2, src: 'po' }, { year: 2027, month: 1, customer: '엑셀리스', pending_amt: 999000000, po_count: 1, src: 'po' }]
+}
 const r = new URLSearchParams(location.search).get('r') || '/'
 const __qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }); window.__qc = __qc; window.__S = S; window.__same = { ...__sameItem, ...__cellAux, ...__stockLookup }
 createRoot(document.getElementById('root')).render(<QueryClientProvider client={__qc}><MemoryRouter initialEntries={[r]}><App /><Toaster /></MemoryRouter></QueryClientProvider>)

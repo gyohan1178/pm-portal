@@ -94,7 +94,7 @@ const PATH_LABELS = {
   'quality/drawing-dist': ['품질', '도면 배포이력'],
   'quality/lot':      ['품질', '로트 관리'],
   'cost-saving':      ['분석', '원가절감 실적'],
-  sales:              ['분석', '매출 대시보드'],
+  sales:              ['분석', '경영 대시보드'],
   'sales/upload':     ['분석', '매출 실적 올리기'],
   cost:               ['분석', '원가분석'],
   'request-load':     ['분석', '자재요청 업무량'],

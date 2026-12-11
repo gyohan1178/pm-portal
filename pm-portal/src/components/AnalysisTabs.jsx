@@ -4,7 +4,7 @@ import { NavLink } from 'react-router-dom'
 export default function AnalysisTabs() {
   const tabs = [
     { to: '/control-tower', label: '🎯 관제탑' },
-    { to: '/sales', label: '💼 매출' },
+    { to: '/sales', label: '💼 경영' },
     { to: '/purchase-dashboard', label: '💰 매입' },
     { to: '/what-if', label: '🔬 What-if' },
     { to: '/insights', label: '📊 인사이트' },

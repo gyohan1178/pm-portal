@@ -90,7 +90,7 @@ export const MENU_META = {
   '/field-search': ['🔎','현장 검색'], '/production': ['🏭','공정 현황판'],
   '/production/AX': ['🔧','생산 관리'], '/production/targets': ['🎯','생산관리 대상'], '/production/harness-release': ['🧵','하네스 출도·불출'], '/drawings': ['📐','도면 조회'], '/work-std': ['📋','작업 기준'],
   '/weekly': ['📄','주간업무보고'], '/purchase-dashboard': ['💰','매입 대시보드'],
-  '/sales': ['💼','매출 대시보드'], '/cost': ['💵','원가분석'],
+  '/sales': ['💼','경영 대시보드'], '/cost': ['💵','원가분석'],
   '/request-load': ['🗂','자재요청 업무량'],
   '/what-if': ['🔬','What-if'], '/insights': ['📊','인사이트'], '/cost-saving': ['💸','원가절감'],
   '/master/items': ['🗂️','기준코드 DB'], '/master/vendors': ['🏢','협력사'],
@@ -707,7 +707,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           <MenuItem to="/weekly"             icon="📄" onNavigate={onNavigate}>주간업무보고</MenuItem>
           <MenuItem to="/purchase-dashboard" icon="💰" onNavigate={onNavigate}>매입 대시보드</MenuItem>
           <MenuItem to="/cost-saving"        icon="💸" onNavigate={onNavigate}>원가절감 실적</MenuItem>
-          <MenuItem to="/sales"              icon="💼" onNavigate={onNavigate}>매출 대시보드</MenuItem>
+          <MenuItem to="/sales"              icon="💼" onNavigate={onNavigate}>경영 대시보드</MenuItem>
           <MenuItem to="/cost"               icon="💵" onNavigate={onNavigate}>원가분석</MenuItem>
           <MenuItem to="/request-load"       icon="🗂" onNavigate={onNavigate}>자재요청 업무량</MenuItem>
           <MenuItem to="/schedule-changes"   icon="📅" onNavigate={onNavigate}>납품 일정 변경</MenuItem>
