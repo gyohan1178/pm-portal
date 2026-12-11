@@ -515,6 +515,8 @@ if (_qs.get('kakao')) {
   } }
 }
 // v4.198.1 — ?flowc=1 : 예전 집계(줄 기준 679 · 679) · ?oc=1 : 새 PO 기준 요약 함수가 있는 DB
+// v4.318.0 메뉴 정리 ▲▼ — 저장 함수가 있는 경우 (?menuord=1)
+if (_qs.get('menuord')) { S.RPCFN.pm_save_menu_item_order = () => null; S.RPCFN.pm_save_menu_prefs = () => null; S.RPCFN.pm_save_menu_group_order = () => null }
 if (_qs.get('flowc')) S.RPCFN.pm_flow_counts = () => ({ ord_unconfirmed: 679, ord_waiting: 679, req_open: 52, rfq_price: 2 })
 // v4.201.0 초도품 진행관리 → 자재 매칭 — ?fa2=1 : 진행 중 초도품 3건 (110153030 BOM 있음 · 999 BOM 없음 · 보류 1)
 if (_qs.get('fa2')) {

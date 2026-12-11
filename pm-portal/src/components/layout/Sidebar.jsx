@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, createContext, useContext } from 'react'
+import { useState, useEffect, useRef, createContext, useContext, Children, isValidElement } from 'react'
 import LineIcon from './LineIcon'
 import { isFieldOnly, canAccessSection, canSeeFlow, isPurchasing, myAuthUser, sectionOfPath, canAccessPath, extraPaths } from '../../hooks/useProfile'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -185,6 +185,14 @@ const extraGroupOf = (p) => (p === '/erp' || p === '/activity' || p === '/backup
 // 메뉴 개인화 — 편집 모드일 때 각 항목에 ★·숨김 버튼이 나타난다.
 // 숨김은 권한이 아니라 본인 사이드바 정리 기능이다 (주소로 접근하면 열림).
 const MenuPrefsCtx = createContext(null)
+// 메뉴 정리 ▲▼ (v4.318.0 교한 요청) — 지금 그려지는 목록 안에서 한 칸씩 옮긴다 { move(to, dir), list }
+const OrderCtx = createContext(null)
+// 저장된 순서로 메뉴 줄을 다시 세운다 — 저장 안 된 메뉴(새로 생긴 것)는 원래 자리 순서대로 뒤에
+function sortByOrder(items, order) {
+  const o = Array.isArray(order) ? order : []   // 저장 값이 이상하면 기본 순서로
+  const at = (to) => { const i = o.indexOf(to); return i < 0 ? 1e4 : i }
+  return items.map((el, i) => ({ el, i })).sort((a, b) => (at(a.el.props.to) - at(b.el.props.to)) || (a.i - b.i)).map((x) => x.el)
+}
 
 // 메뉴 옆 알림 숫자.
 //   자재 요청이 들어와도 화면을 열어 보지 않으면 몰라 놓치는 일이 잦았다.
@@ -350,6 +358,7 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
   const hidden = prefs?.hidden?.includes(to)
   const rail = useContext(RailModeCtx)   // 새 메뉴 — 글씨 · 줄 간격 크게 (v4.311.1 교한 요청)
   const line = useContext(LineModeCtx) || rail
+  const order = useContext(OrderCtx)
 
   // 편집 중이 아니면 숨긴 항목은 그리지 않는다
   if (hidden && !prefs?.editing) return null
@@ -375,8 +384,17 @@ function MenuItem({ to, icon, children, end, onNavigate, badge, also }) {
 
   if (!prefs?.editing) return link
 
+  const ord = order && order.list.length > 1 ? order : null
+  const pos = ord ? ord.list.indexOf(to) : -1
+  const arw = 'w-6 md:w-4 py-0.5 md:py-0 text-[13px] md:text-[10px] leading-none text-slate-400 hover:text-indigo-600 disabled:opacity-20 disabled:hover:text-slate-300'
   return (
     <div className={`flex items-center group ${hidden ? 'opacity-40' : ''}`}>
+      {ord && pos >= 0 && (
+        <span data-menu-move={to} className="flex flex-col pl-1 -mr-1">
+          <button className={arw} disabled={pos <= 0} onClick={() => ord.move(to, -1)} title="위로">▲</button>
+          <button className={arw} disabled={pos >= ord.list.length - 1} onClick={() => ord.move(to, 1)} title="아래로">▼</button>
+        </span>
+      )}
       <div className="flex-1 min-w-0">{link}</div>
       <button onClick={() => prefs.toggleFav(to)} title={fav ? '즐겨찾기 해제' : '즐겨찾기'}
         className={`px-1 text-xs ${fav ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}`}>★</button>
@@ -406,7 +424,15 @@ function CycleShortcut({ profile, onNavigate }) {
 
 function CollapseSection({ label, sKey, defaultOpen = true, children, mover = null }) {
   const [open, toggle] = usePersistOpen(`sidebar_${sKey}`, defaultOpen)
-  if (useContext(RailModeCtx)) return <div className="py-1">{children}</div>
+  const prefs = useContext(MenuPrefsCtx)
+  const restrict = useContext(RestrictCtx)
+  const rail = useContext(RailModeCtx)
+  // 계정에 저장된 순서대로 (v4.318.0) — ▲▼ 는 이 계정에 실제로 보이는 메뉴끼리만 옮긴다
+  const items = sortByOrder(Children.toArray(children).filter(isValidElement), prefs?.itemOrder?.[sKey])
+  const list = items.map((el) => el.props.to).filter((to) => to && (!restrict || restrict(to)) && (prefs?.editing || !prefs?.hidden?.includes(to)))
+  const ord = prefs?.editing ? { list, move: (to, dir) => prefs.moveItem(sKey, list, to, dir) } : null
+  children = <OrderCtx.Provider value={ord}>{items}</OrderCtx.Provider>
+  if (rail) return <div className="py-1">{children}</div>
   return (
     <div>
       <div className="flex items-center">
@@ -537,7 +563,8 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
 
   async function savePrefs(fav, hid) {
     try {
-      await supabase.rpc('pm_save_menu_prefs', { p_favorites: fav, p_hidden: hid })
+      const { error } = await supabase.rpc('pm_save_menu_prefs', { p_favorites: fav, p_hidden: hid })
+      if (error) toastError('메뉴 설정 저장 실패 — ' + error.message + ' (이 창에서만 바뀝니다)')
     } catch { /* 저장 실패해도 화면은 그대로 */ }
   }
   const toggleFav = (to) => {
@@ -580,25 +607,43 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     ;[list[i], list[j]] = [list[j], list[i]]
     saveGroupOrder(list)
   }
-  const mover = (k) => {
+  const mover = (k, inline = false) => {
     if (!editing) return null
     const vis = orderedGroups.filter((g) => groupVisible[g])
     const at = vis.indexOf(k)
     const btn = 'w-5 h-5 text-[11px] rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 disabled:opacity-20 disabled:hover:bg-transparent'
     return (
-      <span className="flex pr-2 pt-1.5">
+      <span className={inline ? 'flex' : 'flex pr-2 pt-1.5'}>
         <button className={btn} disabled={at <= 0} onClick={() => moveGroup(k, -1)} title="위로">▲</button>
         <button className={btn} disabled={at < 0 || at >= vis.length - 1} onClick={() => moveGroup(k, 1)} title="아래로">▼</button>
       </span>
     )
   }
 
+  // 분류 안 메뉴 순서 — pm_profiles.menu_order {분류: [주소, ...]} (v4.318.0 · SQL 메뉴순서_반영_261211.sql)
+  const [itemOrder, setItemOrder] = useState(() => (profile?.menu_order && typeof profile.menu_order === 'object' && !Array.isArray(profile.menu_order) ? profile.menu_order : {}))
+  async function saveItemOrder(next) {
+    setItemOrder(next)
+    const { error } = await supabase.rpc('pm_save_menu_item_order', { p_order: Object.keys(next).length ? next : null })
+    if (error) toastError(/pm_save_menu_item_order|PGRST202|Could not find/i.test(error.message || '') ? '메뉴 순서를 저장하지 못했습니다 — SQL 「메뉴순서_반영_261211.sql」 실행 전이라 이 창에서만 바뀝니다.' : '메뉴 순서 저장 실패 — ' + error.message)
+  }
+  const swapIn = (list, to, dir) => {
+    const a = [...list], i = a.indexOf(to), j = i + dir
+    if (i < 0 || j < 0 || j >= a.length) return null
+    ;[a[i], a[j]] = [a[j], a[i]]
+    return a
+  }
+  const moveItem = (sKey, list, to, dir) => { const a = swapIn(list, to, dir); if (a) saveItemOrder({ ...itemOrder, [sKey]: a }) }
+  // ⭐ 내 메뉴 순서 = 즐겨찾기 목록 순서 그대로 (SQL 필요 없음)
+  const moveFav = (to, dir) => { const a = swapIn(favorites, to, dir); if (a) { setFavorites(a); savePrefs(a, hidden) } }
+
   const resetPrefs = () => {
     setFavorites([]); setHidden([]); savePrefs([], [])
     if (groupOrder.length) saveGroupOrder([])
+    if (Object.keys(itemOrder).length) saveItemOrder({})
   }
 
-  const prefs = { favorites, hidden, editing, toggleFav, toggleHide }
+  const prefs = { favorites, hidden, editing, toggleFav, toggleHide, itemOrder, moveItem }
 
   // 새 메뉴 (분류 줄) — PC 폭 · 현장 전용 계정 아님 · 이 브라우저에서 끄지 않았을 때
   const { pathname } = useLocation()
@@ -785,10 +830,14 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
     </div>
     )}
   </>)
-  const favList = favorites.map(to => {
-    const [ic, label] = favMeta(to)
-    return <MenuItem key={to} to={to} icon={ic} onNavigate={onNavigate}>{label}</MenuItem>
-  })
+  const favList = (
+    <OrderCtx.Provider value={editing ? { list: favorites, move: moveFav } : null}>
+      {favorites.map(to => {
+        const [ic, label] = favMeta(to)
+        return <MenuItem key={to} to={to} icon={ic} onNavigate={onNavigate}>{label}</MenuItem>
+      })}
+    </OrderCtx.Provider>
+  )
   const prefsBar = (<>
     <div className="px-4 py-1.5 flex items-center gap-2">
       <button onClick={() => setEditing(v => !v)}
@@ -796,14 +845,14 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           ? 'bg-indigo-100 text-indigo-700' : 'text-slate-400 hover:text-slate-600'}`}>
         {editing ? '✓ 정리 완료' : '⚙ 메뉴 정리'}
       </button>
-      {editing && (favorites.length > 0 || hidden.length > 0 || groupOrder.length > 0) && (
+      {editing && (favorites.length > 0 || hidden.length > 0 || groupOrder.length > 0 || Object.keys(itemOrder).length > 0) && (
         <button onClick={resetPrefs} className="text-[11px] text-slate-400 hover:text-rose-500">초기화</button>
       )}
     </div>
     {editing && (
       <p className="px-4 pb-2 text-[11px] text-slate-400 leading-relaxed">
         ★ 자주 쓰는 메뉴 · ✕ 안 쓰는 메뉴 숨기기<br/>
-        {railOn ? <>분류를 골라 가며 ★ 를 누르면 「⭐ 내 메뉴」에 모입니다.<br/></> : <>▲▼ 그룹 순서 바꾸기<br/></>}
+        메뉴 왼쪽 ▲▼ 순서 바꾸기{railOn ? <> · 위 「분류 자리」 ▲▼ 는 왼쪽 분류 줄 순서<br/>분류를 골라 가며 ★ 를 누르면 「⭐ 내 메뉴」에 모입니다.<br/></> : <> · 그룹 이름 옆 ▲▼ 그룹 순서<br/></>}
         설정은 계정에 저장됩니다.
       </p>
     )}
@@ -934,6 +983,12 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
             {/* 🔎 찾기 칸 (v4.313.4 교한 요청) — 치면 바로 아래에 결과: 내 권한 안의 메뉴 + 품목(볼 곳 버튼) + ASSY(BOM) */}
             <div className="px-3 pt-2.5"><SideSearch profile={profile} onNavigate={onNavigate} /></div>
             <p className="px-4 pt-2.5 pb-1 text-[13px] text-slate-500">{g?.desc}</p>
+            {/* 메뉴 정리 중 — 이 분류의 왼쪽 줄 자리 ▲▼ (v4.318.0 교한 요청 · 예전 메뉴의 그룹 ▲▼ 와 같은 저장) */}
+            {editing && curKey !== 'home' && curKey !== 'fav' && groupVisible[curKey] && (
+              <div data-rail-mover className="mx-3 my-1 px-2 py-1 rounded-lg bg-indigo-50 flex items-center gap-1 text-[12px] font-bold text-indigo-700">
+                <span className="flex-1">분류 자리 (왼쪽 줄)</span>{mover(curKey, true)}
+              </div>
+            )}
             <RailModeCtx.Provider value={true}>
               {curKey === 'home' && <>
                 {homeBlock}
@@ -984,7 +1039,7 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
         {homeBlock}
 
         {/* ★ 즐겨찾기 — 자주 쓰는 메뉴를 위로 */}
-        {!editing && favorites.length > 0 && (
+        {favorites.length > 0 && (   /* 메뉴 정리 중에도 보여 ▲▼ 로 순서를 바꾼다 (v4.318.0) */
           <div className="py-1 border-b border-slate-200">
             <p className="px-4 py-1 text-[11px] font-bold text-amber-600 uppercase tracking-wide">★ 즐겨찾기</p>
             {favList}
