@@ -127,7 +127,7 @@ export function axPrepView(x: any, a: any = {}): string {
   }
   const D = useD ? lines.filter(dPick).sort((p, q) => (Number(q.over_days) - Number(p.over_days)) || String(p.pn).localeCompare(String(q.pn))) : []
   const dl = D.slice(0, lim).map((l) => [`PO ${l.po}${l.line ? ' ' + l.line : ''}`, `${l.pn} ${String(l.name || '').slice(0, 40)}`.trim(), l.company, `잔량 ${num(l.qty)}`, `납기 ${ymd(l.due)}`,
-    l.released ? `출도됨${l.release_date ? ' ' + ymd(l.release_date) : ''}${l.issued ? ' · 불출됨' : ' · 자재 미불출'}` : '미출도',
+    l.released ? `${l.release_record === false ? '출도이력 없음(불출로 봄)' : '출도됨'}${l.release_date ? ' ' + ymd(l.release_date) : ''}${l.issued ? ' · 불출됨' : ' · 자재 미불출'}` : '미출도',
     (!l.released || !l.issued) ? `기준 ${ymd(l.basis)} ${ago(Number(l.over_days))}` : ''].filter(Boolean).join(' | '))
   const out = [head, cond ? `조건: ${cond}` : '']
   if (useM || useP) out.push('', `[호기] ${H.length > lim ? `${H.length}호기 중 앞 ${lim}` : `${H.length}호기`}`, ...(hl.length ? hl : ['해당 없음']))

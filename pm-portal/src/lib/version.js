@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.319.0'
+export const APP_VERSION = 'v4.319.1'
 
 // 변경이력 — 최근 20개만 여기 둔다.
 //   ⚠ 이 파일은 사이드바가 불러오므로 모든 화면 첫 접속에 통째로 받아진다.
@@ -6,6 +6,14 @@ export const APP_VERSION = 'v4.319.0'
 //     「업데이트 이력」 창에서 「이전 기록 더 보기」를 누를 때만 받는다.
 //   ⚠ 새 버전은 맨 위에 넣는다. 30개가 넘으면 아래쪽을 changelogArchive.js 맨 위로 옮긴다.
 export const CHANGELOG = [
+  {
+    version: 'v4.319.1',
+    date: '2026-12-11',
+    changes: [
+      '🔌 AI 연결 ax_prep_status — 자재불출된 줄은 출도이력이 없어도 출도된 것으로 봄 (미출도에서 빠짐 · 「출도이력 없음(불출로 봄)」 표시)',
+      'SQL: AX자재준비_불출은출도_반영_261211.sql 실행 필요',
+    ],
+  },
   {
     version: 'v4.319.0',
     date: '2026-12-11',
