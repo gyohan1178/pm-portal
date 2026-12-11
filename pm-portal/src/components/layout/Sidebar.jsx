@@ -132,7 +132,7 @@ const RAIL_GROUPS = {
   mat:     { icon: '📦', label: '자재', title: '📦 자재',     desc: '재고 · 출고 · 창고' },
   buy:     { icon: '🛒', label: '구매', title: '🛒 구매',     desc: '부족 확인 → 발주 → 입고 → 단가' },
   sales:   { icon: '🤝', label: '영업', title: '🤝 영업',     desc: '수주 · 고객사 PO · 견적' },
-  floor:   { icon: '🏭', label: '현장', title: '🏭 현장',     desc: '생산 · 도면 · 작업 기준' },
+  floor:   { icon: '🏭', label: '제조', title: '🏭 제조',     desc: '생산 · 도면 · 작업 기준' },
   quality: { icon: '🔬', label: '품질', title: '🔬 품질',     desc: '초도품 · 설계변경 · 로트' },
   report:  { icon: '📊', label: '분석', title: '📊 분석',     desc: '보고 · 대시보드 · 원가' },
   master:  { icon: '⚙️', label: '기초', title: '⚙️ 기초자료', desc: '기준코드 · BOM · 협력사' },
@@ -673,9 +673,9 @@ export default function Sidebar({ onNavigate, profile, collapsed, onCollapse }) 
           </div>
         )}
 
-        {/* 🏭 현장 */}
+        {/* 🏭 제조 (예전 「현장」 · v4.315.1) */}
         {groupOn('floor') && (
-        <CollapseSection mover={mv} label="🏭 현장" sKey="floor">
+        <CollapseSection mover={mv} label="🏭 제조" sKey="floor">
           <MenuItem to="/field-search" icon="🔎" onNavigate={onNavigate}>현장 검색</MenuItem>
           <MenuItem to="/material-request" icon="🙋" onNavigate={onNavigate} badge={alerts['/material-request']}>자재 요청</MenuItem>
           <MenuItem to="/doc-request" icon="📎" onNavigate={onNavigate} badge={docBadge}>자료 요청</MenuItem>
